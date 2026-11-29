@@ -218,4 +218,33 @@ describe('Account Categories Helpers', () => {
     assert.strictEqual(filtered.slices[1].categoryName, 'Utilities');
     assert.strictEqual(filtered.slices[1].percentage, 40);
   });
+
+  it('suggests top 5 closest case-insensitive merchant matches after typing 2+ characters', async () => {
+    const { findRecipientSuggestions } = await import('./accountCategories.ts');
+    const records = [
+      { entity: 'Amber Bakery', date_sent: '2026-11-01', created_at: '2026-11-01T10:00:00Z' },
+      { entity: 'amber bakery', date_sent: '2026-11-05', created_at: '2026-11-05T10:00:00Z' },
+      { entity: 'Amble Books', date_sent: '2026-11-04', created_at: '2026-11-04T10:00:00Z' },
+      { entity: 'Amethyst Studio', date_sent: '2026-11-03', created_at: '2026-11-03T10:00:00Z' },
+      { entity: 'Ambient Utilities', date_sent: '2026-11-02', created_at: '2026-11-02T10:00:00Z' },
+      { entity: 'Amicable Roasters', date_sent: '2026-11-06', created_at: '2026-11-06T10:00:00Z' },
+      { entity: 'Amory Hardware', date_sent: '2026-10-20', created_at: '2026-10-20T10:00:00Z' },
+      { entity: 'General Emporium & Seam', date_sent: '2026-11-08', created_at: '2026-11-08T10:00:00Z' },
+      { entity: 'Corner Grocery', date_sent: '2026-11-09', created_at: '2026-11-09T10:00:00Z' },
+    ];
+
+    assert.deepStrictEqual(findRecipientSuggestions(records, ''), []);
+    assert.deepStrictEqual(findRecipientSuggestions(records, 'a'), []);
+    assert.deepStrictEqual(findRecipientSuggestions(records, '  A  '), []);
+
+    const matches = findRecipientSuggestions(records, 'am');
+    assert.strictEqual(matches.length, 5);
+    assert.strictEqual(matches[0], 'amber bakery'); // highest frequency prefix match, newest casing preserved
+    assert.ok(matches.every((m) => m.toLowerCase().includes('am')));
+    assert.ok(!matches.includes('Corner Grocery'));
+    assert.ok(!matches.includes('General Emporium & Seam')); // substring pushed below 5 prefix matches
+
+    const midMatch = findRecipientSuggestions(records, 'roast');
+    assert.deepStrictEqual(midMatch, ['Amicable Roasters']);
+  });
 });

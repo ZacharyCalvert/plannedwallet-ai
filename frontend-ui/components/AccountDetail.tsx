@@ -12,7 +12,7 @@ import { AccountCategoriesTab } from './AccountCategoriesTab';
 import { AccountReconcileTab } from './AccountReconcileTab';
 import { RecordSearchModal } from './RecordSearchModal';
 import { SplitTransactionModal } from './SplitTransactionModal';
-import { findLastCategoryForRecipient } from '../lib/accountCategories';
+import { findLastCategoryForRecipient, findRecipientSuggestions } from '../lib/accountCategories';
 import { isSearchHotkeyEvent } from '../lib/recordSearch';
 import { getAmountColorClass } from '../lib/bills';
 import {
@@ -203,6 +203,8 @@ export function AccountDetail({
   const [dateSent, setDateSent] = useState(getTodayDateString());
   const [dateCleared, setDateCleared] = useState('');
   const [recipient, setRecipient] = useState('');
+  const [recipientFocused, setRecipientFocused] = useState(false);
+  const [activeSuggestionIdx, setActiveSuggestionIdx] = useState(-1);
   const [showSenderLabel, setShowSenderLabel] = useState(false);
   const [categoryId, setCategoryId] = useState('');
   const [categoryManuallySelected, setCategoryManuallySelected] = useState(false);
@@ -234,6 +236,8 @@ export function AccountDetail({
     setDateSent(getTodayDateString());
     setDateCleared('');
     setRecipient('');
+    setRecipientFocused(false);
+    setActiveSuggestionIdx(-1);
     setShowSenderLabel(false);
     setCategoryId('');
     setCategoryManuallySelected(false);
@@ -343,6 +347,7 @@ export function AccountDetail({
 
   const handleRecipientChange = (nextRecipient: string) => {
     setRecipient(nextRecipient);
+    setActiveSuggestionIdx(-1);
     if (!selectedRecordId && !categoryManuallySelected) {
       const lastCatId = findLastCategoryForRecipient(records, nextRecipient);
       if (lastCatId && categoryNameById.has(lastCatId)) {
@@ -351,6 +356,12 @@ export function AccountDetail({
         setCategoryId('');
       }
     }
+  };
+
+  const handleSelectRecipientSuggestion = (suggestion: string) => {
+    handleRecipientChange(suggestion);
+    setRecipientFocused(false);
+    setActiveSuggestionIdx(-1);
   };
 
   const handleCancelEdit = () => {
@@ -385,6 +396,19 @@ export function AccountDetail({
     [records, selectedRecordId]
   );
   const isEditingReconciled = Boolean(selectedRecord?.reconcile_report_id);
+
+  const recipientSuggestions = useMemo(() => {
+    if (selectedRecordId || isEditingReconciled) return [];
+    return findRecipientSuggestions(records, recipient, 5);
+  }, [records, recipient, selectedRecordId, isEditingReconciled]);
+
+  const showRecipientSuggestions =
+    recipientFocused &&
+    recipientSuggestions.length > 0 &&
+    !(
+      recipientSuggestions.length === 1 &&
+      recipientSuggestions[0].trim().toLowerCase() === recipient.trim().toLowerCase()
+    );
 
   const handleFormSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -745,6 +769,11 @@ export function AccountDetail({
                 id="record-recipient"
                 type="text"
                 required
+                autoComplete="off"
+                role="combobox"
+                aria-expanded={showRecipientSuggestions}
+                aria-controls="recipient-suggestions-listbox"
+                aria-autocomplete="list"
                 disabled={isEditingReconciled}
                 placeholder={
                   counterpartyLabel === 'Sender'
@@ -752,9 +781,63 @@ export function AccountDetail({
                     : 'e.g. Grocery Store, Employer'
                 }
                 value={recipient}
-                onFocus={() => setShowSenderLabel(isPositiveNewRecord)}
-                onChange={(e) => handleRecipientChange(e.target.value)}
+                onFocus={() => {
+                  setShowSenderLabel(isPositiveNewRecord);
+                  setRecipientFocused(true);
+                }}
+                onBlur={() => {
+                  setRecipientFocused(false);
+                  setActiveSuggestionIdx(-1);
+                }}
+                onKeyDown={(e) => {
+                  if (!showRecipientSuggestions) return;
+                  if (e.key === 'ArrowDown') {
+                    e.preventDefault();
+                    setActiveSuggestionIdx((prev) =>
+                      prev + 1 >= recipientSuggestions.length ? 0 : prev + 1
+                    );
+                  } else if (e.key === 'ArrowUp') {
+                    e.preventDefault();
+                    setActiveSuggestionIdx((prev) =>
+                      prev <= 0 ? recipientSuggestions.length - 1 : prev - 1
+                    );
+                  } else if (e.key === 'Enter' && activeSuggestionIdx >= 0) {
+                    e.preventDefault();
+                    handleSelectRecipientSuggestion(recipientSuggestions[activeSuggestionIdx]);
+                  } else if (e.key === 'Escape') {
+                    setRecipientFocused(false);
+                    setActiveSuggestionIdx(-1);
+                  }
+                }}
+                onChange={(e) => {
+                  setRecipientFocused(true);
+                  handleRecipientChange(e.target.value);
+                }}
               />
+              {showRecipientSuggestions && (
+                <ul
+                  id="recipient-suggestions-listbox"
+                  role="listbox"
+                  className="recipient-suggestions-dropdown"
+                >
+                  {recipientSuggestions.map((match, idx) => (
+                    <li
+                      key={match.toLowerCase()}
+                      role="option"
+                      aria-selected={idx === activeSuggestionIdx}
+                      className={`recipient-suggestion-item${
+                        idx === activeSuggestionIdx ? ' active' : ''
+                      }`}
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        handleSelectRecipientSuggestion(match);
+                      }}
+                    >
+                      {match}
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
           </div>
 

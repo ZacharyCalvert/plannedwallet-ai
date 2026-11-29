@@ -329,3 +329,72 @@ export async function bulkAssignCategoryToRecords(
   }
   return updated;
 }
+
+export function findRecipientSuggestions(
+  records: Pick<AccountRecord, 'entity' | 'date_sent' | 'created_at'>[],
+  query: string,
+  limit = 5
+): string[] {
+  const normQuery = query.trim().toLowerCase();
+  if (normQuery.length < 2 || limit <= 0) {
+    return [];
+  }
+
+  interface MerchantCandidate {
+    displayName: string;
+    lowerName: string;
+    count: number;
+    latestDate: string;
+    latestCreated: string;
+    matchIndex: number;
+    startsWith: boolean;
+  }
+
+  const byKey = new Map<string, MerchantCandidate>();
+  for (const r of records) {
+    const trimmed = (r.entity || '').trim();
+    if (!trimmed) continue;
+    const lower = trimmed.toLowerCase();
+    const matchIndex = lower.indexOf(normQuery);
+    if (matchIndex === -1) continue;
+
+    const existing = byKey.get(lower);
+    const dateSent = r.date_sent || '';
+    const createdAt = r.created_at || '';
+    if (!existing) {
+      byKey.set(lower, {
+        displayName: trimmed,
+        lowerName: lower,
+        count: 1,
+        latestDate: dateSent,
+        latestCreated: createdAt,
+        matchIndex,
+        startsWith: matchIndex === 0,
+      });
+    } else {
+      existing.count += 1;
+      if (
+        dateSent > existing.latestDate ||
+        (dateSent === existing.latestDate && createdAt > existing.latestCreated)
+      ) {
+        existing.displayName = trimmed;
+        existing.latestDate = dateSent;
+        existing.latestCreated = createdAt;
+      }
+    }
+  }
+
+  return Array.from(byKey.values())
+    .sort((a, b) => {
+      if (a.startsWith !== b.startsWith) return a.startsWith ? -1 : 1;
+      if (a.matchIndex !== b.matchIndex) return a.matchIndex - b.matchIndex;
+      if (b.count !== a.count) return b.count - a.count;
+      if (b.latestDate !== a.latestDate) return b.latestDate.localeCompare(a.latestDate);
+      if (a.displayName.length !== b.displayName.length) {
+        return a.displayName.length - b.displayName.length;
+      }
+      return a.displayName.localeCompare(b.displayName);
+    })
+    .slice(0, limit)
+    .map((item) => item.displayName);
+}
