@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useMemo, useRef } from 'react';
+import { useState, useEffect, useMemo, useRef, type Dispatch, type SetStateAction } from 'react';
 import { Account, AccountRecord, Category } from '../lib/types';
 import { DateInput, isoToDisplayDate } from './DateInput';
 import CsvUploadModal from './CsvUploadModal';
@@ -26,6 +26,8 @@ import {
 interface AccountDetailProps {
   account: Account;
   token: string;
+  categories?: Category[];
+  onCategoriesChange?: Dispatch<SetStateAction<Category[]>>;
   urlTab?: string;
   onTabChange?: (tab: string, replace?: boolean) => void;
   onAccountUpdated?: (updated: Account) => void;
@@ -125,6 +127,8 @@ function compareRecordsForDisplay(a: AccountRecord, b: AccountRecord): number {
 export function AccountDetail({
   account,
   token,
+  categories: propCategories,
+  onCategoriesChange,
   urlTab,
   onTabChange,
   onAccountUpdated,
@@ -135,7 +139,15 @@ export function AccountDetail({
   onTogglePin,
 }: AccountDetailProps) {
   const [records, setRecords] = useState<AccountRecord[]>([]);
-  const [categories, setCategories] = useState<Category[]>([]);
+  const [localCategories, setLocalCategories] = useState<Category[]>([]);
+  const categories = propCategories ?? localCategories;
+  const updateCategories: Dispatch<SetStateAction<Category[]>> = (updater) => {
+    if (onCategoriesChange) {
+      onCategoriesChange(updater);
+    } else {
+      setLocalCategories(updater);
+    }
+  };
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [activeTab, setActiveTab] = useState<AccountTab>(() => resolveAccountTab(urlTab));
@@ -232,7 +244,7 @@ export function AccountDetail({
   const loadCategories = async () => {
     try {
       const list = await fetchCategories(token);
-      setCategories(list);
+      updateCategories(list);
     } catch {
       // Categories failure handled gracefully
     }
@@ -253,7 +265,9 @@ export function AccountDetail({
 
   useEffect(() => {
     loadRecords();
-    loadCategories();
+    if (propCategories === undefined) {
+      loadCategories();
+    }
     resetForm();
     setFocusCounter((c) => c + 1);
   }, [account.id]);
@@ -261,7 +275,9 @@ export function AccountDetail({
   useEffect(() => {
     if (refreshVersion > 0) {
       loadRecords();
-      loadCategories();
+      if (propCategories === undefined) {
+        loadCategories();
+      }
     }
   }, [refreshVersion]);
 
@@ -605,9 +621,9 @@ export function AccountDetail({
           accountId={account.id}
           records={records}
           categories={categories}
-          onCategoryCreated={(cat) => setCategories((prev) => [...prev, cat])}
+          onCategoryCreated={(cat) => updateCategories((prev) => [...prev, cat])}
           onCategoryDeleted={(deletedId, transitionId) => {
-            setCategories((prev) => prev.filter((c) => c.id !== deletedId));
+            updateCategories((prev) => prev.filter((c) => c.id !== deletedId));
             setRecords((prev) =>
               prev.map((r) => (r.category_id === deletedId ? { ...r, category_id: transitionId } : r))
             );

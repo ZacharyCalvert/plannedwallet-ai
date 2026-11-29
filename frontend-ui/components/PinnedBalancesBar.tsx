@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   fetchAccountRecords,
   fetchAccountSnapshots,
@@ -66,24 +66,27 @@ export function PinnedBalancesBar({
   onUnpin,
 }: PinnedBalancesBarProps) {
   const [items, setItems] = useState<ResolvedPinnedBalance[]>([]);
+  const tokenRef = useRef(token);
+  tokenRef.current = token;
 
   useEffect(() => {
     if (pinnedBalances.length === 0) {
       setItems([]);
       return;
     }
+    const activeToken = tokenRef.current;
     let cancelled = false;
     Promise.all(
       pinnedBalances.map(async (ref): Promise<ResolvedPinnedBalance | null> => {
         if (ref.kind === 'account') {
           const acc = accounts.find((a) => a.id === ref.id);
           if (!acc) return null;
-          const balance = await resolveAccountExpectedBalance(token, acc);
+          const balance = await resolveAccountExpectedBalance(activeToken, acc);
           return { ref, name: acc.name, typeLabel: acc.type, balance };
         }
         const p = perspectives.find((item) => item.id === ref.id);
         if (!p) return null;
-        const view = await fetchPerspectiveView(token, p.id).catch(() => null);
+        const view = await fetchPerspectiveView(activeToken, p.id).catch(() => null);
         return {
           ref,
           name: p.name,
@@ -99,7 +102,7 @@ export function PinnedBalancesBar({
     return () => {
       cancelled = true;
     };
-  }, [token, pinnedBalances, accounts, perspectives, refreshVersion]);
+  }, [pinnedBalances, accounts, perspectives, refreshVersion]);
 
   if (items.length === 0) {
     return null;

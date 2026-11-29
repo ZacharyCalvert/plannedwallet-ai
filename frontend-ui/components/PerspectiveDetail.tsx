@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Account,
   AccountRecord,
@@ -130,14 +130,17 @@ export function PerspectiveDetail({
   const [dailySpendStr, setDailySpendStr] = useState('');
   const [savingSettings, setSavingSettings] = useState(false);
   const [settingsMsg, setSettingsMsg] = useState('');
+  const tokenRef = useRef(token);
+  tokenRef.current = token;
 
   const loadView = async (silent = false) => {
     if (!silent) {
       setLoading(true);
       setError('');
     }
+    const activeToken = tokenRef.current;
     try {
-      const data = await fetchPerspectiveView(token, perspectiveId);
+      const data = await fetchPerspectiveView(activeToken, perspectiveId);
       setView(data);
       setEditName(data.perspective.name);
       setEditDesc(data.perspective.description);
@@ -149,14 +152,18 @@ export function PerspectiveDetail({
           : ''
       );
 
-      const recordTypes = new Set(['checking', 'savings', 'credit card', 'credit_card']);
-      const recordAccounts = (data.accounts || []).filter((a) =>
-        recordTypes.has((a.type || '').toLowerCase())
-      );
-      const recLists = await Promise.all(
-        recordAccounts.map((a) => fetchAccountRecords(token, a.id).catch(() => []))
-      );
-      setAccountRecords(recLists.flat());
+      if (data.settings.show_categories) {
+        const recordTypes = new Set(['checking', 'savings', 'credit card', 'credit_card']);
+        const recordAccounts = (data.accounts || []).filter((a) =>
+          recordTypes.has((a.type || '').toLowerCase())
+        );
+        const recLists = await Promise.all(
+          recordAccounts.map((a) => fetchAccountRecords(activeToken, a.id).catch(() => []))
+        );
+        setAccountRecords(recLists.flat());
+      } else {
+        setAccountRecords([]);
+      }
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to load perspective');
     } finally {
@@ -167,7 +174,7 @@ export function PerspectiveDetail({
   useEffect(() => {
     setDisabledRecurringIds(new Set());
     loadView();
-  }, [perspectiveId, token]);
+  }, [perspectiveId]);
 
   const linkedAccountIds = useMemo(
     () => new Set((view?.accounts || []).map((a) => a.id)),

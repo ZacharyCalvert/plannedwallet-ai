@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef, type Dispatch, type SetStateAction } from 'react';
 import {
   Account,
   Category,
@@ -66,6 +66,8 @@ interface AccountRouteViewProps {
   accounts: Account[];
   accountsLoaded: boolean;
   token: string;
+  categories: Category[];
+  onCategoriesChange: Dispatch<SetStateAction<Category[]>>;
   onAccountUpdated: (updated: Account) => void;
   onAccountDeleted: (deletedId: string) => void;
   onTabChange: (accountId: string, nextTab: string) => void;
@@ -82,6 +84,8 @@ function AccountRouteView({
   accounts,
   accountsLoaded,
   token,
+  categories,
+  onCategoriesChange,
   onAccountUpdated,
   onAccountDeleted,
   onTabChange,
@@ -151,6 +155,8 @@ function AccountRouteView({
       key={account.id}
       account={account}
       token={token}
+      categories={categories}
+      onCategoriesChange={onCategoriesChange}
       urlTab={tab}
       onTabChange={handleTabChange}
       onAccountUpdated={onAccountUpdated}
@@ -196,6 +202,8 @@ export function Dashboard({ session, onUserDeleted, openUserTrigger = 0 }: Dashb
   });
   const [view, setView] = useState<DashboardView>({ kind: 'home' });
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
+  const tokenRef = useRef(session.token);
+  tokenRef.current = session.token;
 
   const selectedId = view.kind === 'account' ? view.accountId : null;
   const selectedPerspectiveId = view.kind === 'perspective' ? view.perspectiveId : null;
@@ -380,7 +388,7 @@ export function Dashboard({ session, onUserDeleted, openUserTrigger = 0 }: Dashb
       return;
     }
     let cancelled = false;
-    loadPendingDailyUpdates(session.token, accounts, getLocalTodayIso())
+    loadPendingDailyUpdates(tokenRef.current, accounts, getLocalTodayIso())
       .then((items) => {
         if (!cancelled) setDailyUpdateItems(items);
       })
@@ -390,7 +398,7 @@ export function Dashboard({ session, onUserDeleted, openUserTrigger = 0 }: Dashb
     return () => {
       cancelled = true;
     };
-  }, [accountsLoaded, accounts, session.token, isSubscriber, dailyUpdatesRefreshVersion, selectedId]);
+  }, [accountsLoaded, accounts, isSubscriber, dailyUpdatesRefreshVersion, session.username]);
 
   const handleCreated = (newAcc: Account) => {
     setAccounts((prev) => [newAcc, ...prev]);
@@ -678,6 +686,8 @@ export function Dashboard({ session, onUserDeleted, openUserTrigger = 0 }: Dashb
             accounts={accounts}
             accountsLoaded={accountsLoaded}
             token={session.token}
+            categories={categories}
+            onCategoriesChange={setCategories}
             onAccountUpdated={handleAccountUpdated}
             onAccountDeleted={handleAccountDeleted}
             onTabChange={(accountId, nextTab) =>
