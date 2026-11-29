@@ -300,6 +300,7 @@ CREATE TABLE IF NOT EXISTS recurring_transactions (
     entity VARCHAR(255) NOT NULL,
     description VARCHAR(500) NOT NULL DEFAULT '',
     reminder BOOLEAN NOT NULL DEFAULT FALSE,
+    notify_days INTEGER,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
@@ -308,9 +309,14 @@ CREATE INDEX IF NOT EXISTS idx_recurring_transactions_user_id ON recurring_trans
 CREATE INDEX IF NOT EXISTS idx_recurring_transactions_account_id ON recurring_transactions(account_id);
 CREATE INDEX IF NOT EXISTS idx_recurring_transactions_category_id ON recurring_transactions(category_id);
 
+ALTER TABLE recurring_transactions ADD COLUMN IF NOT EXISTS notify_days INTEGER;
 ALTER TABLE recurring_transactions DROP CONSTRAINT IF EXISTS recurring_transactions_frequency_check;
 ALTER TABLE recurring_transactions DROP CONSTRAINT IF EXISTS chk_recurring_frequency;
 ALTER TABLE recurring_transactions ADD CONSTRAINT chk_recurring_frequency CHECK (frequency IN ('weekly', 'bi-monthly', 'monthly', 'yearly'));
+ALTER TABLE recurring_transactions DROP CONSTRAINT IF EXISTS chk_recurring_notify_days;
+ALTER TABLE recurring_transactions ADD CONSTRAINT chk_recurring_notify_days CHECK (notify_days IS NULL OR (notify_days >= 1 AND notify_days <= 90));
+ALTER TABLE recurring_transactions DROP CONSTRAINT IF EXISTS chk_recurring_reminder_notify_days;
+ALTER TABLE recurring_transactions ADD CONSTRAINT chk_recurring_reminder_notify_days CHECK (reminder OR notify_days IS NULL);
 
 CREATE TABLE IF NOT EXISTS perspective_recurring_transactions (
     id UUID PRIMARY KEY,

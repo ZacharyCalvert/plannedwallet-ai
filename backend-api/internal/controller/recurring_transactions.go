@@ -91,6 +91,7 @@ func toRecurringTransactionResponse(rt *models.RecurringTransaction, refNow time
 		Entity:          rt.Entity,
 		Description:     rt.Description,
 		Reminder:        rt.Reminder,
+		NotifyDays:      rt.NotifyDays,
 		NextDueDate:     nextDue,
 		DueStatus:       status,
 		DaysUntilDue:    daysUntil,
@@ -134,6 +135,20 @@ func validateRecurringTiming(req models.RecurringTransactionRequest) (*string, s
 	return lastApplied, freq, interval, sched, nil
 }
 
+func validateRecurringNotifyDays(reminder bool, notifyDays *int) (*int, error) {
+	if notifyDays == nil {
+		return nil, nil
+	}
+	if *notifyDays < models.MinRecurringNotifyDays || *notifyDays > models.MaxRecurringNotifyDays {
+		return nil, NewAppError(http.StatusBadRequest, "INVALID_NOTIFY_DAYS", "notify_days must be between 1 and 90 days.")
+	}
+	if !reminder {
+		return nil, NewAppError(http.StatusBadRequest, "INVALID_NOTIFY_DAYS", "notify_days cannot be set when reminder is false.")
+	}
+	val := *notifyDays
+	return &val, nil
+}
+
 func (c *Controller) validateAndBuildRecurring(ctx context.Context, userID, id string, req models.RecurringTransactionRequest, createdAt time.Time) (*models.RecurringTransaction, error) {
 	name, entity, err := validateRecurringIdentity(req)
 	if err != nil {
@@ -143,26 +158,22 @@ func (c *Controller) validateAndBuildRecurring(ctx context.Context, userID, id s
 	if err != nil {
 		return nil, err
 	}
+	reminder := req.Reminder != nil && *req.Reminder
+	notifyDays, err := validateRecurringNotifyDays(reminder, req.NotifyDays)
+	if err != nil {
+		return nil, err
+	}
 	accID, catID, err := c.resolveRecurringAccountAndCategory(ctx, userID, req.AccountID, req.CategoryID)
 	if err != nil {
 		return nil, err
 	}
 	return &models.RecurringTransaction{
-		ID:              id,
-		UserID:          userID,
-		AccountID:       accID,
-		CategoryID:      catID,
-		Amount:          *req.Amount,
-		LastDateApplied: lastApplied,
-		Frequency:       freq,
-		Interval:        interval,
-		Schedule:        sched,
-		Name:            name,
-		Entity:          entity,
-		Description:     strings.TrimSpace(req.Description),
-		Reminder:        req.Reminder != nil && *req.Reminder,
-		CreatedAt:       createdAt,
-		UpdatedAt:       time.Now().UTC(),
+		ID: id, UserID: userID, AccountID: accID, CategoryID: catID,
+		Amount: *req.Amount, LastDateApplied: lastApplied, Frequency: freq,
+		Interval: interval, Schedule: sched, Name: name, Entity: entity,
+		Description: strings.TrimSpace(req.Description),
+		Reminder:    reminder, NotifyDays: notifyDays,
+		CreatedAt: createdAt, UpdatedAt: time.Now().UTC(),
 	}, nil
 }
 

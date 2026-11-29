@@ -5,6 +5,8 @@ import {
   formatRecurringIntervalLabel,
   getBillDaysUntilDue,
   getBillDisplayName,
+  getDefaultNotifyDays,
+  getEffectiveNotifyDays,
   isValidBillIntervalInput,
   normalizeNegativeBillAmountInput,
   normalizePositiveBillIntervalInput,
@@ -29,6 +31,7 @@ function makeRecurring(overrides: Partial<RecurringTransaction> = {}): Recurring
     entity: 'City Electric Utility',
     description: 'Monthly service',
     reminder: true,
+    notify_days: null,
     next_due_date: '2026-11-17',
     due_status: 'upcoming',
     days_until_due: 0,
@@ -172,5 +175,45 @@ describe('Bills Helpers', () => {
     assert.strictEqual(formatRecurringIntervalLabel('weekly', '1'), 'Every 1 week');
     assert.strictEqual(formatRecurringIntervalLabel('weekly', '2'), 'Every 2 weeks');
     assert.strictEqual(formatRecurringIntervalLabel('bi-monthly', '1'), 'Twice a month');
+  });
+
+  it('uses custom notify_days when set and falls back to frequency defaults when null', () => {
+    const today = '2026-11-17';
+
+    assert.strictEqual(getDefaultNotifyDays('weekly'), 2);
+    assert.strictEqual(getDefaultNotifyDays('bi-monthly'), 3);
+    assert.strictEqual(getDefaultNotifyDays('monthly'), 7);
+    assert.strictEqual(getDefaultNotifyDays('yearly'), 30);
+
+    // Null notify_days keeps frequency default (monthly=7d -> 10d away hidden)
+    assert.strictEqual(
+      shouldShowBillReminder(
+        makeRecurring({ frequency: 'monthly', notify_days: null, next_due_date: '2026-11-27' }),
+        today
+      ),
+      false
+    );
+
+    // Custom notify_days=14 overrides monthly 7d default -> 10d away shown
+    assert.strictEqual(
+      getEffectiveNotifyDays(makeRecurring({ frequency: 'monthly', notify_days: 14 })),
+      14
+    );
+    assert.strictEqual(
+      shouldShowBillReminder(
+        makeRecurring({ frequency: 'monthly', notify_days: 14, next_due_date: '2026-11-27' }),
+        today
+      ),
+      true
+    );
+
+    // Shorter custom notify_days=2 hides monthly item 5d away
+    assert.strictEqual(
+      shouldShowBillReminder(
+        makeRecurring({ frequency: 'monthly', notify_days: 2, next_due_date: '2026-11-22' }),
+        today
+      ),
+      false
+    );
   });
 });

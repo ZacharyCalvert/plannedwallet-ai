@@ -396,6 +396,7 @@ export interface RecurringTransaction {
   entity: string;
   description: string;
   reminder: boolean;
+  notify_days: number | null;
   next_due_date: string | null;
   due_status: RecurringDueStatus;
   days_until_due: number | null;
@@ -415,6 +416,7 @@ export interface RecurringTransactionRequest {
   entity: string;
   description?: string;
   reminder?: boolean;
+  notify_days?: number | null;
 }
 
 export interface RecurringTransactionApplyRequest {

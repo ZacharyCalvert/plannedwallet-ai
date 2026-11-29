@@ -59,12 +59,40 @@ export function getBillDaysUntilDue(nextDueDateIso: string | null | undefined, t
   return Math.round((dueMs - todayMs) / 86400000);
 }
 
+export const MIN_NOTIFY_DAYS = 1;
+export const MAX_NOTIFY_DAYS = 90;
+
+export function getDefaultNotifyDays(frequency: RecurringFrequency): number {
+  switch (frequency) {
+    case 'weekly':
+      return 2;
+    case 'bi-monthly':
+      return 3;
+    case 'yearly':
+      return 30;
+    case 'monthly':
+    default:
+      return 7;
+  }
+}
+
+export function getEffectiveNotifyDays(
+  rt: Pick<RecurringTransaction, 'frequency'> & { notify_days?: number | null }
+): number {
+  if (
+    typeof rt.notify_days === 'number' &&
+    Number.isInteger(rt.notify_days) &&
+    rt.notify_days >= MIN_NOTIFY_DAYS
+  ) {
+    return rt.notify_days;
+  }
+  return getDefaultNotifyDays(rt.frequency);
+}
+
 /**
  * Determines whether a reminder banner should appear for a recurring bill or income on todayIso:
  * - Overdue (today > next_due_date, i.e. daysUntil < 0)
- * - Weekly item scheduled within the next 48 hours (0..2 days)
- * - Monthly item scheduled within the next 1 week (0..7 days)
- * - Yearly item scheduled within the next 30 days (0..30 days)
+ * - Within custom notify_days if set (1..90), otherwise frequency default (weekly 2d, bi-monthly 3d, monthly 7d, yearly 30d)
  */
 export type RecurringScheduleLike = Pick<
   RecurringTransaction,
@@ -74,7 +102,9 @@ export type RecurringScheduleLike = Pick<
 export type RecurringReminderLike = Pick<
   RecurringTransaction,
   'reminder' | 'next_due_date' | 'frequency'
->;
+> & {
+  notify_days?: number | null;
+};
 
 export type RecurringDisplayLike = {
   next_due_date: string | null;
@@ -93,18 +123,7 @@ export function shouldShowBillReminder(rt: RecurringReminderLike, todayIso?: str
   if (days < 0) {
     return true;
   }
-  switch (rt.frequency) {
-    case 'weekly':
-      return days <= 2;
-    case 'bi-monthly':
-      return days <= 3;
-    case 'monthly':
-      return days <= 7;
-    case 'yearly':
-      return days <= 30;
-    default:
-      return false;
-  }
+  return days <= getEffectiveNotifyDays(rt);
 }
 
 export function parseBillAmount(raw: string): number {

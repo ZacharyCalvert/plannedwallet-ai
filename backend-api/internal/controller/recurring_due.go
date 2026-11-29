@@ -260,6 +260,31 @@ func computeNextDueDate(rt *models.RecurringTransaction, today time.Time) *time.
 	return &d
 }
 
+// DefaultNotifyDaysForFrequency returns the built-in reminder window in days when notify_days is null.
+func DefaultNotifyDaysForFrequency(frequency string) int {
+	switch frequency {
+	case models.RecurringFrequencyWeekly:
+		return 2
+	case models.RecurringFrequencyBiMonthly:
+		return 3
+	case models.RecurringFrequencyYearly:
+		return 30
+	default:
+		return 7
+	}
+}
+
+// ResolveRecurringNotifyDays returns the custom notify_days when configured, or the frequency default.
+func ResolveRecurringNotifyDays(rt *models.RecurringTransaction) int {
+	if rt != nil && rt.NotifyDays != nil && *rt.NotifyDays >= models.MinRecurringNotifyDays {
+		return *rt.NotifyDays
+	}
+	if rt == nil {
+		return 7
+	}
+	return DefaultNotifyDaysForFrequency(rt.Frequency)
+}
+
 // ComputeRecurringDueInfo calculates next_due_date, due_status, and days_until_due relative to refToday.
 func ComputeRecurringDueInfo(rt *models.RecurringTransaction, refToday time.Time) (*string, string, *int) {
 	today := dateOnlyUTC(refToday)
@@ -269,10 +294,11 @@ func ComputeRecurringDueInfo(rt *models.RecurringTransaction, refToday time.Time
 	}
 	iso := nextDue.Format("2006-01-02")
 	days := int(nextDue.Sub(today).Hours() / 24)
+	windowDays := ResolveRecurringNotifyDays(rt)
 	status := models.RecurringStatusScheduled
 	if days < 0 {
 		status = models.RecurringStatusOverdue
-	} else if days <= 7 {
+	} else if days <= windowDays {
 		status = models.RecurringStatusUpcoming
 	}
 	return &iso, status, &days

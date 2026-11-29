@@ -169,6 +169,35 @@ func TestRecurringTransactionsHandlers_LifecycleAndCascades(t *testing.T) {
 	if biRes.Frequency != "bi-monthly" || biRes.NextDueDate == nil || *biRes.NextDueDate != "2026-11-30" {
 		t.Fatalf("expected bi-monthly next_due_date=2026-11-30, got %+v", biRes)
 	}
+
+	// notify_days validation and persistence via HTTP endpoints
+	remFalse := false
+	wNoRem := doAuthedJSON(t, r, http.MethodPost, "/api/v1/recurring-transactions", token, models.RecurringTransactionRequest{
+		Amount: &negAmt, Frequency: models.RecurringFrequencyMonthly, Entity: "Trash Service",
+		Reminder: &remFalse, NotifyDays: intPtrH(10),
+	})
+	if wNoRem.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 when reminder=false and notify_days=10, got %d", wNoRem.Code)
+	}
+	wOverMax := doAuthedJSON(t, r, http.MethodPost, "/api/v1/recurring-transactions", token, models.RecurringTransactionRequest{
+		Amount: &negAmt, Frequency: models.RecurringFrequencyMonthly, Entity: "Trash Service",
+		Reminder: &rem, NotifyDays: intPtrH(91),
+	})
+	if wOverMax.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 when notify_days=91, got %d", wOverMax.Code)
+	}
+	wValidNotify := doAuthedJSON(t, r, http.MethodPost, "/api/v1/recurring-transactions", token, models.RecurringTransactionRequest{
+		Amount: &negAmt, Frequency: models.RecurringFrequencyMonthly, Entity: "Trash Service",
+		Reminder: &rem, NotifyDays: intPtrH(21),
+	})
+	if wValidNotify.Code != http.StatusCreated {
+		t.Fatalf("expected 201 for valid notify_days=21, got %d: %s", wValidNotify.Code, wValidNotify.Body.String())
+	}
+	var notifyRes models.RecurringTransactionResponse
+	_ = json.Unmarshal(wValidNotify.Body.Bytes(), &notifyRes)
+	if notifyRes.NotifyDays == nil || *notifyRes.NotifyDays != 21 {
+		t.Fatalf("expected notify_days=21 in response, got %+v", notifyRes)
+	}
 }
 
 func intPtrH(v int) *int { return &v }

@@ -329,3 +329,62 @@ func TestRecurringAccountCategoryNameAndApply(t *testing.T) {
 		t.Fatalf("expected AccountID=nil and CategoryID=nil, got %+v err=%v", afterAccDel, err)
 	}
 }
+
+func TestRecurringNotifyDaysValidationAndDueWindow(t *testing.T) {
+	ctrl, _, u1, _ := setupRecurringTestController(t)
+	ctx := context.Background()
+
+	invalidCases := []struct {
+		name       string
+		reminder   *bool
+		notifyDays *int
+	}{
+		{"negative notify_days", boolPtr(true), intPtr(-1)},
+		{"zero notify_days", boolPtr(true), intPtr(0)},
+		{"over 90 notify_days", boolPtr(true), intPtr(91)},
+		{"reminder false with positive notify_days", boolPtr(false), intPtr(7)},
+		{"reminder omitted false with positive notify_days", nil, intPtr(5)},
+	}
+	for _, tc := range invalidCases {
+		_, err := ctrl.CreateRecurringTransaction(ctx, u1, models.RecurringTransactionRequest{
+			Amount: floatPtr(-50), Frequency: models.RecurringFrequencyMonthly,
+			Entity: "Utility Co", Reminder: tc.reminder, NotifyDays: tc.notifyDays,
+		})
+		if err == nil {
+			t.Errorf("%s: expected 400 validation error, got nil", tc.name)
+		}
+	}
+
+	refToday := time.Date(2026, 11, 17, 0, 0, 0, 0, time.UTC)
+	rt14 := models.RecurringTransaction{
+		Frequency: models.RecurringFrequencyMonthly, LastDateApplied: strPtr("2026-10-27"),
+		Reminder: true, NotifyDays: intPtr(14),
+	}
+	if _, status, days := controller.ComputeRecurringDueInfo(&rt14, refToday); status != models.RecurringStatusUpcoming || days == nil || *days != 10 {
+		t.Fatalf("expected custom 14d window to mark 10d due as upcoming, got status=%s days=%v", status, days)
+	}
+
+	weekly3 := models.RecurringTransaction{Frequency: models.RecurringFrequencyWeekly, LastDateApplied: strPtr("2026-11-13"), Reminder: true}
+	if _, status, _ := controller.ComputeRecurringDueInfo(&weekly3, refToday); status != models.RecurringStatusScheduled {
+		t.Fatalf("expected weekly 3d out with null notify_days to be scheduled, got %s", status)
+	}
+	yearly25 := models.RecurringTransaction{Frequency: models.RecurringFrequencyYearly, LastDateApplied: strPtr("2025-12-12"), Reminder: true}
+	if _, status, _ := controller.ComputeRecurringDueInfo(&yearly25, refToday); status != models.RecurringStatusUpcoming {
+		t.Fatalf("expected yearly 25d out with null notify_days to be upcoming, got %s", status)
+	}
+
+	created, err := ctrl.CreateRecurringTransaction(ctx, u1, models.RecurringTransactionRequest{
+		Amount: floatPtr(-95), Frequency: models.RecurringFrequencyYearly,
+		Entity: "Annual Club Dues", Reminder: boolPtr(true), NotifyDays: intPtr(90),
+	})
+	if err != nil || created.NotifyDays == nil || *created.NotifyDays != 90 {
+		t.Fatalf("expected notify_days=90 persisted, got %+v err=%v", created, err)
+	}
+	updated, err := ctrl.UpdateRecurringTransaction(ctx, u1, created.ID, models.RecurringTransactionRequest{
+		Amount: floatPtr(-95), Frequency: models.RecurringFrequencyYearly,
+		Entity: "Annual Club Dues", Reminder: boolPtr(false), NotifyDays: nil,
+	})
+	if err != nil || updated.Reminder || updated.NotifyDays != nil {
+		t.Fatalf("expected update clearing reminder and notify_days to succeed, got %+v err=%v", updated, err)
+	}
+}

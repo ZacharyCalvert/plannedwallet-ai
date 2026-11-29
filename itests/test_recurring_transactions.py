@@ -357,3 +357,83 @@ def test_recurring_schedule_patterns_and_next_due_dates(api_context: APIRequestC
         assert created["next_due_date"] == expected_due, (
             f"{label}: expected next_due_date={expected_due}, got {created['next_due_date']}"
         )
+
+
+def test_recurring_notify_days_validation_and_reminders(api_context: APIRequestContext):
+    """Validate notify_days bounds (1..90 or null), reminder=false rejection, and custom upcoming window."""
+    _, token = create_authenticated_user(api_context)
+    headers = {"Authorization": f"Bearer {token}"}
+
+    # Invalid notify_days payloads must return 400 Bad Request
+    invalid_cases = [
+        {"amount": -50.0, "frequency": "monthly", "entity": "Water Utility", "reminder": True, "notify_days": 0},
+        {"amount": -50.0, "frequency": "monthly", "entity": "Water Utility", "reminder": True, "notify_days": -3},
+        {"amount": -50.0, "frequency": "monthly", "entity": "Water Utility", "reminder": True, "notify_days": 91},
+        {"amount": -50.0, "frequency": "monthly", "entity": "Water Utility", "reminder": False, "notify_days": 7},
+        {"amount": -50.0, "frequency": "monthly", "entity": "Water Utility", "notify_days": 10},
+    ]
+    for bad in invalid_cases:
+        res = api_context.post("/api/v1/recurring-transactions", data=bad, headers=headers)
+        assert res.status == 400, f"Expected 400 for {bad}, got {res.status}: {res.text()}"
+
+    # Monthly bill due in 15 days (using last_date_applied 15 days ago for ~15-16d out)
+    # Use a deterministic window: apply today minus (days_in_month - 15) -> next_due_date is 15 days from today
+    # Simpler: create yearly item with last_date_applied 350 days ago => next_due_date ~15 days ahead
+    last_applied_15d_before_next = (date.today() - timedelta(days=350)).isoformat()
+    default_res = api_context.post(
+        "/api/v1/recurring-transactions",
+        data={
+            "amount": -120.0,
+            "frequency": "yearly",
+            "last_date_applied": last_applied_15d_before_next,
+            "entity": "Annual Domain Registration",
+            "reminder": True,
+        },
+        headers=headers,
+    )
+    assert default_res.status == 201, default_res.text()
+    yearly_item = default_res.json()
+    assert yearly_item["notify_days"] is None
+    assert yearly_item["due_status"] == "upcoming"  # yearly default is 30 days
+
+    # Tighten custom notify_days to 5 -> moves out of upcoming into scheduled
+    upd_tight = api_context.put(
+        f"/api/v1/recurring-transactions/{yearly_item['id']}",
+        data={
+            "amount": -120.0,
+            "frequency": "yearly",
+            "last_date_applied": last_applied_15d_before_next,
+            "entity": "Annual Domain Registration",
+            "reminder": True,
+            "notify_days": 5,
+        },
+        headers=headers,
+    )
+    assert upd_tight.status == 200, upd_tight.text()
+    tight_item = upd_tight.json()
+    assert tight_item["notify_days"] == 5
+    assert tight_item["due_status"] == "scheduled"
+
+    rem_ids = {item["id"] for item in api_context.get("/api/v1/recurring-transactions/reminders", headers=headers).json()}
+    assert yearly_item["id"] not in rem_ids
+
+    # Expand custom notify_days to 90 -> re-enters upcoming and /reminders
+    upd_wide = api_context.put(
+        f"/api/v1/recurring-transactions/{yearly_item['id']}",
+        data={
+            "amount": -120.0,
+            "frequency": "yearly",
+            "last_date_applied": last_applied_15d_before_next,
+            "entity": "Annual Domain Registration",
+            "reminder": True,
+            "notify_days": 90,
+        },
+        headers=headers,
+    )
+    assert upd_wide.status == 200, upd_wide.text()
+    wide_item = upd_wide.json()
+    assert wide_item["notify_days"] == 90
+    assert wide_item["due_status"] == "upcoming"
+
+    rem_ids_after = {item["id"] for item in api_context.get("/api/v1/recurring-transactions/reminders", headers=headers).json()}
+    assert yearly_item["id"] in rem_ids_after

@@ -495,6 +495,7 @@ export function Dashboard({ session, onUserDeleted, openUserTrigger = 0 }: Dashb
         entity: tx.entity,
         description: tx.description,
         reminder: tx.reminder,
+        notify_days: tx.notify_days,
       });
       setRecurringTransactions((prev) =>
         prev.map((item) => (item.id === tx.id ? updated : item))

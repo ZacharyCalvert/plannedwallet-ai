@@ -10,10 +10,14 @@ import {
   RecurringTransactionRequest,
 } from '../lib/types';
 import {
+  MAX_NOTIFY_DAYS,
+  MIN_NOTIFY_DAYS,
   formatBillScheduleLabel,
   formatRecurringIntervalLabel,
   getAmountColorClass,
   getBillDisplayName,
+  getDefaultNotifyDays,
+  getEffectiveNotifyDays,
   isValidBillIntervalInput,
   normalizeNegativeBillAmountInput,
   normalizePositiveBillIntervalInput,
@@ -201,6 +205,9 @@ export function RecurringSchedulePane({
   const [intervalStr, setIntervalStr] = useState('1');
   const [lastDate, setLastDate] = useState('');
   const [reminder, setReminder] = useState(true);
+  const [notifyDaysStr, setNotifyDaysStr] = useState(() =>
+    String(getDefaultNotifyDays('monthly'))
+  );
   const [accountId, setAccountId] = useState('');
   const [categoryId, setCategoryId] = useState('');
 
@@ -245,6 +252,7 @@ export function RecurringSchedulePane({
     setIntervalStr('1');
     setLastDate('');
     setReminder(true);
+    setNotifyDaysStr(String(getDefaultNotifyDays('monthly')));
     setAccountId('');
     setCategoryId('');
     setScheduleMode('none');
@@ -257,7 +265,11 @@ export function RecurringSchedulePane({
   };
 
   const handleFrequencyChange = (nextFreq: RecurringFrequency) => {
+    const prevDefault = String(getDefaultNotifyDays(frequency));
     setFrequency(nextFreq);
+    if (reminder && (notifyDaysStr.trim() === '' || notifyDaysStr.trim() === prevDefault)) {
+      setNotifyDaysStr(String(getDefaultNotifyDays(nextFreq)));
+    }
     if (nextFreq === 'bi-monthly') {
       if (scheduleMode !== 'first_fifteenth' && scheduleMode !== 'fifteenth_last') {
         setScheduleMode('first_fifteenth');
@@ -297,6 +309,11 @@ export function RecurringSchedulePane({
     setIntervalStr(String(item.interval || 1));
     setLastDate(item.last_date_applied || '');
     setReminder(item.reminder);
+    setNotifyDaysStr(
+      item.reminder
+        ? String(item.notify_days != null ? item.notify_days : getDefaultNotifyDays(item.frequency))
+        : ''
+    );
     setAccountId(item.account_id || '');
     setCategoryId(item.category_id || '');
     setFormError('');
@@ -386,6 +403,23 @@ export function RecurringSchedulePane({
       return;
     }
 
+    let notifyDaysPayload: number | null = null;
+    if (reminder) {
+      const trimmedNotify = notifyDaysStr.trim();
+      if (trimmedNotify !== '') {
+        if (!/^\d+$/.test(trimmedNotify)) {
+          setFormError(`Notify days must be a whole number between ${MIN_NOTIFY_DAYS} and ${MAX_NOTIFY_DAYS}.`);
+          return;
+        }
+        const parsedNotify = parseInt(trimmedNotify, 10);
+        if (parsedNotify < MIN_NOTIFY_DAYS || parsedNotify > MAX_NOTIFY_DAYS) {
+          setFormError(`Notify days must be between ${MIN_NOTIFY_DAYS} and ${MAX_NOTIFY_DAYS} days.`);
+          return;
+        }
+        notifyDaysPayload = parsedNotify;
+      }
+    }
+
     const payload: RecurringTransactionRequest = {
       account_id: accountId || null,
       category_id: accountId && categoryId ? categoryId : null,
@@ -398,6 +432,7 @@ export function RecurringSchedulePane({
       entity: counterparty.trim(),
       description: description.trim(),
       reminder,
+      notify_days: notifyDaysPayload,
     };
 
     const label = trimmedName || payload.entity;
@@ -778,11 +813,52 @@ export function RecurringSchedulePane({
                 <input
                   type="checkbox"
                   checked={reminder}
-                  onChange={(e) => setReminder(e.target.checked)}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    setReminder(checked);
+                    if (checked) {
+                      setNotifyDaysStr(String(getDefaultNotifyDays(frequency)));
+                    } else {
+                      setNotifyDaysStr('');
+                    }
+                  }}
                 />
                 <span>Reminder alert</span>
               </label>
             </div>
+
+            {reminder && (
+              <div className="field-group">
+                <label htmlFor={`${kind}-notify-days`}>
+                  Notify days in advance (1–{MAX_NOTIFY_DAYS})
+                </label>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                  <span className="text-sm text-muted">Notify</span>
+                  <input
+                    id={`${kind}-notify-days`}
+                    type="number"
+                    min={MIN_NOTIFY_DAYS}
+                    max={MAX_NOTIFY_DAYS}
+                    step={1}
+                    placeholder={String(getDefaultNotifyDays(frequency))}
+                    value={notifyDaysStr}
+                    style={{ width: '84px' }}
+                    onKeyDown={(e) => {
+                      if (['-', '+', 'e', 'E', '.', ','].includes(e.key)) {
+                        e.preventDefault();
+                      }
+                    }}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (val === '' || /^\d+$/.test(val)) {
+                        setNotifyDaysStr(val);
+                      }
+                    }}
+                  />
+                  <span className="text-sm text-muted">days in advance</span>
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="new-record-actions">
@@ -876,7 +952,7 @@ export function RecurringSchedulePane({
                           <span className="text-muted">Unlinked</span>
                         )}
                       </td>
-                      <td>{item.reminder ? 'On' : 'Off'}</td>
+                      <td>{item.reminder ? `On (${getEffectiveNotifyDays(item)}d)` : 'Off'}</td>
                       <td>
                         {isConfirming ? (
                           <div className="delete-confirm-actions">

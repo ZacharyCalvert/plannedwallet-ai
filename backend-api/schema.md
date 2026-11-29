@@ -239,6 +239,26 @@ Persists 6-month device-bound widget JWT identifiers (`jti`) for validation and 
 - `last_used_at` (TIMESTAMPTZ, Nullable)
 - **Indexes**: `idx_mobile_tokens_user_id`, `idx_mobile_tokens_user_active (user_id) WHERE revoked_at IS NULL`, `idx_mobile_tokens_expires_at (expires_at)` (used at server startup to purge expired 6-month token/revocation records)
 
+### 1.20 `recurring_transactions`
+Unified user-scoped schedule ledger for recurring bills (`amount < 0`) and income (`amount > 0`).
+- `id` (UUID, Primary Key)
+- `user_id` (UUID, Not Null, FK -> `users(id)` ON DELETE CASCADE)
+- `account_id` (UUID, Nullable, FK -> `accounts(id)` ON DELETE SET NULL)
+- `category_id` (UUID, Nullable, FK -> `categories(id)` ON DELETE SET NULL)
+- `amount` (DOUBLE PRECISION, Not Null, `CHECK (amount <> 0)`)
+- `last_date_applied` (DATE, Nullable)
+- `frequency` (VARCHAR(20), Not Null, `CHECK (frequency IN ('weekly', 'bi-monthly', 'monthly', 'yearly'))`)
+- `interval` (INTEGER, Not Null, Default `1`, `CHECK (interval >= 1)`)
+- `schedule` (JSONB, Nullable)
+- `name` (VARCHAR(19), Not Null, Default `''`, `CHECK (char_length(name) < 20)`)
+- `entity` (VARCHAR(255), Not Null)
+- `description` (VARCHAR(500), Not Null, Default `''`)
+- `reminder` (BOOLEAN, Not Null, Default `FALSE`)
+- `notify_days` (INTEGER, Nullable, `CHECK (notify_days IS NULL OR (notify_days >= 1 AND notify_days <= 90))`, `CHECK (reminder OR notify_days IS NULL)`) - Custom lead time in days before `next_due_date` (`1..90`), or `NULL` to use frequency defaults
+- `created_at` (TIMESTAMPTZ, Not Null, Default NOW())
+- `updated_at` (TIMESTAMPTZ, Not Null, Default NOW())
+- **Indexes**: `idx_recurring_transactions_user_id`, `idx_recurring_transactions_account_id`, `idx_recurring_transactions_category_id`
+
 ---
 
 ## 2. Account Types & Behavior
@@ -360,7 +380,7 @@ All HTTP requests require the `X-Client-ID` header. Protected endpoints require 
 
 ### 3.11 Recurring Transactions & Reminders (`recurring_transactions`)
 - Recurring transactions are strictly user-scoped (`recurring_transactions.user_id`) and represent both bills (`amount < 0`) and income (`amount > 0`) through a unified table and API.
-- Supports optional short display `name` (`VARCHAR(19)`, strictly under 20 characters, e.g., `"Electric"` or `"Paycheck"` while `entity` holds `"Electric Utility"` or `"Employer Payroll"`), non-zero `amount` (`CHECK (amount <> 0)`), `frequency` (`weekly`, `bi-monthly`, `monthly`, `yearly`), `interval` (`>= 1`, default `1`, e.g., `frequency="monthly"` + `interval=6` for every 6 months), optional structured `schedule` rules validated against `frequency` (`weekday`, `first_fifteenth`, `fifteenth_last`, `day_of_period`, `nth_weekday`, `month_day`), `last_date_applied`, `reminder` alert flag, optional `account_id` (`checking`, `savings`, `credit card`), and optional `category_id` (requires `account_id`).
+- Supports optional short display `name` (`VARCHAR(19)`, strictly under 20 characters, e.g., `"Electric"` or `"Paycheck"` while `entity` holds `"Electric Utility"` or `"Employer Payroll"`), non-zero `amount` (`CHECK (amount <> 0)`), `frequency` (`weekly`, `bi-monthly`, `monthly`, `yearly`), `interval` (`>= 1`, default `1`, e.g., `frequency="monthly"` + `interval=6` for every 6 months), optional structured `schedule` rules validated against `frequency` (`weekday`, `first_fifteenth`, `fifteenth_last`, `day_of_period`, `nth_weekday`, `month_day`), `last_date_applied`, `reminder` alert flag, optional `notify_days` (`INTEGER NULL`, `1..90` days before `next_due_date`; requires `reminder=true`, rejected with `400 Bad Request` if `<= 0`, `> 90`, or paired with `reminder=false`; defaults to `weekly=2`, `bi-monthly=3`, `monthly=7`, `yearly=30` when `null`), optional `account_id` (`checking`, `savings`, `credit card`), and optional `category_id` (requires `account_id`).
 - Deleting a linked category sets `recurring_transactions.category_id = NULL`; deleting a linked account sets both `recurring_transactions.account_id = NULL` and `recurring_transactions.category_id = NULL` while preserving the recurring transaction.
 - `POST /api/v1/recurring-transactions`: Create a recurring transaction.
 - `GET /api/v1/recurring-transactions`: List recurring transactions owned by the authenticated user with computed `next_due_date`, `due_status`, and `days_until_due`.

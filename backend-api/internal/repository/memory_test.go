@@ -665,19 +665,20 @@ func TestMemoryRepo_RecurringTransactionsLifecycleAndCascades(t *testing.T) {
 
 	day := 1
 	applied := "2026-10-01"
+	notifyDays := 14
 	rt := &models.RecurringTransaction{
 		ID: "rt-1", UserID: u1, AccountID: &acc.ID, CategoryID: &cat.ID,
 		Amount: -120.50, LastDateApplied: &applied, Frequency: models.RecurringFrequencyMonthly, Interval: 6,
-		Schedule: &models.RecurringSchedule{Type: models.RecurringScheduleTypeDayOfPeriod, Scope: models.RecurringScheduleScopeMonth, Day: &day},
-		Name:     "Electric", Entity: "Electric Utility", Description: "Monthly power bill", Reminder: true,
-		CreatedAt: now, UpdatedAt: now,
+		Schedule:   &models.RecurringSchedule{Type: models.RecurringScheduleTypeDayOfPeriod, Scope: models.RecurringScheduleScopeMonth, Day: &day},
+		Name:       "Electric", Entity: "Electric Utility", Description: "Monthly power bill", Reminder: true,
+		NotifyDays: &notifyDays, CreatedAt: now, UpdatedAt: now,
 	}
 	if err := repo.CreateRecurringTransaction(ctx, rt); err != nil {
 		t.Fatalf("CreateRecurringTransaction failed: %v", err)
 	}
 	stored, err := repo.GetRecurringTransactionByID(ctx, u1, rt.ID)
-	if err != nil || stored.Interval != 6 || stored.Name != "Electric" {
-		t.Fatalf("expected Interval=6 and Name=Electric, got %+v err=%v", stored, err)
+	if err != nil || stored.Interval != 6 || stored.Name != "Electric" || stored.NotifyDays == nil || *stored.NotifyDays != 14 {
+		t.Fatalf("expected Interval=6, Name=Electric, NotifyDays=14, got %+v err=%v", stored, err)
 	}
 	if _, err := repo.GetRecurringTransactionByID(ctx, u2, rt.ID); !errors.Is(err, repository.ErrNotFound) {
 		t.Fatalf("expected ErrNotFound for non-owner user, got %v", err)

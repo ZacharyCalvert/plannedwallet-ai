@@ -33,6 +33,12 @@ const (
 	RecurringStatusUnscheduled = "unscheduled"
 )
 
+// Supported bounds for custom recurring reminder lead time in days.
+const (
+	MinRecurringNotifyDays = 1
+	MaxRecurringNotifyDays = 90
+)
+
 // RecurringSchedule defines a structured recurring rule constrained by its owning Frequency.
 // When nil on a RecurringTransaction, due dates advance purely by Frequency + Interval from
 // LastDateApplied (with end-of-month and leap-year clamping).
@@ -61,6 +67,7 @@ type RecurringTransaction struct {
 	Entity          string             `json:"entity"`
 	Description     string             `json:"description"`
 	Reminder        bool               `json:"reminder"`
+	NotifyDays      *int               `json:"notify_days"`
 	CreatedAt       time.Time          `json:"created_at"`
 	UpdatedAt       time.Time          `json:"updated_at"`
 }
@@ -78,6 +85,7 @@ type RecurringTransactionRequest struct {
 	Entity          string             `json:"entity" binding:"required,max=255"`
 	Description     string             `json:"description" binding:"max=500"`
 	Reminder        *bool              `json:"reminder,omitempty"`
+	NotifyDays      *int               `json:"notify_days,omitempty"`
 }
 
 // RecurringTransactionResponse includes computed due-date telemetry.
@@ -95,6 +103,7 @@ type RecurringTransactionResponse struct {
 	Entity          string             `json:"entity"`
 	Description     string             `json:"description"`
 	Reminder        bool               `json:"reminder"`
+	NotifyDays      *int               `json:"notify_days"`
 	NextDueDate     *string            `json:"next_due_date"`
 	DueStatus       string             `json:"due_status"`
 	DaysUntilDue    *int               `json:"days_until_due"`

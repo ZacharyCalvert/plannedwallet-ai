@@ -40,6 +40,7 @@ func cloneRecurringTransaction(rt *models.RecurringTransaction) *models.Recurrin
 	copied.CategoryID = cloneStringPtr(rt.CategoryID)
 	copied.LastDateApplied = cloneStringPtr(rt.LastDateApplied)
 	copied.Schedule = cloneRecurringSchedule(rt.Schedule)
+	copied.NotifyDays = cloneIntPtr(rt.NotifyDays)
 	return &copied
 }
 

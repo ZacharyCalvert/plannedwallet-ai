@@ -4453,7 +4453,7 @@ paths:
       tags:
         - Recurring Transactions
       summary: List upcoming and overdue recurring transaction reminders
-      description: Returns recurring transactions belonging to the authenticated user that have reminder enabled and a computed due_status of upcoming or overdue.
+      description: Returns recurring transactions belonging to the authenticated user that have reminder enabled and a computed due_status of upcoming (within custom notify_days or frequency default of 2/3/7/30 days) or overdue.
       operationId: listRecurringReminders
       security:
         - BearerAuth: []
@@ -6621,6 +6621,13 @@ components:
         reminder:
           type: boolean
           default: false
+        notify_days:
+          type: integer
+          minimum: 1
+          maximum: 90
+          nullable: true
+          description: Optional custom lead time in days before next_due_date to trigger reminders (1..90). Must be null when reminder is false; when null and reminder is true, frequency defaults apply (weekly 2, bi-monthly 3, monthly 7, yearly 30).
+          example: 14
 
     RecurringTransactionResponse:
       type: object
@@ -6678,6 +6685,11 @@ components:
           type: string
         reminder:
           type: boolean
+        notify_days:
+          type: integer
+          minimum: 1
+          maximum: 90
+          nullable: true
         next_due_date:
           type: string
           format: date
