@@ -48,7 +48,7 @@ flowchart LR
 - **MVC & Dual-Repository Parity**: HTTP translation lives in `internal/handlers`, business rules and access control live in `internal/controller`, and persistence sits behind a single `repository.Repository` interface implemented with identical behavior in both `PostgresRepository` and `MemoryRepository` (enabling fast unit tests without a database).
 - **W3C Observability**: Requests require `X-Client-ID` and propagate W3C `traceparent` headers end-to-end from `tracedFetch` in the frontend through backend middleware into structured logs.
 - **Static Export Frontend**: Next.js compiles to static HTML/JS/CSS (`frontend-ui/out`), served by Nginx and backed by client-side React routing.
-- **Contract-First Docs**: REST contracts and schema specs are maintained alongside code in [`backend-api/schema.yml`](backend-api/schema.yml) (OpenAPI 3.2.0), [`schema.md`](schema.md), and [`backend-api/schema.md`](backend-api/schema.md).
+- **Contract-First Docs**: REST contracts and schema specs are maintained alongside code in [`backend-api/schema.yml`](backend-api/schema.yml) (OpenAPI 3.2.0) and [`backend-api/schema.md`](backend-api/schema.md).
 
 ---
 
@@ -72,7 +72,7 @@ flowchart LR
 │   ├── Dockerfile                # Multi-stage Go production container
 │   ├── Makefile                  # Backend build, test, and Swagger UI commands
 │   ├── main.go                   # Service bootstrap & environment wiring
-│   ├── schema.md                 # Service copy of database & API docs
+│   ├── schema.md                 # Database architecture & API reference
 │   └── schema.yml                # OpenAPI 3.2.0 contract specification
 ├── frontend-ui/                  # Next.js / React / TypeScript web application
 │   ├── app/                      # App shell, layout, and domain stylesheets (app/styles/)
@@ -91,7 +91,6 @@ flowchart LR
 │   └── nginx.conf                # Reverse proxy configuration (:8181)
 ├── docker-compose.yml            # Local full-stack orchestration (Postgres, API, UI, Gateway)
 ├── Makefile                      # Top-level lifecycle commands
-├── schema.md                     # Database architecture & API reference
 ├── FEATURES.md                   # Detailed technical statement of capabilities
 └── AGENTS.md                     # Repository coding standards and engineering rules
 ```

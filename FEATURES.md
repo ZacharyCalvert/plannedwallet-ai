@@ -60,7 +60,6 @@ The engagement deliverable encompasses a complete, self-contained multi-tier cod
 │       └── pr-checks.yml          # PR unit/lint/build/dependency-quarantine/gateway gate
 ├── docker-compose.yml     # Multi-container orchestration (Postgres 16, API, UI, Gateway)
 ├── Makefile               # Top-level orchestration (start, stop, clean, refresh, test)
-├── schema.md              # Root database architecture and API documentation
 ├── SQL_CONFIG.md          # Production database provisioning & connection sizing guide
 ├── PRODREADY.md           # Production hardening, secrets, and environment directives
 └── PRODUCTION_CHECKLIST.md# Operational readiness & deployment verification guide

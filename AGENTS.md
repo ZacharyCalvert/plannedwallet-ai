@@ -52,7 +52,6 @@
 │   └── Makefile           # Virtualenv setup and test runner
 ├── docker-compose.yml     # Local orchestration for postgres, backend, frontend, gateway
 ├── Makefile               # Top-level targets: start, stop, clean, refresh, test
-├── schema.md              # Root copy of database and API specification
 └── AGENTS.md              # Repository rules and guidance for AI agents
 ```
 
@@ -121,7 +120,7 @@ All account endpoints enforce permissions via the `account_access` table:
    - Log all significant lifecycle events, errors, and mutations with `trace.LogInfo` / `trace.LogError`.
    - Never remove or bypass `trace.Middleware()` or the required `X-Client-ID` header.
 4. **Contract Synchronization**:
-   - Whenever adding or updating database tables, endpoints, or payloads, update `schema.yml` (OpenAPI) and `schema.md` simultaneously.
+   - Whenever adding or updating database tables, endpoints, or payloads, update `backend-api/schema.yml` (OpenAPI) and `backend-api/schema.md` simultaneously.
 5. **UI Modification Policy**:
    - Do NOT modify front-end files unless the user explicitly requests UI changes.
 6. **Integration Test Hygiene**:

@@ -1,3 +1,33 @@
+Remaining TODOs:
+- Native app, with mobile exchange for publishing new account records
+- earmark support (monthly?)
+- Budgeting
+- fun money / daily money based on income expectations (payroll)
+
+Premium TODOs:
+- [x] Add save settings for ordering (accounts and daily updates)
+- [x] Add support for show perspective balance at top of viewing window
+Day reminder (X days ahead of due bill)
+Add Money-in / Money-out features (trending) for asset and snapshot accounts to track growth/change
+Snapshot extraction of gold / silver / stocks / gas
+earmark (capture bill, mark it against an account over time)
+Add financial records over 365 days old
+Bulk data upload (json/csv)
+over 5 accounts
+over 5 credit cards
+over 10k records on a single account
+Share account with other member (read/write sharing)
+More than 10 snapshot assets
+Bill notifications (email / phone alerts)
+support / intake requests
+move / merge accounts
+Earmark / planning (5k for property taxes, earmark it for savings based on month)
+payment plans (like buying an iPhone split up by 12 months)
+Loan principal management
+money transfers between accounts
+
+
+
 Top features:
 - [x] X-Client-ID
 - [x] trace-context (W3C Trace Context across backend & frontend) 
@@ -19,7 +49,6 @@ Top priority:
 
 Medium priority:
 - [x] Mobile CSS and viewing (iphone)
-- Native app, with mobile exchange for publishing new account records
 - [x] Password changes
 - [x] itest account enumeration (401 vs 403 vs 404)
 - [x] Add dependabot monitoring of npm, docker images, golang dependencies
@@ -54,7 +83,6 @@ Medium priority:
 - [x] budgeting and expense pies
 - [x] Total net worth calculation / trending
 - [x] Add support of looping updates (daily)
-earmark support (monthly?)
 - [x] Support collapse of accounts, perspectives, bills, income
 - [x] Enable retention of sorted views of accounts, perspectives, bills, income
 Allow trending against an asset (CPI, price of gas, etc)
@@ -69,13 +97,12 @@ one time use bill (future schedule, 1 time use)
 - [x]retirement funds, liquid assets, crypto
 
 - [x] postgres auto vaccuuming - schedule, auto trigger
-logging - log ingestion, formatting, context
 
-fun money / daily money based on income expectations (payroll)
-Payroll / payday features -> button to add?
+
+- [x] Payroll / payday features -> button to add?
 - [x] Cookie to ignore TOTP challenge ? 
 
-Add perspectives - graphical trending of net worth
+- [x] Add perspectives - graphical trending of net worth
 
 Production ready:
 - [x] support email + support form -> "support@plannedwallet.com"
@@ -84,28 +111,6 @@ Production ready:
 Compare some example/external terms of use and privacy policy
 - [x] Establish means to observe activity / record counts
 - [x] Calculate space, size, cost (confirm limits for usage planning)
-
-Premium features:
-Add save settings for ordering (accounts and daily updates)
-Add support for show perspective balance at top of viewing window
-Day reminder (X days ahead of due bill)
-Add Money-in / Money-out features (trending) for asset and snapshot accounts to track growth/change
-Snapshot extraction of gold / silver / stocks / gas
-earmark (capture bill, mark it against an account over time)
-Add financial records over 365 days old
-Bulk data upload (json/csv)
-over 5 accounts
-over 5 credit cards
-over 10k records on a single account
-Share account with other member (read/write sharing)
-More than 10 snapshot assets
-Bill notifications (email / phone alerts)
-support / intake requests
-move / merge accounts
-Earmark / planning (5k for property taxes, earmark it for savings based on month)
-payment plans (like buying an iPhone split up by 12 months)
-Loan principal management
-money transfers between accounts
 
 Low priority:
 - [x] Means to halt/disable signups (new accounts)
