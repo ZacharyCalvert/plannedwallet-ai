@@ -11,6 +11,7 @@ import { AccountCategoryPieChart } from './AccountCategoryPieChart';
 import { AccountCategoriesTab } from './AccountCategoriesTab';
 import { AccountReconcileTab } from './AccountReconcileTab';
 import { RecordSearchModal } from './RecordSearchModal';
+import { SplitTransactionModal } from './SplitTransactionModal';
 import { findLastCategoryForRecipient } from '../lib/accountCategories';
 import { isSearchHotkeyEvent } from '../lib/recordSearch';
 import { getAmountColorClass } from '../lib/bills';
@@ -210,6 +211,7 @@ export function AccountDetail({
   const [formError, setFormError] = useState('');
   const [csvModalOpen, setCsvModalOpen] = useState(false);
   const [searchModalOpen, setSearchModalOpen] = useState(false);
+  const [splitModalOpen, setSplitModalOpen] = useState(false);
   const [deleteTxModalOpen, setDeleteTxModalOpen] = useState(false);
   const [deletingTx, setDeletingTx] = useState(false);
   const [deleteTxError, setDeleteTxError] = useState('');
@@ -237,6 +239,7 @@ export function AccountDetail({
     setCategoryManuallySelected(false);
     setDescription('');
     setFormError('');
+    setSplitModalOpen(false);
     setDeleteTxModalOpen(false);
     setDeleteTxError('');
   };
@@ -824,6 +827,17 @@ export function AccountDetail({
             {selectedRecordId && !isEditingReconciled && (
               <button
                 type="button"
+                className="btn-secondary btn-split-transaction"
+                onClick={() => setSplitModalOpen(true)}
+                onMouseDown={(e) => e.preventDefault()}
+                disabled={submitting || deletingTx}
+              >
+                Split
+              </button>
+            )}
+            {selectedRecordId && !isEditingReconciled && (
+              <button
+                type="button"
                 className="btn-danger-outline btn-remove-transaction"
                 onClick={handleOpenRemoveTxModal}
                 onMouseDown={(e) => e.preventDefault()}
@@ -1079,6 +1093,38 @@ export function AccountDetail({
         onRecordUpdated={(updated) =>
           setRecords((prev) => prev.map((r) => (r.id === updated.id ? updated : r)))
         }
+      />
+      <SplitTransactionModal
+        isOpen={splitModalOpen}
+        token={token}
+        accountId={account.id}
+        originalRecord={selectedRecord}
+        categories={categories}
+        overrideDraft={
+          selectedRecord
+            ? {
+                value:
+                  !Number.isNaN(parseAmount(amount)) && parseAmount(amount) !== 0
+                    ? parseAmount(amount)
+                    : selectedRecord.value,
+                dateSent: dateSent.trim() || selectedRecord.date_sent,
+                dateCleared: dateCleared.trim(),
+                entity: recipient.trim() || selectedRecord.entity,
+                categoryId,
+                description,
+              }
+            : undefined
+        }
+        onClose={() => setSplitModalOpen(false)}
+        onPartialCreated={(created) => setRecords((prev) => [...created, ...prev])}
+        onSaved={({ created, updatedOriginal }) => {
+          setRecords((prev) => [
+            ...created,
+            ...prev.map((r) => (r.id === updatedOriginal.id ? updatedOriginal : r)),
+          ]);
+          resetForm();
+          setFocusCounter((c) => c + 1);
+        }}
       />
     </div>
   );
