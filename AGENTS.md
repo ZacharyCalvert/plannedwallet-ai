@@ -140,5 +140,7 @@ All account endpoints enforce permissions via the `account_access` table:
 10. **`subscriber: true` Means Premium User**:
     - Treat the JWT `subscriber: true` claim and "premium user" as equivalent across the backend and frontend.
     - Basic users (`subscriber: false`) have core functionality, while premium quality-of-life features (such as the **Today's Numbers** daily updates workflow) are gated behind `subscriber === true` and hidden/disabled when `subscriber` is `false`.
+11. **Track Future Mobile Updates in `MOBILE_UPDATES_NEEDED.md`**:
+    - Native iOS development is paused on a separate branch pending developer licensing. Whenever you change backend API contracts, validation rules, payloads, or add/change user-facing web UI workflows in `main`, append or update an entry in `MOBILE_UPDATES_NEEDED.md` describing the API changes, breaking changes, and corresponding mobile UI work required once mobile development resumes.
 
 
