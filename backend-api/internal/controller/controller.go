@@ -464,6 +464,9 @@ func (c *Controller) GrantAccountAccess(ctx context.Context, adminUserID, accoun
 	if !models.ValidAccessLevels[level] {
 		return nil, NewAppError(http.StatusBadRequest, "INVALID_ACCESS_LEVEL", "Access level must be read, edit, or admin.")
 	}
+	if err := validateUUID(targetUserID, "user_id"); err != nil {
+		return nil, err
+	}
 
 	account, err := c.repo.GetAccountByID(ctx, accountID)
 	if err != nil {

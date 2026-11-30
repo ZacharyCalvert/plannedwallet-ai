@@ -143,6 +143,9 @@ func (c *Controller) resolveCategoryIDForUser(ctx context.Context, userID string
 	if trimmed == "" {
 		return nil, nil
 	}
+	if err := validateUUID(trimmed, "category_id"); err != nil {
+		return nil, err
+	}
 	cats, err := c.repo.ListCategoriesForUser(ctx, userID)
 	if err != nil {
 		return nil, NewAppError(http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to verify category.")

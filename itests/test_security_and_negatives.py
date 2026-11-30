@@ -229,15 +229,15 @@ def test_sql_injection_attempts_have_no_impact(api_context: APIRequestContext):
     for attack_str in malicious_ids:
         # Checking account path
         res1 = api_context.get(f"/api/v1/accounts/{attack_str}", headers=headers)
-        assert res1.status in [400, 404, 500], f"Expected error response on SQL injection in accountId: {res1.status}"
+        assert res1.status in [400, 404], f"Expected 400/404 on SQL injection in accountId: {res1.status}"
 
         # Checking record path
         res2 = api_context.get(f"/api/v1/accounts/{account_id}/records/{attack_str}", headers=headers)
-        assert res2.status in [400, 404, 500]
+        assert res2.status in [400, 404]
 
         # Asset path
         res3 = api_context.get(f"/api/v1/assets/{attack_str}", headers=headers)
-        assert res3.status in [400, 404, 500]
+        assert res3.status in [400, 404]
 
     # 3. Payload injection attacks (verifying string parameters are safely escaped)
     payload_attacks = [
@@ -881,3 +881,86 @@ def test_security_abac_idor_session_invalidation_and_cors(api_context: APIReques
     ).status == 204
     assert api_context.delete(f"/api/v1/users/{user_b['username']}", headers=hdr_b).status == 204
     assert api_context.delete(f"/api/v1/users/{user_c['username']}", headers=hdr_c).status == 204
+
+
+def test_malformed_uuid_safeguards_return_400_never_500(api_context: APIRequestContext):
+    """
+    Verify UUID validation safeguards reject malformed UUIDs in path parameters
+    and request bodies with 400 INVALID_ID rather than leaking PostgreSQL 500 errors.
+    """
+    _, token = create_authenticated_user(api_context)
+    hdr = {"Authorization": f"Bearer {token}"}
+
+    chk_id = api_context.post(
+        "/api/v1/accounts",
+        data={"name": "UUID Check Account", "type": "checking", "description": "Checking"},
+        headers=hdr,
+    ).json()["id"]
+    snap_id = api_context.post(
+        "/api/v1/accounts",
+        data={"name": "UUID Snapshot Account", "type": "snapshot", "description": "Snapshot"},
+        headers=hdr,
+    ).json()["id"]
+    ast_id = api_context.post(
+        "/api/v1/accounts",
+        data={"name": "UUID Asset Account", "type": "asset", "description": "Assets"},
+        headers=hdr,
+    ).json()["id"]
+
+    # 1. Malformed UUIDs in route path parameters must all return 400 INVALID_ID
+    path_probes = [
+        ("GET", "/api/v1/accounts/not-a-uuid"),
+        ("GET", "/api/v1/accounts/not-a-uuid/flows"),
+        ("GET", f"/api/v1/accounts/{snap_id}/flows/not-a-uuid"),
+        ("DELETE", f"/api/v1/accounts/{snap_id}/flows/not-a-uuid"),
+        ("GET", f"/api/v1/accounts/{snap_id}/snapshots/not-a-uuid"),
+        ("GET", f"/api/v1/accounts/{chk_id}/records/not-a-uuid"),
+        ("GET", f"/api/v1/accounts/{chk_id}/reconcile-reports/not-a-uuid"),
+        ("GET", f"/api/v1/accounts/{ast_id}/stores/not-a-uuid"),
+        ("GET", "/api/v1/assets/not-a-uuid"),
+        ("GET", "/api/v1/categories/not-a-uuid"),
+        ("GET", "/api/v1/perspectives/not-a-uuid"),
+        ("GET", "/api/v1/recurring-transactions/not-a-uuid"),
+    ]
+    for method, path in path_probes:
+        res = api_context.fetch(path, method=method, headers=hdr)
+        assert res.status == 400, f"{method} {path}: expected 400, got {res.status}: {res.text()}"
+        assert res.json().get("error") == "INVALID_ID"
+
+    # 2. Malformed UUIDs in JSON request bodies must return 400 INVALID_ID (never 500)
+    body_probes = [
+        (
+            "POST",
+            f"/api/v1/accounts/{chk_id}/records",
+            {"value": -15.0, "date_sent": "2026-11-10", "entity": "Market", "category_id": "not-a-uuid"},
+        ),
+        (
+            "POST",
+            f"/api/v1/accounts/{chk_id}/reconcile-reports",
+            {"report_date": "2026-11-30", "starting_balance": 0.0, "ending_balance": 0.0, "record_ids": ["not-a-uuid"]},
+        ),
+        (
+            "POST",
+            f"/api/v1/accounts/{ast_id}/assets",
+            {"asset_id": "not-a-uuid", "quantity": 1.0, "asset_date": "2026-11-10"},
+        ),
+        (
+            "POST",
+            f"/api/v1/accounts/{snap_id}/access",
+            {"user_id": "not-a-uuid", "access_level": "read"},
+        ),
+        (
+            "POST",
+            "/api/v1/recurring-transactions",
+            {"account_id": "not-a-uuid", "amount": -50.0, "frequency": "monthly", "entity": "Utility"},
+        ),
+        (
+            "POST",
+            "/api/v1/perspectives",
+            {"name": "Bad Account Links", "account_ids": ["not-a-uuid"]},
+        ),
+    ]
+    for method, path, payload in body_probes:
+        res = api_context.fetch(path, method=method, headers=hdr, data=payload)
+        assert res.status == 400, f"{method} {path}: expected 400, got {res.status}: {res.text()}"
+        assert res.json().get("error") == "INVALID_ID"

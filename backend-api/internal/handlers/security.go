@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"fmt"
 	"net/http"
 	"os"
 	"strconv"
@@ -9,6 +10,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 
 	"github.com/plannedwallet/internal/models"
 )
@@ -184,6 +186,42 @@ func (h *Handler) MaxBodyBytesMiddleware() gin.HandlerFunc {
 				limit = bulkMaxBodyBytes
 			}
 			c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, limit)
+		}
+		c.Next()
+	}
+}
+
+var uuidPathParams = map[string]bool{
+	"accountId":     true,
+	"recordId":      true,
+	"reportId":      true,
+	"assetId":       true,
+	"storeId":       true,
+	"snapshotId":    true,
+	"flowId":        true,
+	"valueId":       true,
+	"categoryId":    true,
+	"perspectiveId": true,
+	"recurringId":   true,
+	"userId":        true,
+}
+
+// UUIDPathValidationMiddleware verifies that every UUID-typed route parameter
+// (accountId, flowId, snapshotId, recordId, etc.) parses as a valid RFC 4122 UUID
+// before handlers or database queries execute, returning 400 INVALID_ID instead of
+// letting malformed strings reach PostgreSQL UUID columns.
+// Attached to the protected and mobile router groups in RegisterRoutes.
+func (h *Handler) UUIDPathValidationMiddleware() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		for _, param := range c.Params {
+			if !uuidPathParams[param.Key] {
+				continue
+			}
+			if _, err := uuid.Parse(strings.TrimSpace(param.Value)); err != nil {
+				h.sendError(c, http.StatusBadRequest, "INVALID_ID", fmt.Sprintf("Invalid UUID format for parameter %q.", param.Key))
+				c.Abort()
+				return
+			}
 		}
 		c.Next()
 	}

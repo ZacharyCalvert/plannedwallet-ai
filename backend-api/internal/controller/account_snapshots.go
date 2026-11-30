@@ -30,6 +30,9 @@ func validateSnapshotDate(dateStr string) error {
 }
 
 func (c *Controller) verifySnapshotAccount(ctx context.Context, userID, accountID string, required models.AccessLevel) (*models.Account, error) {
+	if err := validateUUID(accountID, "accountId"); err != nil {
+		return nil, err
+	}
 	acc, err := c.verifyAccountAccess(ctx, userID, accountID, required)
 	if err != nil {
 		return nil, err
@@ -111,6 +114,9 @@ func (c *Controller) ListAccountSnapshots(ctx context.Context, userID, accountID
 
 // GetAccountSnapshot retrieves a specific snapshot record by ID.
 func (c *Controller) GetAccountSnapshot(ctx context.Context, userID, accountID, snapshotID string) (*models.AccountSnapshotResponse, error) {
+	if err := validateUUID(snapshotID, "snapshotId"); err != nil {
+		return nil, err
+	}
 	if _, err := c.verifySnapshotAccount(ctx, userID, accountID, models.AccessLevelRead); err != nil {
 		return nil, err
 	}
@@ -126,6 +132,9 @@ func (c *Controller) GetAccountSnapshot(ctx context.Context, userID, accountID, 
 
 // UpdateAccountSnapshot updates an existing account snapshot.
 func (c *Controller) UpdateAccountSnapshot(ctx context.Context, userID, accountID, snapshotID string, req models.AccountSnapshotUpdateRequest) (*models.AccountSnapshotResponse, error) {
+	if err := validateUUID(snapshotID, "snapshotId"); err != nil {
+		return nil, err
+	}
 	if _, err := c.verifySnapshotAccount(ctx, userID, accountID, models.AccessLevelEdit); err != nil {
 		return nil, err
 	}
@@ -161,6 +170,9 @@ func (c *Controller) UpdateAccountSnapshot(ctx context.Context, userID, accountI
 
 // DeleteAccountSnapshot removes a snapshot from a snapshot account.
 func (c *Controller) DeleteAccountSnapshot(ctx context.Context, userID, accountID, snapshotID string) error {
+	if err := validateUUID(snapshotID, "snapshotId"); err != nil {
+		return err
+	}
 	if _, err := c.verifySnapshotAccount(ctx, userID, accountID, models.AccessLevelEdit); err != nil {
 		return err
 	}

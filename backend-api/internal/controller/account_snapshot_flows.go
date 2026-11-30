@@ -146,6 +146,9 @@ func (c *Controller) GetAccountSnapshotFlow(ctx context.Context, userID, account
 	if _, err := c.verifyPremiumSnapshotAccount(ctx, userID, accountID, models.AccessLevelRead); err != nil {
 		return nil, err
 	}
+	if err := validateUUID(flowID, "flowId"); err != nil {
+		return nil, err
+	}
 	flow, err := c.repo.GetAccountSnapshotFlowByID(ctx, accountID, flowID)
 	if err != nil {
 		if errors.Is(err, repository.ErrNotFound) {
@@ -180,6 +183,9 @@ func (c *Controller) UpdateAccountSnapshotFlow(ctx context.Context, userID, acco
 	if _, err := c.verifyPremiumSnapshotAccount(ctx, userID, accountID, models.AccessLevelEdit); err != nil {
 		return nil, err
 	}
+	if err := validateUUID(flowID, "flowId"); err != nil {
+		return nil, err
+	}
 	if err := validateSnapshotFlowAmount(req.Amount); err != nil {
 		return nil, err
 	}
@@ -207,6 +213,9 @@ func (c *Controller) UpdateAccountSnapshotFlow(ctx context.Context, userID, acco
 // DeleteAccountSnapshotFlow removes a cash flow record from a snapshot account.
 func (c *Controller) DeleteAccountSnapshotFlow(ctx context.Context, userID, accountID, flowID string) error {
 	if _, err := c.verifyPremiumSnapshotAccount(ctx, userID, accountID, models.AccessLevelEdit); err != nil {
+		return err
+	}
+	if err := validateUUID(flowID, "flowId"); err != nil {
 		return err
 	}
 	if err := c.repo.DeleteAccountSnapshotFlow(ctx, accountID, flowID); err != nil {

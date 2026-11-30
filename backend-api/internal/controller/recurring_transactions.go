@@ -59,6 +59,9 @@ func (c *Controller) resolveRecurringAccountAndCategory(ctx context.Context, use
 	var accID *string
 	if rawAccID != nil && strings.TrimSpace(*rawAccID) != "" {
 		trimmed := strings.TrimSpace(*rawAccID)
+		if err := validateUUID(trimmed, "account_id"); err != nil {
+			return nil, nil, err
+		}
 		if _, err := c.verifyWritableRecordAccount(ctx, userID, trimmed); err != nil {
 			return nil, nil, err
 		}
@@ -306,6 +309,9 @@ func (c *Controller) DeleteRecurringTransaction(ctx context.Context, userID, rec
 func resolveRecurringApplyTarget(rt *models.RecurringTransaction, reqAccountID *string) (string, *string, error) {
 	if reqAccountID != nil && strings.TrimSpace(*reqAccountID) != "" {
 		target := strings.TrimSpace(*reqAccountID)
+		if err := validateUUID(target, "account_id"); err != nil {
+			return "", nil, err
+		}
 		var catID *string
 		if rt.AccountID != nil && *rt.AccountID == target {
 			catID = rt.CategoryID

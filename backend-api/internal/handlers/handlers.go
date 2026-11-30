@@ -552,6 +552,7 @@ func (h *Handler) RegisterRoutes(r *gin.Engine) {
 	protected := api.Group("")
 	protected.Use(h.auth.Middleware())
 	protected.Use(h.PolicyEnforcementMiddleware())
+	protected.Use(h.UUIDPathValidationMiddleware())
 	protected.GET("/users/:username", h.GetUser)
 	protected.GET("/users/:username/settings", h.GetUserSettings)
 	protected.PATCH("/users/:username/settings", h.PatchUserSettings)
@@ -573,6 +574,7 @@ func (h *Handler) RegisterRoutes(r *gin.Engine) {
 	mobile.Use(h.auth.MobileMiddleware())
 	mobile.Use(h.MobileTokenValidationMiddleware())
 	mobile.Use(h.PolicyEnforcementMiddleware())
+	mobile.Use(h.UUIDPathValidationMiddleware())
 	mobile.GET("/accounts", h.ListMobileTargets)
 	mobile.POST("/accounts/:accountId/records", h.CreateMobileRecord)
 }

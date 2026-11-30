@@ -76,6 +76,9 @@ func (c *Controller) getExistingAsset(ctx context.Context, userID, accountOwnerI
 	if aid == "" {
 		return nil, NewAppError(http.StatusBadRequest, "MISSING_ASSET_ID", "Asset ID is required.")
 	}
+	if err := validateUUID(aid, "asset_id"); err != nil {
+		return nil, err
+	}
 	asset, err := c.repo.GetAssetByID(ctx, aid)
 	if err != nil {
 		if errors.Is(err, repository.ErrNotFound) {

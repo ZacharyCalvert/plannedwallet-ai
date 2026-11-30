@@ -120,11 +120,21 @@ func (c *Controller) linkInitialAccounts(ctx context.Context, userID, pID string
 	}
 }
 
+func validatePerspectiveCreateIDs(req models.PerspectiveCreateRequest) error {
+	if err := validateUUIDSlice(req.AccountIDs, "account_ids"); err != nil {
+		return err
+	}
+	return validateUUIDSlice(req.RecurringTransactionIDs, "recurring_transaction_ids")
+}
+
 // CreatePerspective creates a new perspective, default settings, and initial linked accounts.
 func (c *Controller) CreatePerspective(ctx context.Context, userID string, req models.PerspectiveCreateRequest) (*models.PerspectiveResponse, error) {
 	name := strings.TrimSpace(req.Name)
 	if name == "" {
 		return nil, NewAppError(http.StatusBadRequest, "MISSING_NAME", "Perspective name is required.")
+	}
+	if err := validatePerspectiveCreateIDs(req); err != nil {
+		return nil, err
 	}
 	now := time.Now().UTC()
 	p := &models.Perspective{
@@ -364,6 +374,9 @@ func (c *Controller) ListPerspectiveAccounts(ctx context.Context, userID, perspe
 
 // LinkPerspectiveAccount links an account to a perspective. Requires edit access on perspective and read on account.
 func (c *Controller) LinkPerspectiveAccount(ctx context.Context, userID, perspectiveID, accountID string) error {
+	if err := validateUUID(accountID, "account_id"); err != nil {
+		return err
+	}
 	if _, _, err := c.verifyPerspectiveAccess(ctx, userID, perspectiveID, models.AccessLevelEdit); err != nil {
 		return err
 	}
@@ -446,6 +459,9 @@ func (c *Controller) ListPerspectiveRecurringTransactions(ctx context.Context, u
 
 // LinkPerspectiveRecurringTransaction links a user-owned recurring transaction (bill/income) to a perspective.
 func (c *Controller) LinkPerspectiveRecurringTransaction(ctx context.Context, userID, perspectiveID, recurringID string) error {
+	if err := validateUUID(recurringID, "recurring_transaction_id"); err != nil {
+		return err
+	}
 	p, _, err := c.verifyPerspectiveAccess(ctx, userID, perspectiveID, models.AccessLevelEdit)
 	if err != nil {
 		return err
@@ -490,6 +506,9 @@ func (c *Controller) UnlinkPerspectiveRecurringTransaction(ctx context.Context, 
 func (c *Controller) GrantPerspectiveAccess(ctx context.Context, adminUserID, perspectiveID, targetUserID string, level models.AccessLevel) (*models.PerspectiveAccessResponse, error) {
 	if !models.ValidAccessLevels[level] {
 		return nil, NewAppError(http.StatusBadRequest, "INVALID_ACCESS_LEVEL", "Access level must be read, edit, or admin.")
+	}
+	if err := validateUUID(targetUserID, "user_id"); err != nil {
+		return nil, err
 	}
 	p, lvl, err := c.verifyPerspectiveAccess(ctx, adminUserID, perspectiveID, models.AccessLevelAdmin)
 	if err != nil {

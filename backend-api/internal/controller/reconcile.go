@@ -82,12 +82,20 @@ func validateReconcileRequest(req models.ReconcileReportCreateRequest) error {
 	if req.StartingBalance == nil || req.EndingBalance == nil {
 		return NewAppError(http.StatusBadRequest, "INVALID_BALANCE", "starting_balance and ending_balance are required.")
 	}
-	seen := make(map[string]bool, len(req.RecordIDs))
-	for _, id := range req.RecordIDs {
-		if strings.TrimSpace(id) == "" || seen[id] {
+	return validateReconcileRecordIDs(req.RecordIDs)
+}
+
+func validateReconcileRecordIDs(recordIDs []string) error {
+	seen := make(map[string]bool, len(recordIDs))
+	for _, id := range recordIDs {
+		trimmed := strings.TrimSpace(id)
+		if trimmed == "" || seen[trimmed] {
 			return NewAppError(http.StatusBadRequest, "INVALID_RECORD_IDS", "record_ids must contain unique non-empty record UUIDs.")
 		}
-		seen[id] = true
+		if err := validateUUID(trimmed, "record_ids"); err != nil {
+			return err
+		}
+		seen[trimmed] = true
 	}
 	return nil
 }
