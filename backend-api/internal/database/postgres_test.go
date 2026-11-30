@@ -13,7 +13,7 @@ func TestInitSQLEmbedded_Tables(t *testing.T) {
 	expectedTables := []string{
 		"users", "accounts", "account_access", "categories", "reconcile_reports", "checking_records",
 		"assets", "asset_values", "asset_stores", "asset_store_records",
-		"account_assets", "account_snapshots", "captchas", "subscriptions", "user_settings",
+		"account_assets", "account_snapshots", "account_snapshot_flows", "captchas", "subscriptions", "user_settings",
 		"perspectives", "perspective_settings", "perspective_accounts", "perspective_recurring_transactions", "perspective_access", "recurring_transactions",
 	}
 	for _, table := range expectedTables {
@@ -211,6 +211,22 @@ func TestInitSQLEmbedded_MobileTokens(t *testing.T) {
 		"idx_mobile_tokens_user_id",
 		"idx_mobile_tokens_user_active",
 		"idx_mobile_tokens_expires_at",
+	}
+	for _, snippet := range expectedSnippets {
+		if !strings.Contains(initSQL, snippet) {
+			t.Errorf("expected initSQL to contain %q", snippet)
+		}
+	}
+}
+
+func TestInitSQLEmbedded_AccountSnapshotFlows(t *testing.T) {
+	expectedSnippets := []string{
+		"CREATE TABLE IF NOT EXISTS account_snapshot_flows",
+		"account_id UUID NOT NULL REFERENCES accounts(id) ON DELETE CASCADE",
+		"amount DOUBLE PRECISION NOT NULL CHECK (amount <> 0)",
+		"flow_date DATE NOT NULL",
+		"description VARCHAR(255) NOT NULL DEFAULT ''",
+		"idx_account_snapshot_flows_account_date",
 	}
 	for _, snippet := range expectedSnippets {
 		if !strings.Contains(initSQL, snippet) {

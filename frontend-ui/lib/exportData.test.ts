@@ -2,12 +2,22 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildAccountCsvFilename,
+  buildAccountZipFilename,
+  buildSnapshotFlowsCsvFilename,
   csvEscapeCell,
   formatAssetStoresCsv,
   formatCheckingRecordsCsv,
+  formatSnapshotFlowsCsv,
   formatSnapshotsCsv,
 } from './exportFormatters.ts';
-import type { Account, AccountRecord, AccountSnapshot, AssetStore, AssetStoreRecord } from './types.ts';
+import type {
+  Account,
+  AccountRecord,
+  AccountSnapshot,
+  AccountSnapshotFlow,
+  AssetStore,
+  AssetStoreRecord,
+} from './types.ts';
 
 describe('Data Export CSV Helpers', () => {
   it('escapes RFC 4180 CSV cells properly', () => {
@@ -76,6 +86,51 @@ describe('Data Export CSV Helpers', () => {
     assert.strictEqual(lines[0], 'snapshot_date,value,created_at,updated_at');
     assert.strictEqual(lines[1], '2026-11-01,10000,c1,u1');
     assert.strictEqual(lines[2], '2026-11-15,12000,c2,u2');
+  });
+
+  it('formats snapshot cash flows CSV chronologically with direction labels and bundle filenames', () => {
+    const flows: AccountSnapshotFlow[] = [
+      {
+        id: 'f2',
+        account_id: 'a2',
+        amount: -2500,
+        flow_date: '2026-11-15',
+        description: 'Profit withdrawal',
+        created_at: 'c2',
+        updated_at: 'u2',
+      },
+      {
+        id: 'f1',
+        account_id: 'a2',
+        amount: 10000,
+        flow_date: '2026-11-01',
+        description: 'Initial deposit, wire',
+        created_at: 'c1',
+        updated_at: 'u1',
+      },
+    ];
+    const csv = formatSnapshotFlowsCsv(flows);
+    const lines = csv.trim().split('\n');
+    assert.strictEqual(lines[0], 'flow_date,direction,amount,description,created_at,updated_at');
+    assert.strictEqual(lines[1], '2026-11-01,money_in,10000,"Initial deposit, wire",c1,u1');
+    assert.strictEqual(lines[2], '2026-11-15,money_out,-2500,Profit withdrawal,c2,u2');
+
+    const snapAccount: Account = {
+      id: '33333333-3333-3333-3333-333333333333',
+      admin_id: 'u1',
+      name: 'Trading Portfolio',
+      type: 'snapshot',
+      description: 'Snapshot account',
+      created_at: '',
+      updated_at: '',
+    };
+    const used = new Set<string>();
+    assert.strictEqual(buildAccountZipFilename(snapAccount), 'Trading_Portfolio.zip');
+    assert.strictEqual(buildSnapshotFlowsCsvFilename(snapAccount, used), 'Trading_Portfolio_cash_flows.csv');
+    assert.strictEqual(
+      buildSnapshotFlowsCsvFilename(snapAccount, used),
+      'Trading_Portfolio_333333_cash_flows.csv'
+    );
   });
 
   it('formats asset stores and store quantity records CSV', () => {

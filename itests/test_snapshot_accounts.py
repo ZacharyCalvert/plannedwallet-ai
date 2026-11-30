@@ -1,6 +1,7 @@
 import uuid
 import pytest
 from playwright.sync_api import APIRequestContext
+from conftest import decode_jwt_unverified
 from test_checking import create_authenticated_user
 
 def test_snapshot_account_lifecycle_and_trending(api_context: APIRequestContext):
@@ -328,3 +329,193 @@ def test_snapshot_account_type_restrictions(api_context: APIRequestContext):
     )
     assert res_snap_asset.status == 400
     assert "INVALID_ACCOUNT_TYPE" in res_snap_asset.text()
+
+
+def test_snapshot_account_cash_flows_crud_and_filtering(api_context: APIRequestContext):
+    """
+    Verify snapshot account money-in / money-out cash flow lifecycle:
+    - Multiple flows on the same date are allowed
+    - Positive (money in) and negative (money out) amounts, chronological ordering, date filters
+    - Zero amount and non-snapshot account types are rejected with 400
+    - Full GET, PUT, DELETE lifecycle
+    """
+    _, token = create_authenticated_user(api_context)
+    headers = {"Authorization": f"Bearer {token}"}
+
+    snap_res = api_context.post(
+        "/api/v1/accounts",
+        data={"name": "Day Trading Portfolio", "type": "snapshot", "description": "Active portfolio"},
+        headers=headers,
+    )
+    assert snap_res.status == 201
+    snap_id = snap_res.json()["id"]
+
+    chk_res = api_context.post(
+        "/api/v1/accounts",
+        data={"name": "Everyday Checking", "type": "checking", "description": "Checking account"},
+        headers=headers,
+    )
+    assert chk_res.status == 201
+    chk_id = chk_res.json()["id"]
+
+    # When running with SUBSCRIBER_ALWAYS_ON=false (basic users), verify 403 PREMIUM_REQUIRED gating
+    if decode_jwt_unverified(token).get("subscriber") is False:
+        res_basic_get = api_context.get(f"/api/v1/accounts/{snap_id}/flows", headers=headers)
+        assert res_basic_get.status == 403
+        assert res_basic_get.json().get("error") == "PREMIUM_REQUIRED"
+        res_basic_post = api_context.post(
+            f"/api/v1/accounts/{snap_id}/flows",
+            data={"amount": 1000.0, "flow_date": "2026-01-10"},
+            headers=headers,
+        )
+        assert res_basic_post.status == 403
+        assert res_basic_post.json().get("error") == "PREMIUM_REQUIRED"
+        return
+
+    # Non-snapshot account rejects cash flows
+    res_bad_type = api_context.post(
+        f"/api/v1/accounts/{chk_id}/flows",
+        data={"amount": 1000.0, "flow_date": "2026-01-10"},
+        headers=headers,
+    )
+    assert res_bad_type.status == 400
+    assert "INVALID_ACCOUNT_TYPE" in res_bad_type.text()
+
+    # Zero amount rejected
+    res_zero = api_context.post(
+        f"/api/v1/accounts/{snap_id}/flows",
+        data={"amount": 0, "flow_date": "2026-01-10"},
+        headers=headers,
+    )
+    assert res_zero.status == 400
+
+    # Create two same-day deposits + later withdrawal
+    f1 = api_context.post(
+        f"/api/v1/accounts/{snap_id}/flows",
+        data={"amount": 10000.0, "flow_date": "2026-01-15", "description": "Initial funding"},
+        headers=headers,
+    )
+    assert f1.status == 201
+    f1_data = f1.json()
+    assert f1_data["amount"] == 10000.0
+    assert f1_data["description"] == "Initial funding"
+
+    f2 = api_context.post(
+        f"/api/v1/accounts/{snap_id}/flows",
+        data={"amount": 5000.0, "flow_date": "2026-01-15", "description": "Same-day top up"},
+        headers=headers,
+    )
+    assert f2.status == 201
+
+    f3 = api_context.post(
+        f"/api/v1/accounts/{snap_id}/flows",
+        data={"amount": -4000.0, "flow_date": "2026-04-01", "description": "Partial cash out"},
+        headers=headers,
+    )
+    assert f3.status == 201
+    f3_id = f3.json()["id"]
+
+    # List all chronologically
+    res_list = api_context.get(f"/api/v1/accounts/{snap_id}/flows", headers=headers)
+    assert res_list.status == 200
+    items = res_list.json()
+    assert len(items) == 3
+    assert [it["amount"] for it in items] == [10000.0, 5000.0, -4000.0]
+
+    # Date filter
+    res_filtered = api_context.get(
+        f"/api/v1/accounts/{snap_id}/flows?start_date=2026-02-01&end_date=2026-05-01",
+        headers=headers,
+    )
+    assert res_filtered.status == 200
+    assert len(res_filtered.json()) == 1
+    assert res_filtered.json()[0]["id"] == f3_id
+
+    # Get by ID + Update + Delete
+    res_get = api_context.get(f"/api/v1/accounts/{snap_id}/flows/{f3_id}", headers=headers)
+    assert res_get.status == 200
+    assert res_get.json()["amount"] == -4000.0
+
+    res_put = api_context.put(
+        f"/api/v1/accounts/{snap_id}/flows/{f3_id}",
+        data={"amount": -4500.0, "flow_date": "2026-04-05", "description": "Updated cash out"},
+        headers=headers,
+    )
+    assert res_put.status == 200
+    assert res_put.json()["amount"] == -4500.0
+    assert res_put.json()["flow_date"] == "2026-04-05"
+    assert res_put.json()["description"] == "Updated cash out"
+
+    res_del = api_context.delete(f"/api/v1/accounts/{snap_id}/flows/{f3_id}", headers=headers)
+    assert res_del.status == 204
+
+    res_after_del = api_context.get(f"/api/v1/accounts/{snap_id}/flows/{f3_id}", headers=headers)
+    assert res_after_del.status == 404
+
+
+def test_snapshot_account_cash_flows_access_control(api_context: APIRequestContext):
+    """Verify read, edit, and unauthorized (404) access control on snapshot cash flows."""
+    owner, owner_token = create_authenticated_user(api_context)
+    reader, reader_token = create_authenticated_user(api_context)
+    editor, editor_token = create_authenticated_user(api_context)
+    stranger, stranger_token = create_authenticated_user(api_context)
+
+    owner_hdr = {"Authorization": f"Bearer {owner_token}"}
+    reader_hdr = {"Authorization": f"Bearer {reader_token}"}
+    editor_hdr = {"Authorization": f"Bearer {editor_token}"}
+    stranger_hdr = {"Authorization": f"Bearer {stranger_token}"}
+
+    acc_id = api_context.post(
+        "/api/v1/accounts",
+        data={"name": "Shared Portfolio", "type": "snapshot", "description": "Shared snapshot"},
+        headers=owner_hdr,
+    ).json()["id"]
+
+    api_context.post(
+        f"/api/v1/accounts/{acc_id}/access",
+        data={"user_id": reader["id"], "access_level": "read"},
+        headers=owner_hdr,
+    )
+    api_context.post(
+        f"/api/v1/accounts/{acc_id}/access",
+        data={"user_id": editor["id"], "access_level": "edit"},
+        headers=owner_hdr,
+    )
+
+    if decode_jwt_unverified(owner_token).get("subscriber") is False:
+        assert api_context.get(f"/api/v1/accounts/{acc_id}/flows", headers=owner_hdr).status == 403
+        assert api_context.get(f"/api/v1/accounts/{acc_id}/flows", headers=stranger_hdr).status == 403
+        return
+
+    # Editor creates a flow
+    res_create = api_context.post(
+        f"/api/v1/accounts/{acc_id}/flows",
+        data={"amount": 2500.0, "flow_date": "2026-03-10", "description": "Deposit"},
+        headers=editor_hdr,
+    )
+    assert res_create.status == 201
+    flow_id = res_create.json()["id"]
+
+    # Reader can list, cannot mutate
+    assert api_context.get(f"/api/v1/accounts/{acc_id}/flows", headers=reader_hdr).status == 200
+    assert (
+        api_context.post(
+            f"/api/v1/accounts/{acc_id}/flows",
+            data={"amount": 100.0, "flow_date": "2026-03-11"},
+            headers=reader_hdr,
+        ).status
+        == 403
+    )
+    assert (
+        api_context.delete(f"/api/v1/accounts/{acc_id}/flows/{flow_id}", headers=reader_hdr).status
+        == 403
+    )
+
+    # Stranger receives 404
+    assert api_context.get(f"/api/v1/accounts/{acc_id}/flows", headers=stranger_hdr).status == 404
+
+    # Editor deletes flow
+    assert (
+        api_context.delete(f"/api/v1/accounts/{acc_id}/flows/{flow_id}", headers=editor_hdr).status
+        == 204
+    )

@@ -1,5 +1,6 @@
 import {
   fetchAccountRecords,
+  fetchAccountSnapshotFlows,
   fetchAccountSnapshots,
   fetchAssetStoreRecords,
   fetchAssetStores,
@@ -7,11 +8,16 @@ import {
 } from './api';
 import {
   buildAccountCsvFilename,
+  buildAccountZipFilename,
   buildCategoryNameMap,
+  buildSnapshotFlowsCsvFilename,
   formatAssetStoresCsv,
   formatCheckingRecordsCsv,
+  formatSnapshotFlowsCsv,
   formatSnapshotsCsv,
+  sanitizeExportFilename,
 } from './exportFormatters';
+import { isJwtSubscriber } from './tokenRefresh';
 import type { Account, AssetStoreRecord, Category } from './types';
 import { createZipArchive, ZipEntry } from './zip';
 
@@ -61,37 +67,85 @@ function triggerBrowserDownload(blob: Blob, filename: string): void {
   URL.revokeObjectURL(url);
 }
 
+function downloadZipEntries(entries: ZipEntry[], filename: string): void {
+  const archive = createZipArchive(entries);
+  const zipBytes = new Uint8Array(archive.byteLength);
+  zipBytes.set(archive);
+  triggerBrowserDownload(new Blob([zipBytes], { type: 'application/zip' }), filename);
+}
+
 /**
- * Downloads a single account's entered data as a CSV file.
+ * Downloads a single account's entered data.
+ * For snapshot accounts owned/viewed by a premium subscriber with recorded cash flows,
+ * delivers a ZIP containing both snapshots and cash flows CSVs; otherwise delivers CSV only.
  */
 export async function downloadAccountCsv(token: string, account: Account): Promise<void> {
+  const normalizedType = (account.type || '').toLowerCase();
+  if (normalizedType === 'snapshot' && isJwtSubscriber(token)) {
+    const [snapshots, flows] = await Promise.all([
+      fetchAccountSnapshots(token, account.id),
+      fetchAccountSnapshotFlows(token, account.id),
+    ]);
+    const snapshotsCsv = formatSnapshotsCsv(snapshots);
+    if (flows.length > 0) {
+      const stem = sanitizeExportFilename(account.name);
+      downloadZipEntries(
+        [
+          { filename: `${stem}_snapshots.csv`, data: snapshotsCsv },
+          { filename: `${stem}_cash_flows.csv`, data: formatSnapshotFlowsCsv(flows) },
+        ],
+        buildAccountZipFilename(account)
+      );
+      return;
+    }
+    triggerBrowserDownload(
+      new Blob([snapshotsCsv], { type: 'text/csv;charset=utf-8' }),
+      buildAccountCsvFilename(account)
+    );
+    return;
+  }
+
   const csv = await exportAccountCsvContent(token, account);
   const filename = buildAccountCsvFilename(account);
   triggerBrowserDownload(new Blob([csv], { type: 'text/csv;charset=utf-8' }), filename);
 }
 
 /**
- * Downloads a ZIP archive containing one CSV file per account.
+ * Downloads a ZIP archive containing CSV files for all accounts (including snapshot cash flows
+ * when the user is a premium subscriber and a snapshot account has cash flows recorded).
  */
 export async function downloadAllAccountsZip(
   token: string,
   accounts: Account[]
 ): Promise<void> {
   const categories = await fetchCategories(token);
+  const subscriber = isJwtSubscriber(token);
   const usedNames = new Set<string>();
-  const entries: ZipEntry[] = await Promise.all(
-    accounts.map(async (account) => {
+  const entryGroups = await Promise.all(
+    accounts.map(async (account): Promise<ZipEntry[]> => {
+      const normalizedType = (account.type || '').toLowerCase();
+      if (normalizedType === 'snapshot' && subscriber) {
+        const [snapshots, flows] = await Promise.all([
+          fetchAccountSnapshots(token, account.id),
+          fetchAccountSnapshotFlows(token, account.id),
+        ]);
+        const group: ZipEntry[] = [
+          { filename: buildAccountCsvFilename(account, usedNames), data: formatSnapshotsCsv(snapshots) },
+        ];
+        if (flows.length > 0) {
+          group.push({
+            filename: buildSnapshotFlowsCsvFilename(account, usedNames),
+            data: formatSnapshotFlowsCsv(flows),
+          });
+        }
+        return group;
+      }
       const csv = await exportAccountCsvContent(token, account, categories);
       const filename = buildAccountCsvFilename(account, usedNames);
-      return { filename, data: csv };
+      return [{ filename, data: csv }];
     })
   );
-  const archive = createZipArchive(entries);
+  const entries = entryGroups.flat();
   const dateSuffix = new Date().toISOString().slice(0, 10);
-  const zipBytes = new Uint8Array(archive.byteLength);
-  zipBytes.set(archive);
-  triggerBrowserDownload(
-    new Blob([zipBytes], { type: 'application/zip' }),
-    `planned-wallet-export-${dateSuffix}.zip`
-  );
+  downloadZipEntries(entries, `planned-wallet-export-${dateSuffix}.zip`);
 }

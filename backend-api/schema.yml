@@ -3337,6 +3337,259 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
 
+  /api/v1/accounts/{accountId}/flows:
+    parameters:
+      - $ref: '#/components/parameters/XClientId'
+      - name: accountId
+        in: path
+        required: true
+        description: Unique identifier of the snapshot account.
+        schema:
+          type: string
+          format: uuid
+    post:
+      tags:
+        - Account Snapshots
+      summary: Record a snapshot account cash flow (money in / money out)
+      description: |
+        Records a money-in (positive amount) or money-out (negative amount) cash flow on a snapshot account.
+        Multiple flows on the same date are permitted. Requires an active premium subscription and edit or admin permission on the account.
+      operationId: createAccountSnapshotFlow
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AccountSnapshotFlowCreateRequest'
+      responses:
+        '201':
+          summary: Cash flow recorded successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountSnapshotFlowResponse'
+        '400':
+          summary: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          summary: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          summary: Forbidden or premium subscription required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          summary: Account not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    get:
+      tags:
+        - Account Snapshots
+      summary: List cash flows for a snapshot account
+      description: |
+        Returns all money-in and money-out cash flows ordered chronologically (`flow_date ASC, created_at ASC`).
+        Requires an active premium subscription and read permission on the account.
+      operationId: listAccountSnapshotFlows
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: start_date
+          in: query
+          required: false
+          description: Filter flows on or after this date (YYYY-MM-DD).
+          schema:
+            type: string
+            format: date
+        - name: end_date
+          in: query
+          required: false
+          description: Filter flows on or before this date (YYYY-MM-DD).
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          summary: Cash flows retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AccountSnapshotFlowResponse'
+        '400':
+          summary: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          summary: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          summary: Forbidden or premium subscription required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          summary: Account not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/accounts/{accountId}/flows/{flowId}:
+    parameters:
+      - $ref: '#/components/parameters/XClientId'
+      - name: accountId
+        in: path
+        required: true
+        description: Unique identifier of the snapshot account.
+        schema:
+          type: string
+          format: uuid
+      - name: flowId
+        in: path
+        required: true
+        description: Unique identifier of the snapshot cash flow record.
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags:
+        - Account Snapshots
+      summary: Get a specific snapshot cash flow record
+      description: Retrieves a single cash flow record by ID. Requires an active premium subscription and read permission.
+      operationId: getAccountSnapshotFlow
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          summary: Cash flow retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountSnapshotFlowResponse'
+        '400':
+          summary: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          summary: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          summary: Forbidden or premium subscription required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          summary: Cash flow or account not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    put:
+      tags:
+        - Account Snapshots
+      summary: Update a snapshot cash flow record
+      description: Updates the amount, date, or description of an existing snapshot cash flow. Requires an active premium subscription and edit or admin permission.
+      operationId: updateAccountSnapshotFlow
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AccountSnapshotFlowUpdateRequest'
+      responses:
+        '200':
+          summary: Cash flow updated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountSnapshotFlowResponse'
+        '400':
+          summary: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          summary: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          summary: Forbidden or premium subscription required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          summary: Cash flow or account not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    delete:
+      tags:
+        - Account Snapshots
+      summary: Delete a snapshot cash flow record
+      description: Removes a snapshot cash flow record from the account. Requires an active premium subscription and edit or admin permission.
+      operationId: deleteAccountSnapshotFlow
+      security:
+        - BearerAuth: []
+      responses:
+        '204':
+          summary: Cash flow deleted successfully
+        '400':
+          summary: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          summary: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          summary: Forbidden or premium subscription required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          summary: Cash flow or account not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
   /api/v1/assets:
     parameters:
       - $ref: '#/components/parameters/XClientId'
@@ -6068,6 +6321,93 @@ components:
           type: string
           format: date-time
           description: Timestamp when the snapshot was last updated.
+
+    AccountSnapshotFlowCreateRequest:
+      type: object
+      required:
+        - amount
+        - flow_date
+      properties:
+        amount:
+          type: number
+          format: double
+          description: Non-zero cash flow amount in USD (positive for money in, negative for money out).
+          example: 5000.00
+        flow_date:
+          type: string
+          format: date
+          description: Effective date of the cash flow (YYYY-MM-DD).
+          example: "2026-01-15"
+        description:
+          type: string
+          maxLength: 255
+          description: Optional note describing the deposit or withdrawal.
+          example: "Initial funding"
+
+    AccountSnapshotFlowUpdateRequest:
+      type: object
+      required:
+        - amount
+      properties:
+        amount:
+          type: number
+          format: double
+          description: Updated non-zero cash flow amount in USD (positive for money in, negative for money out).
+          example: -2500.00
+        flow_date:
+          type: string
+          format: date
+          description: Updated effective date of the cash flow (YYYY-MM-DD).
+          example: "2026-02-01"
+        description:
+          type: string
+          maxLength: 255
+          description: Updated optional note describing the deposit or withdrawal.
+          example: "Partial withdrawal"
+
+    AccountSnapshotFlowResponse:
+      type: object
+      required:
+        - id
+        - account_id
+        - amount
+        - flow_date
+        - description
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Unique identifier of the cash flow record.
+          example: "c2d3e4f5-a6b7-4c8d-9e0f-1a2b3c4d5e6f"
+        account_id:
+          type: string
+          format: uuid
+          description: Unique identifier of the snapshot account.
+          example: "7e954536-4ec8-490b-9304-4b52b217d84b"
+        amount:
+          type: number
+          format: double
+          description: Cash flow amount in USD (positive for money in, negative for money out).
+          example: 5000.00
+        flow_date:
+          type: string
+          format: date
+          description: Effective date of the cash flow (YYYY-MM-DD).
+          example: "2026-01-15"
+        description:
+          type: string
+          description: Optional note describing the deposit or withdrawal.
+          example: "Initial funding"
+        created_at:
+          type: string
+          format: date-time
+          description: Timestamp when the cash flow record was created.
+        updated_at:
+          type: string
+          format: date-time
+          description: Timestamp when the cash flow record was last updated.
 
     PerspectiveSettings:
       type: object

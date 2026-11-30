@@ -1,7 +1,7 @@
 Remaining TODOs:
 - [x] Vendor dropdown on type
 - Native app, with mobile exchange for publishing new account records
-- earmark support (monthly?)
+- [x] earmark support (monthly?)
 - Budgeting - separate from perspective
 - fun money / daily money based on income expectations (payroll)
 

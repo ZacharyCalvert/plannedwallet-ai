@@ -57,3 +57,19 @@ This file tracks API contract updates, validation changes, and web UI workflows 
 - **Required Mobile UI Changes**:
   - Handle `401 TOKEN_REVOKED` by clearing cached session tokens and prompting re-authentication cleanly.
   - Handle `429 RATE_LIMIT_EXCEEDED` with a user-friendly retry notice on login/recovery/password flows.
+
+### 6. Snapshot Account Cash Flows (Money In / Money Out & Net Gain/Loss — Premium)
+- **Backend / API Changes**:
+  - Added `account_snapshot_flows` table (`id`, `account_id`, `amount <> 0`, `flow_date`, `description`, `created_at`, `updated_at`) permitting multiple flows per day on `snapshot` accounts.
+  - Added premium-gated (`subscriber == true`, otherwise `403 PREMIUM_REQUIRED`) CRUD endpoints:
+    - `POST /api/v1/accounts/{accountId}/flows` (`amount` positive=money in / negative=money out, `flow_date`, optional `description <= 255` chars; requires `edit`/`admin`).
+    - `GET /api/v1/accounts/{accountId}/flows` (optional `start_date`, `end_date`; ordered `flow_date ASC, created_at ASC`; requires `read`).
+    - `GET /api/v1/accounts/{accountId}/flows/{flowId}` (requires `read`).
+    - `PUT /api/v1/accounts/{accountId}/flows/{flowId}` (requires `edit`/`admin`).
+    - `DELETE /api/v1/accounts/{accountId}/flows/{flowId}` (requires `edit`/`admin`).
+- **Required Mobile UI Changes**:
+  - Gate cash-flow API calls and UI behind JWT `subscriber == true`.
+  - Add a **Cash Flows** tab on `SnapshotDetailView` with a **Money In / Money Out** toggle, amount, date, optional note, and chronological running net-contributed history.
+  - Adapt the snapshot header: show **Latest Valuation** + **Total Snapshots** when no flows exist (or non-subscriber), and switch to **Latest Valuation**, **Net Contributed** (`+In / -Out`), and **Net Gain / Loss** (`(Latest Valuation + Total Out) - Total In` and `Net Gain / Total In %`) once flows exist.
+  - Enhance the snapshot trend graph with a **Worth vs. Invested** dual-line overlay and a **Net Gain / Loss** chart mode evaluated at each snapshot date using cumulative flows on or before that snapshot date.
+  - Update single-account snapshot export so premium users with recorded cash flows receive a ZIP containing both snapshots and cash-flow CSVs (non-subscribers or zero-flow accounts export snapshot CSV only).

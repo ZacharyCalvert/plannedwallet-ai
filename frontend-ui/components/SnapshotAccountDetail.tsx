@@ -1,9 +1,10 @@
 'use client';
 
 import { useState, useEffect, useMemo, useRef } from 'react';
-import { Account, AccountSnapshot } from '../lib/types';
+import { Account, AccountSnapshot, AccountSnapshotFlow } from '../lib/types';
 import { DateInput, displayDateToIso } from './DateInput';
 import { SnapshotTrendGraph } from './SnapshotTrendGraph';
+import { SnapshotCashFlowsTab } from './SnapshotCashFlowsTab';
 import { DeleteAccountModal } from './DeleteAccountModal';
 import { AccountHeaderInfo } from './AccountHeaderInfo';
 import {
@@ -11,7 +12,10 @@ import {
   createAccountSnapshot,
   updateAccountSnapshot,
   deleteAccountSnapshot,
+  fetchAccountSnapshotFlows,
 } from '../lib/api';
+import { isJwtSubscriber } from '../lib/tokenRefresh';
+import { computeSnapshotFlowSummary } from '../lib/snapshotFlows';
 
 interface SnapshotAccountDetailProps {
   account: Account;
@@ -25,10 +29,12 @@ interface SnapshotAccountDetailProps {
   onTogglePin?: () => void;
 }
 
-type SnapshotTab = 'snapshots' | 'graph';
+type SnapshotTab = 'snapshots' | 'flows' | 'graph';
 
-function resolveSnapshotTab(tab?: string): SnapshotTab {
-  return tab === 'graph' ? 'graph' : 'snapshots';
+function resolveSnapshotTab(tab: string | undefined, isSubscriber: boolean): SnapshotTab {
+  if (tab === 'graph') return 'graph';
+  if (tab === 'flows' && isSubscriber) return 'flows';
+  return 'snapshots';
 }
 
 function getTodayDateString(): string {
@@ -80,20 +86,25 @@ export function SnapshotAccountDetail({
   isPinned = false,
   onTogglePin,
 }: SnapshotAccountDetailProps) {
+  const isSubscriber = isJwtSubscriber(token);
   const [snapshots, setSnapshots] = useState<AccountSnapshot[]>([]);
+  const [flows, setFlows] = useState<AccountSnapshotFlow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [flowsLoading, setFlowsLoading] = useState(false);
   const [error, setError] = useState('');
   const [formError, setFormError] = useState('');
-  const [activeTab, setActiveTab] = useState<SnapshotTab>(() => resolveSnapshotTab(urlTab));
+  const [activeTab, setActiveTab] = useState<SnapshotTab>(() =>
+    resolveSnapshotTab(urlTab, isSubscriber)
+  );
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
 
   useEffect(() => {
-    const resolved = resolveSnapshotTab(urlTab);
+    const resolved = resolveSnapshotTab(urlTab, isSubscriber);
     setActiveTab(resolved);
     if (!urlTab) {
       onTabChange?.(resolved, true);
     }
-  }, [urlTab]);
+  }, [urlTab, isSubscriber]);
 
   const selectTab = (nextTab: SnapshotTab) => {
     setActiveTab(nextTab);
@@ -135,7 +146,7 @@ export function SnapshotAccountDetail({
     }
   }, [activeTab]);
 
-  // Load snapshots for this account
+  // Load snapshots (and cash flows for premium subscribers) for this account
   const loadSnapshots = async () => {
     setLoading(true);
     setError('');
@@ -149,11 +160,34 @@ export function SnapshotAccountDetail({
     }
   };
 
+  const loadFlows = async () => {
+    if (!isSubscriber) {
+      setFlows([]);
+      return;
+    }
+    setFlowsLoading(true);
+    try {
+      const data = await fetchAccountSnapshotFlows(token, account.id);
+      setFlows(data);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Failed to load cash flows');
+    } finally {
+      setFlowsLoading(false);
+    }
+  };
+
   useEffect(() => {
     loadSnapshots();
+    loadFlows();
     handleCancelEdit();
     setFocusCounter((c) => c + 1);
-  }, [account.id]);
+  }, [account.id, isSubscriber]);
+
+  const flowSummary = useMemo(
+    () => computeSnapshotFlowSummary(snapshots, flows),
+    [snapshots, flows]
+  );
+  const showFlowMetrics = isSubscriber && flows.length > 0;
 
   // Chronologically sorted snapshots (oldest -> newest)
   const sortedSnapshots = useMemo(() => {
@@ -309,13 +343,57 @@ export function SnapshotAccountDetail({
             </span>
           </div>
 
-          <div className="balance-box expected-balance-box">
-            <span className="balance-label">Total Snapshots</span>
-            <span className="balance-value balance-positive">
-              {snapshots.length}
-            </span>
-            <span className="balance-subtext">Point-in-time entries</span>
-          </div>
+          {showFlowMetrics ? (
+            <>
+              <div className="balance-box expected-balance-box">
+                <span className="balance-label">Net Contributed</span>
+                <span
+                  className={`balance-value ${
+                    flowSummary.netInvested >= 0 ? 'balance-positive' : 'balance-negative'
+                  }`}
+                >
+                  {formatCurrency(flowSummary.netInvested)}
+                </span>
+                <span className="balance-subtext">
+                  +{formatCurrency(flowSummary.totalIn)} in / −{formatCurrency(flowSummary.totalOut)} out
+                </span>
+              </div>
+
+              <div className="balance-box expected-balance-box">
+                <span className="balance-label">Net Gain / Loss</span>
+                <span
+                  className={`balance-value ${
+                    flowSummary.netGain === null
+                      ? ''
+                      : flowSummary.netGain >= 0
+                      ? 'balance-positive'
+                      : 'balance-negative'
+                  }`}
+                >
+                  {flowSummary.netGain === null
+                    ? '—'
+                    : `${flowSummary.netGain >= 0 ? '+' : ''}${formatCurrency(flowSummary.netGain)}`}
+                </span>
+                <span className="balance-subtext">
+                  {flowSummary.returnPct === null
+                    ? flowSummary.latestValuation === null
+                      ? 'Record a snapshot to calculate'
+                      : 'No money-in basis'
+                    : flowSummary.totalOut > 0 && flowSummary.totalAccountValue !== null
+                    ? `${flowSummary.returnPct >= 0 ? '+' : ''}${flowSummary.returnPct.toFixed(1)}% (${formatCurrency(flowSummary.totalAccountValue)} total / ${formatCurrency(flowSummary.totalIn)} in)`
+                    : `${flowSummary.returnPct >= 0 ? '+' : ''}${flowSummary.returnPct.toFixed(1)}% on ${formatCurrency(flowSummary.totalIn)} in`}
+                </span>
+              </div>
+            </>
+          ) : (
+            <div className="balance-box expected-balance-box">
+              <span className="balance-label">Total Snapshots</span>
+              <span className="balance-value balance-positive">
+                {snapshots.length}
+              </span>
+              <span className="balance-subtext">Point-in-time entries</span>
+            </div>
+          )}
         </div>
       </div>
 
@@ -348,6 +426,32 @@ export function SnapshotAccountDetail({
           Snapshots
           <span className="tab-count-pill">{snapshots.length}</span>
         </button>
+
+        {isSubscriber && (
+          <button
+            type="button"
+            className={`snapshot-tab-button ${activeTab === 'flows' ? 'active' : ''}`}
+            onClick={() => selectTab('flows')}
+          >
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <polyline points="17 1 21 5 17 9" />
+              <path d="M3 11V9a4 4 0 0 1 4-4h14" />
+              <polyline points="7 23 3 19 7 15" />
+              <path d="M21 13v2a4 4 0 0 1-4 4H3" />
+            </svg>
+            Cash Flows
+            <span className="tab-count-pill">{flows.length}</span>
+          </button>
+        )}
 
         <button
           type="button"
@@ -576,10 +680,22 @@ export function SnapshotAccountDetail({
         </div>
       )}
 
-      {/* TAB 2: Trend Graph View */}
+      {/* TAB 2: Cash Flows View (Premium Subscribers) */}
+      {isSubscriber && activeTab === 'flows' && (
+        <SnapshotCashFlowsTab
+          accountId={account.id}
+          token={token}
+          flows={flows}
+          loading={flowsLoading}
+          onFlowsChange={setFlows}
+          onError={setError}
+        />
+      )}
+
+      {/* TAB 3: Trend Graph View */}
       {activeTab === 'graph' && (
         <div className="tab-pane-graph">
-          <SnapshotTrendGraph snapshots={snapshots} />
+          <SnapshotTrendGraph snapshots={snapshots} flows={isSubscriber ? flows : []} />
         </div>
       )}
 

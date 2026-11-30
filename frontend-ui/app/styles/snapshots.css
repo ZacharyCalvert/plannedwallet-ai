@@ -354,3 +354,162 @@
   font-size: 0.85rem;
   color: var(--muted);
 }
+
+/* ==========================================================================
+   Snapshot Cash Flows (Money In / Money Out)
+   ========================================================================== */
+
+.new-record-inputs.snapshot-flow-inputs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.85rem;
+  align-items: flex-end;
+}
+
+.new-record-inputs.snapshot-flow-inputs .field-flow-direction {
+  flex: 0 0 auto;
+  min-width: 0;
+}
+
+.new-record-inputs.snapshot-flow-inputs .field-amount,
+.new-record-inputs.snapshot-flow-inputs .field-sent {
+  flex: 1 1 140px;
+  min-width: 135px;
+  max-width: 185px;
+}
+
+.new-record-inputs.snapshot-flow-inputs .field-description {
+  flex: 2 1 220px;
+  min-width: 0;
+}
+
+.new-record-inputs.snapshot-flow-inputs .field-description input {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.flow-direction-toggle {
+  display: inline-grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.25rem;
+  background-color: #f1f5f9;
+  padding: 0.2rem;
+  border-radius: 0.375rem;
+  border: 1px solid var(--border);
+  height: 38px;
+  align-items: center;
+  width: fit-content;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+@media (max-width: 640px) {
+  .new-record-inputs.snapshot-flow-inputs .field-flow-direction,
+  .new-record-inputs.snapshot-flow-inputs .field-amount,
+  .new-record-inputs.snapshot-flow-inputs .field-sent,
+  .new-record-inputs.snapshot-flow-inputs .field-description {
+    flex: 1 1 100%;
+    max-width: none;
+  }
+
+  .flow-direction-toggle {
+    width: 100%;
+  }
+}
+
+.flow-dir-btn {
+  border: none;
+  background: transparent;
+  padding: 0.3rem 0.7rem;
+  font-size: 0.82rem;
+  font-weight: 600;
+  border-radius: 0.25rem;
+  color: var(--muted);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.15s ease-in-out;
+}
+
+.flow-dir-btn:hover {
+  color: var(--foreground);
+}
+
+.flow-dir-btn.flow-dir-in.active {
+  background: #ecfdf5;
+  color: #047857;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+}
+
+.flow-dir-btn.flow-dir-out.active {
+  background: #fef2f2;
+  color: #b91c1c;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+}
+
+.flow-type-badge {
+  display: inline-block;
+  padding: 0.15rem 0.55rem;
+  border-radius: 9999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.flow-type-in {
+  background-color: #ecfdf5;
+  color: #047857;
+  border: 1px solid #a7f3d0;
+}
+
+.flow-type-out {
+  background-color: #fef2f2;
+  color: #b91c1c;
+  border: 1px solid #fecaca;
+}
+
+.snapshot-chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.25rem;
+  align-items: center;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: #475569;
+}
+
+.legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.legend-swatch {
+  display: inline-block;
+  width: 22px;
+  height: 0;
+  border-top-width: 3px;
+  border-top-style: solid;
+}
+
+.legend-swatch-worth {
+  border-top-color: #7c3aed;
+}
+
+.legend-swatch-invested {
+  border-top-color: #0284c7;
+  border-top-style: dashed;
+}
+
+.legend-swatch-gain {
+  border-top-color: #10b981;
+}
+
+.legend-swatch-loss {
+  border-top-color: #ef4444;
+}
+
+.legend-swatch-zero {
+  border-top-color: #64748b;
+  border-top-width: 2px;
+  border-top-style: dashed;
+}

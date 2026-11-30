@@ -143,6 +143,17 @@ Stores manual point-in-time valuations for `snapshot` accounts.
 - **Constraint**: `CONSTRAINT uq_account_snapshots_account_date UNIQUE (account_id, snapshot_date)`
 - **Index**: `idx_account_snapshots_account_date (account_id, snapshot_date ASC)`
 
+### 1.10.1 `account_snapshot_flows`
+Stores money-in (positive) and money-out (negative) cash flows for `snapshot` accounts so premium users can track net contributions and total gain/loss over time. Multiple cash flows are permitted on the same date.
+- `id` (UUID, Primary Key)
+- `account_id` (UUID, Not Null, FK -> `accounts(id)` ON DELETE CASCADE)
+- `amount` (DOUBLE PRECISION, Not Null, `CHECK (amount <> 0)`) - Positive for money in, negative for money out
+- `flow_date` (DATE, Not Null) - Effective date of the contribution or withdrawal (`YYYY-MM-DD`)
+- `description` (VARCHAR(255), Not Null, Default `''`) - Optional user note
+- `created_at` (TIMESTAMPTZ, Not Null, Default NOW())
+- `updated_at` (TIMESTAMPTZ, Not Null, Default NOW())
+- **Index**: `idx_account_snapshot_flows_account_date (account_id, flow_date ASC, created_at ASC)`
+
 ### 1.11 `captchas`
 Shared backing store for ephemeral CAPTCHA challenges to support 12-factor stateless application instances. Expired challenges older than 5 minutes are purged on application startup and expired on retrieval.
 - `id` (VARCHAR(64), Primary Key) - Challenge identifier
@@ -350,12 +361,17 @@ All HTTP requests require the `X-Client-ID` header. Protected endpoints require 
 - `PUT /api/v1/accounts/{accountId}/assets/{assetId}`: Update quantity held.
 - `DELETE /api/v1/accounts/{accountId}/assets/{assetId}`: Remove asset from account.
 
-### 3.8 Account Snapshots (Valuation Trending)
+### 3.8 Account Snapshots (Valuation Trending & Cash Flows)
 - `POST /api/v1/accounts/{accountId}/snapshots`: Record point-in-time valuation (`value`, `snapshot_date`).
 - `GET /api/v1/accounts/{accountId}/snapshots`: List snapshots ordered chronologically (`snapshot_date ASC, created_at ASC`), optional `start_date` and `end_date` filters.
 - `GET /api/v1/accounts/{accountId}/snapshots/{snapshotId}`: Get specific snapshot record.
 - `PUT /api/v1/accounts/{accountId}/snapshots/{snapshotId}`: Update snapshot valuation or date.
 - `DELETE /api/v1/accounts/{accountId}/snapshots/{snapshotId}`: Delete snapshot record.
+- `POST /api/v1/accounts/{accountId}/flows`: *(Premium subscriber only)* Record a snapshot cash flow (`amount` non-zero positive=in / negative=out, `flow_date`, optional `description`).
+- `GET /api/v1/accounts/{accountId}/flows`: *(Premium subscriber only)* List snapshot cash flows ordered chronologically (`flow_date ASC, created_at ASC`), optional `start_date` and `end_date` filters.
+- `GET /api/v1/accounts/{accountId}/flows/{flowId}`: *(Premium subscriber only)* Get specific snapshot cash flow record.
+- `PUT /api/v1/accounts/{accountId}/flows/{flowId}`: *(Premium subscriber only)* Update snapshot cash flow amount, date, or description.
+- `DELETE /api/v1/accounts/{accountId}/flows/{flowId}`: *(Premium subscriber only)* Delete snapshot cash flow record.
 
 ### 3.9 Perspectives & Aggregated Analytics
 - `POST /api/v1/perspectives`: Create a new perspective viewing window (`name`, `description`, optional `account_ids`, optional `settings`).

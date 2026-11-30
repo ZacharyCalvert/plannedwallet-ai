@@ -184,6 +184,18 @@ CREATE TABLE IF NOT EXISTS account_snapshots (
 
 CREATE INDEX IF NOT EXISTS idx_account_snapshots_account_date ON account_snapshots(account_id, snapshot_date ASC);
 
+CREATE TABLE IF NOT EXISTS account_snapshot_flows (
+    id UUID PRIMARY KEY,
+    account_id UUID NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    amount DOUBLE PRECISION NOT NULL CHECK (amount <> 0),
+    flow_date DATE NOT NULL,
+    description VARCHAR(255) NOT NULL DEFAULT '',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_account_snapshot_flows_account_date ON account_snapshot_flows(account_id, flow_date ASC, created_at ASC);
+
 CREATE TABLE IF NOT EXISTS captchas (
     id VARCHAR(64) PRIMARY KEY,
     digits BYTEA NOT NULL,

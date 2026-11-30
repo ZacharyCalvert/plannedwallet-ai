@@ -26,6 +26,7 @@ type MemoryRepository struct {
 	assetStores       map[string]*models.AssetStore       // id -> AssetStore
 	assetStoreRecords map[string]*models.AssetStoreRecord // id -> AssetStoreRecord
 	accountSnapshots  map[string]*models.AccountSnapshot  // id -> AccountSnapshot
+	accountSnapshotFlows map[string]*models.AccountSnapshotFlow // id -> AccountSnapshotFlow
 	captchas          map[string]*memoryCaptcha           // id -> memoryCaptcha
 	subscriptions     map[string]*models.Subscription     // id -> Subscription
 	perspectives      map[string]*models.Perspective
@@ -89,6 +90,7 @@ func NewMemoryRepository() *MemoryRepository {
 		assetStores:         make(map[string]*models.AssetStore),
 		assetStoreRecords:   make(map[string]*models.AssetStoreRecord),
 		accountSnapshots:    make(map[string]*models.AccountSnapshot),
+		accountSnapshotFlows: make(map[string]*models.AccountSnapshotFlow),
 		captchas:            make(map[string]*memoryCaptcha),
 		subscriptions:       make(map[string]*models.Subscription),
 		perspectives:        make(map[string]*models.Perspective),
@@ -432,6 +434,15 @@ func (m *MemoryRepository) cascadeDeleteAccountData(id string) {
 		}
 	}
 	m.cascadeDeleteAccountStores(id)
+	m.cascadeDeleteAccountSnapshotFlows(id)
+}
+
+func (m *MemoryRepository) cascadeDeleteAccountSnapshotFlows(accountID string) {
+	for k, flow := range m.accountSnapshotFlows {
+		if flow.AccountID == accountID {
+			delete(m.accountSnapshotFlows, k)
+		}
+	}
 }
 
 func (m *MemoryRepository) DeleteAccount(_ context.Context, accountID, adminID string) error {
@@ -1063,6 +1074,88 @@ func (m *MemoryRepository) DeleteAccountSnapshot(_ context.Context, accountID, s
 		return ErrNotFound
 	}
 	delete(m.accountSnapshots, snapshotID)
+	return nil
+}
+
+func (m *MemoryRepository) CreateAccountSnapshotFlow(_ context.Context, f *models.AccountSnapshotFlow) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	if _, ok := m.accounts[f.AccountID]; !ok {
+		return ErrNotFound
+	}
+	copied := *f
+	m.accountSnapshotFlows[f.ID] = &copied
+	return nil
+}
+
+func (m *MemoryRepository) GetAccountSnapshotFlowByID(_ context.Context, accountID, flowID string) (*models.AccountSnapshotFlow, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+
+	item, ok := m.accountSnapshotFlows[flowID]
+	if !ok || item.AccountID != accountID {
+		return nil, ErrNotFound
+	}
+	copied := *item
+	return &copied, nil
+}
+
+func matchesSnapshotFlow(f *models.AccountSnapshotFlow, accountID string, startDate, endDate *string) bool {
+	if f.AccountID != accountID {
+		return false
+	}
+	if startDate != nil && *startDate != "" && f.FlowDate < *startDate {
+		return false
+	}
+	if endDate != nil && *endDate != "" && f.FlowDate > *endDate {
+		return false
+	}
+	return true
+}
+
+func (m *MemoryRepository) ListAccountSnapshotFlows(_ context.Context, accountID string, startDate, endDate *string) ([]*models.AccountSnapshotFlow, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+
+	var result []*models.AccountSnapshotFlow
+	for _, f := range m.accountSnapshotFlows {
+		if matchesSnapshotFlow(f, accountID, startDate, endDate) {
+			copied := *f
+			result = append(result, &copied)
+		}
+	}
+	sort.Slice(result, func(i, j int) bool {
+		if result[i].FlowDate == result[j].FlowDate {
+			return result[i].CreatedAt.Before(result[j].CreatedAt)
+		}
+		return result[i].FlowDate < result[j].FlowDate
+	})
+	return result, nil
+}
+
+func (m *MemoryRepository) UpdateAccountSnapshotFlow(_ context.Context, f *models.AccountSnapshotFlow) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	existing, ok := m.accountSnapshotFlows[f.ID]
+	if !ok || existing.AccountID != f.AccountID {
+		return ErrNotFound
+	}
+	copied := *f
+	m.accountSnapshotFlows[f.ID] = &copied
+	return nil
+}
+
+func (m *MemoryRepository) DeleteAccountSnapshotFlow(_ context.Context, accountID, flowID string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	existing, ok := m.accountSnapshotFlows[flowID]
+	if !ok || existing.AccountID != accountID {
+		return ErrNotFound
+	}
+	delete(m.accountSnapshotFlows, flowID)
 	return nil
 }
 

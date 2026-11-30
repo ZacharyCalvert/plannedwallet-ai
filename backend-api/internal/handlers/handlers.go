@@ -643,6 +643,12 @@ func (h *Handler) registerStoreAndSnapshotRoutes(p *gin.RouterGroup) {
 	p.GET("/accounts/:accountId/snapshots/:snapshotId", h.GetAccountSnapshot)
 	p.PUT("/accounts/:accountId/snapshots/:snapshotId", h.UpdateAccountSnapshot)
 	p.DELETE("/accounts/:accountId/snapshots/:snapshotId", h.DeleteAccountSnapshot)
+
+	p.POST("/accounts/:accountId/flows", h.CreateAccountSnapshotFlow)
+	p.GET("/accounts/:accountId/flows", h.ListAccountSnapshotFlows)
+	p.GET("/accounts/:accountId/flows/:flowId", h.GetAccountSnapshotFlow)
+	p.PUT("/accounts/:accountId/flows/:flowId", h.UpdateAccountSnapshotFlow)
+	p.DELETE("/accounts/:accountId/flows/:flowId", h.DeleteAccountSnapshotFlow)
 }
 
 func (h *Handler) registerAssetRoutes(p *gin.RouterGroup) {

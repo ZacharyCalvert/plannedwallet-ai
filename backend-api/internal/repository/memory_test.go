@@ -227,6 +227,74 @@ func TestMemoryRepo_AccountSnapshotOperations(t *testing.T) {
 	}
 }
 
+func TestMemoryRepo_AccountSnapshotFlowCRUD(t *testing.T) {
+	repo := repository.NewMemoryRepository()
+	ctx := context.Background()
+	now := time.Now().UTC()
+
+	acc := &models.Account{ID: "acc-snap-flow", Name: "Trading Portfolio", Type: "snapshot", AdminID: "u-1", CreatedAt: now, UpdatedAt: now}
+	_ = repo.CreateAccount(ctx, acc)
+
+	f1 := &models.AccountSnapshotFlow{
+		ID: "flow-1", AccountID: acc.ID, Amount: 10000.0, FlowDate: "2026-01-10", Description: "Initial funding", CreatedAt: now, UpdatedAt: now,
+	}
+	f2 := &models.AccountSnapshotFlow{
+		ID: "flow-2", AccountID: acc.ID, Amount: 5000.0, FlowDate: "2026-01-10", Description: "Same-day top up", CreatedAt: now.Add(time.Second), UpdatedAt: now.Add(time.Second),
+	}
+	f3 := &models.AccountSnapshotFlow{
+		ID: "flow-3", AccountID: acc.ID, Amount: -4000.0, FlowDate: "2026-03-15", Description: "Partial withdrawal", CreatedAt: now.Add(2 * time.Second), UpdatedAt: now.Add(2 * time.Second),
+	}
+	for _, f := range []*models.AccountSnapshotFlow{f1, f2, f3} {
+		if err := repo.CreateAccountSnapshotFlow(ctx, f); err != nil {
+			t.Fatalf("CreateAccountSnapshotFlow(%s) failed: %v", f.ID, err)
+		}
+	}
+
+	// Multiple flows on the same date are allowed and ordered by flow_date ASC, created_at ASC
+	list, err := repo.ListAccountSnapshotFlows(ctx, acc.ID, nil, nil)
+	if err != nil || len(list) != 3 {
+		t.Fatalf("expected 3 flows, got %d (%v)", len(list), err)
+	}
+	if list[0].ID != "flow-1" || list[1].ID != "flow-2" || list[2].ID != "flow-3" {
+		t.Fatalf("unexpected flow ordering: %+v", list)
+	}
+
+	// Date range filtering
+	start := "2026-02-01"
+	filtered, err := repo.ListAccountSnapshotFlows(ctx, acc.ID, &start, nil)
+	if err != nil || len(filtered) != 1 || filtered[0].ID != "flow-3" {
+		t.Fatalf("expected 1 filtered flow, got %+v (%v)", filtered, err)
+	}
+
+	// Update
+	f3.Amount = -4500.0
+	f3.Description = "Updated withdrawal"
+	if err := repo.UpdateAccountSnapshotFlow(ctx, f3); err != nil {
+		t.Fatalf("UpdateAccountSnapshotFlow failed: %v", err)
+	}
+	got, err := repo.GetAccountSnapshotFlowByID(ctx, acc.ID, f3.ID)
+	if err != nil || got.Amount != -4500.0 || got.Description != "Updated withdrawal" {
+		t.Fatalf("unexpected updated flow: %+v (%v)", got, err)
+	}
+
+	// Delete single flow
+	if err := repo.DeleteAccountSnapshotFlow(ctx, acc.ID, f1.ID); err != nil {
+		t.Fatalf("DeleteAccountSnapshotFlow failed: %v", err)
+	}
+	if _, err := repo.GetAccountSnapshotFlowByID(ctx, acc.ID, f1.ID); !errors.Is(err, repository.ErrNotFound) {
+		t.Fatalf("expected ErrNotFound after delete, got %v", err)
+	}
+
+	// Cascade delete when account is deleted
+	if err := repo.DeleteAccount(ctx, acc.ID, acc.AdminID); err != nil {
+		t.Fatalf("DeleteAccount failed: %v", err)
+	}
+	remaining, err := repo.ListAccountSnapshotFlows(ctx, acc.ID, nil, nil)
+	if err != nil || len(remaining) != 0 {
+		t.Fatalf("expected 0 flows after account delete cascade, got %d (%v)", len(remaining), err)
+	}
+}
+
 func TestMemoryRepo_CaptchaLifecycleAndExpiration(t *testing.T) {
 	repo := repository.NewMemoryRepository()
 	ctx := context.Background()

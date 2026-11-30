@@ -2,6 +2,7 @@ import type {
   Account,
   AccountRecord,
   AccountSnapshot,
+  AccountSnapshotFlow,
   AssetStore,
   AssetStoreRecord,
   Category,
@@ -60,6 +61,26 @@ export function buildAccountCsvFilename(account: Account, usedNames?: Set<string
 }
 
 /**
+ * Generates a unique CSV filename for a snapshot account's cash flows within a ZIP archive.
+ */
+export function buildSnapshotFlowsCsvFilename(account: Account, usedNames?: Set<string>): string {
+  const base = sanitizeExportFilename(account.name);
+  let candidate = `${base}_cash_flows.csv`;
+  if (usedNames && usedNames.has(candidate.toLowerCase())) {
+    candidate = `${base}_${account.id.slice(0, 6)}_cash_flows.csv`;
+  }
+  usedNames?.add(candidate.toLowerCase());
+  return candidate;
+}
+
+/**
+ * Generates a ZIP filename for a single snapshot account bundle (snapshots + cash flows).
+ */
+export function buildAccountZipFilename(account: Account): string {
+  return `${sanitizeExportFilename(account.name)}.zip`;
+}
+
+/**
  * Formats checking, savings, or credit card records into CSV.
  */
 export function formatCheckingRecordsCsv(
@@ -95,6 +116,27 @@ export function formatSnapshotsCsv(snapshots: AccountSnapshot[]): string {
   const sorted = [...snapshots].sort((a, b) => a.snapshot_date.localeCompare(b.snapshot_date));
   const headers = ['snapshot_date', 'value', 'created_at', 'updated_at'];
   const rows = sorted.map((s) => [s.snapshot_date, s.value, s.created_at, s.updated_at]);
+  return buildCsv(headers, rows);
+}
+
+/**
+ * Formats snapshot account cash flows (money in / money out) into CSV.
+ */
+export function formatSnapshotFlowsCsv(flows: AccountSnapshotFlow[]): string {
+  const sorted = [...flows].sort((a, b) => {
+    const cmp = a.flow_date.localeCompare(b.flow_date);
+    if (cmp !== 0) return cmp;
+    return (a.created_at || '').localeCompare(b.created_at || '');
+  });
+  const headers = ['flow_date', 'direction', 'amount', 'description', 'created_at', 'updated_at'];
+  const rows = sorted.map((f) => [
+    f.flow_date,
+    f.amount >= 0 ? 'money_in' : 'money_out',
+    f.amount,
+    f.description ?? '',
+    f.created_at,
+    f.updated_at,
+  ]);
   return buildCsv(headers, rows);
 }
 

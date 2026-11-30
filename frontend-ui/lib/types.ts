@@ -231,6 +231,28 @@ export interface UpdateSnapshotRequest {
   snapshot_date?: string;
 }
 
+export interface AccountSnapshotFlow {
+  id: string;
+  account_id: string;
+  amount: number;
+  flow_date: string;
+  description: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CreateSnapshotFlowRequest {
+  amount: number;
+  flow_date: string;
+  description?: string;
+}
+
+export interface UpdateSnapshotFlowRequest {
+  amount: number;
+  flow_date?: string;
+  description?: string;
+}
+
 export interface Asset {
   id: string;
   user_id?: string | null;

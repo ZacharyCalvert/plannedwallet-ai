@@ -101,6 +101,13 @@ type Repository interface {
 	UpdateAccountSnapshot(ctx context.Context, snapshot *models.AccountSnapshot) error
 	DeleteAccountSnapshot(ctx context.Context, accountID, snapshotID string) error
 
+	// Account Snapshot Flow operations
+	CreateAccountSnapshotFlow(ctx context.Context, flow *models.AccountSnapshotFlow) error
+	GetAccountSnapshotFlowByID(ctx context.Context, accountID, flowID string) (*models.AccountSnapshotFlow, error)
+	ListAccountSnapshotFlows(ctx context.Context, accountID string, startDate, endDate *string) ([]*models.AccountSnapshotFlow, error)
+	UpdateAccountSnapshotFlow(ctx context.Context, flow *models.AccountSnapshotFlow) error
+	DeleteAccountSnapshotFlow(ctx context.Context, accountID, flowID string) error
+
 	// CAPTCHA operations
 	SetCaptcha(ctx context.Context, id string, digits []byte) error
 	GetCaptcha(ctx context.Context, id string, clear bool) ([]byte, error)

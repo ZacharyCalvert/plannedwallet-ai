@@ -6,6 +6,7 @@ import {
   AccountRecoveryRequest,
   AccountRecoveryResponse,
   AccountSnapshot,
+  AccountSnapshotFlow,
   AddAccountAssetRequest,
   Asset,
   AssetAccountSummary,
@@ -21,6 +22,7 @@ import {
   CreateAssetValueRequest,
   CreateReconcileReportRequest,
   CreateRecordRequest,
+  CreateSnapshotFlowRequest,
   CreateSnapshotRequest,
   CreateStoreRecordRequest,
   Perspective,
@@ -38,6 +40,7 @@ import {
   RotateRecoveryKeyResponse,
   UpdateAccountAssetRequest,
   UpdateAssetStoreRequest,
+  UpdateSnapshotFlowRequest,
   UpdateSnapshotRequest,
   UpdateStoreRecordRequest,
   UserProfile,
@@ -657,6 +660,95 @@ export async function deleteAccountSnapshot(
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
     throw new Error(err.message || 'Failed to delete snapshot');
+  }
+}
+
+export async function fetchAccountSnapshotFlows(
+  token: string,
+  accountId: string,
+  startDate?: string,
+  endDate?: string
+): Promise<AccountSnapshotFlow[]> {
+  const query = new URLSearchParams();
+  if (startDate) query.set('start_date', startDate);
+  if (endDate) query.set('end_date', endDate);
+  const qs = query.toString() ? `?${query.toString()}` : '';
+
+  const res = await tracedFetch(
+    `/api/v1/accounts/${encodeURIComponent(accountId)}/flows${qs}`,
+    {
+      headers: { Authorization: `Bearer ${token}` },
+    }
+  );
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.message || 'Failed to load cash flows');
+  }
+  return res.json();
+}
+
+export async function createAccountSnapshotFlow(
+  token: string,
+  accountId: string,
+  data: CreateSnapshotFlowRequest
+): Promise<AccountSnapshotFlow> {
+  const res = await tracedFetch(
+    `/api/v1/accounts/${encodeURIComponent(accountId)}/flows`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(data),
+    }
+  );
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.message || 'Failed to record cash flow');
+  }
+  return res.json();
+}
+
+export async function updateAccountSnapshotFlow(
+  token: string,
+  accountId: string,
+  flowId: string,
+  data: UpdateSnapshotFlowRequest
+): Promise<AccountSnapshotFlow> {
+  const res = await tracedFetch(
+    `/api/v1/accounts/${encodeURIComponent(accountId)}/flows/${encodeURIComponent(flowId)}`,
+    {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(data),
+    }
+  );
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.message || 'Failed to update cash flow');
+  }
+  return res.json();
+}
+
+export async function deleteAccountSnapshotFlow(
+  token: string,
+  accountId: string,
+  flowId: string
+): Promise<void> {
+  const res = await tracedFetch(
+    `/api/v1/accounts/${encodeURIComponent(accountId)}/flows/${encodeURIComponent(flowId)}`,
+    {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${token}` },
+    }
+  );
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.message || 'Failed to delete cash flow');
   }
 }
 
