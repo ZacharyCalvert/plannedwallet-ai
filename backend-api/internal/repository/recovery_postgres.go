@@ -25,14 +25,19 @@ func (p *PostgresRepository) CreateUserWithRecoveryKey(ctx context.Context, user
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	userQuery := `INSERT INTO users (id, username, email, password_hash, totp_secret, created_at)
-	              VALUES ($1, $2, $3, $4, $5, $6)`
-	if _, err := tx.ExecContext(ctx, userQuery, user.ID, user.Username, user.Email, user.PasswordHash, user.TOTPSecret, user.CreatedAt); err != nil {
+	tv := user.TokenVersion
+	if tv <= 0 {
+		tv = 1
+	}
+	userQuery := `INSERT INTO users (id, username, email, password_hash, totp_secret, token_version, last_totp_step, created_at)
+	              VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`
+	if _, err := tx.ExecContext(ctx, userQuery, user.ID, user.Username, user.Email, user.PasswordHash, user.TOTPSecret, tv, user.LastTOTPStep, user.CreatedAt); err != nil {
 		if isUniqueViolation(err) {
 			return ErrConflict
 		}
 		return err
 	}
+	user.TokenVersion = tv
 	if err := insertRecoveryKeyTx(ctx, tx, key); err != nil {
 		return err
 	}
@@ -105,7 +110,7 @@ func (p *PostgresRepository) CompleteAccountRecovery(ctx context.Context, userID
 	if rows == 0 {
 		return ErrConflict
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE users SET password_hash = $1, totp_secret = $2 WHERE id = $3`, newPasswordHash, newTOTPSecret, userID); err != nil {
+	if _, err := tx.ExecContext(ctx, `UPDATE users SET password_hash = $1, totp_secret = $2, token_version = token_version + 1, last_totp_step = 0 WHERE id = $3`, newPasswordHash, newTOTPSecret, userID); err != nil {
 		return err
 	}
 	if err := insertRecoveryKeyTx(ctx, tx, replacementKey); err != nil {

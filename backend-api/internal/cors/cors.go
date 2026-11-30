@@ -88,16 +88,23 @@ func applyCORSHeaders(c *gin.Context, origin string) {
 	c.Header("Access-Control-Expose-Headers", "traceparent, tracestate, X-Client-ID, X-Origin-Verify")
 }
 
+func isPreflightAllowed(host, origin, originHost string, allowed []string) bool {
+	if strings.TrimSpace(origin) != "" {
+		return IsAllowedHost(originHost, allowed)
+	}
+	return IsAllowedHost(host, allowed)
+}
+
 func handlePreflight(c *gin.Context, allowed []string) {
 	host := CleanHost(getRequestHost(c))
 	origin := c.GetHeader("Origin")
 	originHost := CleanHost(origin)
 
-	if !IsAllowedHost(host, allowed) && !IsAllowedHost(originHost, allowed) {
+	if !isPreflightAllowed(host, origin, originHost, allowed) {
 		trace.LogError(c.Request.Context(), nil, "CORS pre-flight rejected for host: %q, origin: %q", host, origin)
 		c.AbortWithStatusJSON(http.StatusForbidden, models.ErrorResponse{
 			Error:     "CORS_FORBIDDEN",
-			Message:   "Host is not an allowed CORS client.",
+			Message:   "Origin or host is not an allowed CORS client.",
 			Timestamp: time.Now().UTC(),
 		})
 		return

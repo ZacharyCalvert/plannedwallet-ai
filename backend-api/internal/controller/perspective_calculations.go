@@ -243,7 +243,7 @@ func (c *Controller) GetPerspectiveView(ctx context.Context, userID, perspective
 	if err != nil {
 		return nil, err
 	}
-	accounts, accIDs, currentTotal := c.loadPerspectiveAccountsSummary(ctx, perspectiveID)
+	accounts, accIDs, currentTotal := c.loadPerspectiveAccountsSummary(ctx, p, userID)
 	recurringTxs, _ := c.ListPerspectiveRecurringTransactions(ctx, userID, perspectiveID)
 	recIDs, _ := c.repo.ListPerspectiveRecurringTransactionIDs(ctx, perspectiveID)
 	trend := c.computePerspectiveTrend(ctx, settings.ShowFinancialTrend, accounts)
@@ -280,26 +280,20 @@ func stripRecurringEarmarkFields(list []*models.RecurringTransactionResponse) {
 	}
 }
 
-func (c *Controller) loadPerspectiveAccountsSummary(ctx context.Context, pID string) ([]*models.AccountResponse, []string, float64) {
-	accIDs, _ := c.repo.ListPerspectiveAccountIDs(ctx, pID)
+func (c *Controller) loadPerspectiveAccountsSummary(ctx context.Context, p *models.Perspective, viewerID string) ([]*models.AccountResponse, []string, float64) {
+	linkedIDs, _ := c.repo.ListPerspectiveAccountIDs(ctx, p.ID)
 	var accounts []*models.AccountResponse
+	var visibleIDs []string
 	var currentTotal float64
-	for _, id := range accIDs {
+	for _, id := range linkedIDs {
 		acc, err := c.repo.GetAccountByID(ctx, id)
-		if err == nil {
-			accounts = append(accounts, &models.AccountResponse{
-				ID:          acc.ID,
-				AdminID:     acc.AdminID,
-				Name:        acc.Name,
-				Type:        acc.Type,
-				Description: acc.Description,
-				CreatedAt:   acc.CreatedAt,
-				UpdatedAt:   acc.UpdatedAt,
-			})
+		if err == nil && c.canViewPerspectiveAccount(ctx, p, viewerID, acc) {
+			accounts = append(accounts, toAccountResponse(acc))
+			visibleIDs = append(visibleIDs, acc.ID)
 			currentTotal += c.calculateAccountCurrentValue(ctx, acc)
 		}
 	}
-	return accounts, accIDs, currentTotal
+	return accounts, visibleIDs, currentTotal
 }
 
 func (c *Controller) computePerspectiveTrend(ctx context.Context, showTrend bool, accounts []*models.AccountResponse) []models.PerspectiveTrendPoint {

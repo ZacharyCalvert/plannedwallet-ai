@@ -46,21 +46,29 @@ func GenerateCode(secret string, t int64) (string, error) {
 	return fmt.Sprintf("%06d", code), nil
 }
 
+// ValidateCodeWithStep checks if the provided 6-digit code matches the expected TOTP at the given time
+// within a +/- 1 step (30s) drift window, returning the matched step counter and true on success.
+func ValidateCodeWithStep(secret, code string, at time.Time) (int64, bool) {
+	code = strings.TrimSpace(code)
+	if len(code) != 6 {
+		return 0, false
+	}
+	t0 := at.Unix() / 30
+	for _, offset := range []int64{0, -1, 1} {
+		step := t0 + offset
+		expected, err := GenerateCode(secret, step)
+		if err == nil && hmac.Equal([]byte(expected), []byte(code)) {
+			return step, true
+		}
+	}
+	return 0, false
+}
+
 // ValidateCode checks if the provided 6-digit code matches the expected TOTP at the given time,
 // allowing a +/- 1 step (30s) drift window.
 func ValidateCode(secret, code string, at time.Time) bool {
-	code = strings.TrimSpace(code)
-	if len(code) != 6 {
-		return false
-	}
-	t0 := at.Unix() / 30
-	for _, step := range []int64{0, -1, 1} {
-		expected, err := GenerateCode(secret, t0+step)
-		if err == nil && hmac.Equal([]byte(expected), []byte(code)) {
-			return true
-		}
-	}
-	return false
+	_, ok := ValidateCodeWithStep(secret, code, at)
+	return ok
 }
 
 // BuildTOTPURL constructs the standard otpauth:// URL for authenticator QR codes.

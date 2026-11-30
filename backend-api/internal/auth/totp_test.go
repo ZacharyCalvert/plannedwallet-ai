@@ -48,4 +48,13 @@ func TestRFC6238StandardVector(t *testing.T) {
 	if len(url) == 0 {
 		t.Error("url should not be empty")
 	}
+
+	// ValidateCodeWithStep returns the matched step counter for replay tracking
+	step, ok := ValidateCodeWithStep(secret, "287082", time.Unix(59, 0))
+	if !ok || step != 1 {
+		t.Fatalf("expected step=1 ok=true, got step=%d ok=%v", step, ok)
+	}
+	if _, ok := ValidateCodeWithStep(secret, "000000", time.Unix(59, 0)); ok {
+		t.Fatal("expected invalid code to fail ValidateCodeWithStep")
+	}
 }

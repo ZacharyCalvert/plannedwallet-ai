@@ -1058,6 +1058,43 @@ func TestMemoryRepo_RecurringTransactionEarmark(t *testing.T) {
 	}
 }
 
+func TestMemoryRepo_TokenVersionAndTOTPStepReplay(t *testing.T) {
+	repo := repository.NewMemoryRepository()
+	ctx := context.Background()
+	now := time.Now().UTC()
+
+	u := &models.User{
+		ID: "u-sec-1", Username: "sec_user", Email: "sec@example.com",
+		PasswordHash: "hash1", TOTPSecret: "SECRET", CreatedAt: now,
+	}
+	if err := repo.CreateUser(ctx, u); err != nil {
+		t.Fatalf("CreateUser failed: %v", err)
+	}
+	got, _ := repo.GetUserByID(ctx, u.ID)
+	if got.TokenVersion != 1 {
+		t.Fatalf("expected initial TokenVersion=1, got %d", got.TokenVersion)
+	}
+	if err := repo.UpdateUserPassword(ctx, u.ID, "hash2"); err != nil {
+		t.Fatalf("UpdateUserPassword failed: %v", err)
+	}
+	got, _ = repo.GetUserByID(ctx, u.ID)
+	if got.TokenVersion != 2 {
+		t.Fatalf("expected TokenVersion=2 after password update, got %d", got.TokenVersion)
+	}
+	if err := repo.ConsumeTOTPStep(ctx, u.ID, 100); err != nil {
+		t.Fatalf("expected first TOTP step 100 to succeed: %v", err)
+	}
+	if err := repo.ConsumeTOTPStep(ctx, u.ID, 100); err != repository.ErrConflict {
+		t.Fatalf("expected ErrConflict replaying step 100, got %v", err)
+	}
+	if err := repo.ConsumeTOTPStep(ctx, u.ID, 99); err != repository.ErrConflict {
+		t.Fatalf("expected ErrConflict for older step 99, got %v", err)
+	}
+	if err := repo.ConsumeTOTPStep(ctx, u.ID, 101); err != nil {
+		t.Fatalf("expected newer step 101 to succeed: %v", err)
+	}
+}
+
 
 
 

@@ -54,6 +54,8 @@ func TestInitSQLEmbedded_Constraints(t *testing.T) {
 		"uq_perspective_recurring_tx UNIQUE (perspective_id, recurring_transaction_id)",
 		"ALTER TABLE perspective_settings ADD COLUMN IF NOT EXISTS show_categories",
 		"ALTER TABLE perspective_settings ADD COLUMN IF NOT EXISTS show_earmarks",
+		"ALTER TABLE users ADD COLUMN IF NOT EXISTS token_version INTEGER NOT NULL DEFAULT 1",
+		"ALTER TABLE users ADD COLUMN IF NOT EXISTS last_totp_step BIGINT NOT NULL DEFAULT 0",
 		"ALTER TABLE perspective_settings DROP COLUMN IF EXISTS calculate_average_return_yoy",
 		"uq_perspective_access_perspective_user UNIQUE (perspective_id, user_id)",
 		"uq_categories_user_name UNIQUE NULLS NOT DISTINCT (user_id, name)",

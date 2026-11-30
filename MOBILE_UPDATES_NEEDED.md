@@ -47,3 +47,13 @@ This file tracks API contract updates, validation changes, and web UI workflows 
   - Add **"Earmark toward balance"** checkbox for bills (`amount < 0` only) in recurring creation/edit views.
   - When `>= 1` earmarked bill links to an account, display **Amount cleared**, **Amount sent**, and **Sent + Earmarks** in `CheckingDetailView` plus a **"Show with Earmarks"** toggle on account trend charts (defaulted on).
   - When a Perspective links `>= 1` earmarked bill, display a **"Show with Earmarks"** quick toggle on `PerspectiveDetailView` updating `show_earmarks`.
+
+### 5. Backend Security Hardening (Session Invalidation, RBAC, Non-Enumeration & Rate Limits)
+- **Backend / API Changes**:
+  - **Web JWT Refresh Invalidation (`401 TOKEN_REVOKED`)**: Password changes (`POST /api/v1/users/{username}/password`), account recovery (`POST /api/v1/users/{username}/recover`), and account deletion increment/remove `users.token_version`, which is verified on `POST /api/v1/users/{username}/token/refresh` (blocking refresh of prior web JWTs without adding a DB lookup on normal API requests).
+  - **Checking/Savings/Credit Card Read-Only Enforcement (`403 FORBIDDEN`)**: Single-record mutations (`POST`, `PUT`, `PATCH`, `DELETE /api/v1/accounts/{accountId}/records*`) now strictly require `edit` or `admin` access.
+  - **Non-Enumeration (`404`)**: Unauthorized probes against private accounts, assets, or categories now consistently return `404` instead of `400`/`403`.
+  - **Auth Rate Limiting (`429 RATE_LIMIT_EXCEEDED`)**: Login, registration, recovery, CAPTCHA, password change, and recovery-key rotation endpoints enforce per-IP and per-username rate limits with `Retry-After`.
+- **Required Mobile UI Changes**:
+  - Handle `401 TOKEN_REVOKED` by clearing cached session tokens and prompting re-authentication cleanly.
+  - Handle `429 RATE_LIMIT_EXCEEDED` with a user-friendly retry notice on login/recovery/password flows.

@@ -416,13 +416,28 @@ func TestDeleteAccountAPI(t *testing.T) {
 	otherToken := registerAndGetToken(t, r, "otheruser", "other@example.com", "Password123!")
 	accountID := createAccount(t, r, token, "Everyday Checking", "checking", "My Everyday Checking")
 
-	// Non-admin attempt to delete should return 403 Forbidden
+	// Unshared non-admin attempt to delete should return 404 Not Found (preventing enumeration)
+	reqUnshared := newTestRequest(http.MethodDelete, "/api/v1/accounts/"+accountID, nil)
+	reqUnshared.Header.Set("Authorization", "Bearer "+otherToken)
+	wUnshared := httptest.NewRecorder()
+	r.ServeHTTP(wUnshared, reqUnshared)
+	if wUnshared.Code != http.StatusNotFound {
+		t.Fatalf("expected 404 when unshared user deletes account, got %d: %s", wUnshared.Code, wUnshared.Body.String())
+	}
+
+	// Shared non-creator (edit access) attempt to delete should return 403 Forbidden
+	wOther := doAuthedJSON(t, r, http.MethodGet, "/api/v1/users/otheruser", otherToken, nil)
+	var otherUser models.UserResponse
+	_ = json.Unmarshal(wOther.Body.Bytes(), &otherUser)
+	_ = doAuthedJSON(t, r, http.MethodPost, "/api/v1/accounts/"+accountID+"/access", token, models.AccountAccessGrantRequest{
+		UserID: otherUser.ID, AccessLevel: models.AccessLevelEdit,
+	})
 	reqForbidden := newTestRequest(http.MethodDelete, "/api/v1/accounts/"+accountID, nil)
 	reqForbidden.Header.Set("Authorization", "Bearer "+otherToken)
 	wForbidden := httptest.NewRecorder()
 	r.ServeHTTP(wForbidden, reqForbidden)
 	if wForbidden.Code != http.StatusForbidden {
-		t.Fatalf("expected 403 when non-admin deletes account, got %d: %s", wForbidden.Code, wForbidden.Body.String())
+		t.Fatalf("expected 403 when shared non-creator deletes account, got %d: %s", wForbidden.Code, wForbidden.Body.String())
 	}
 
 	// Admin delete should return 204 No Content
@@ -1136,6 +1151,9 @@ func TestGetAndDeleteUserEndpoint(t *testing.T) {
 	}
 	if w := doUserReq(r, http.MethodDelete, tokA, "del_a"); w.Code != http.StatusNotFound {
 		t.Fatalf("expected 404 deleting already-deleted user, got %d", w.Code)
+	}
+	if wRef := doAuthedJSON(t, r, http.MethodPost, "/api/v1/users/del_a/token/refresh", tokA, nil); wRef.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 refreshing token for deleted user, got %d", wRef.Code)
 	}
 	if wAcc := doAuthedJSON(t, r, http.MethodGet, "/api/v1/accounts/"+accA, tokB, nil); wAcc.Code != http.StatusNotFound {
 		t.Fatalf("expected 404 for cascaded account, got %d", wAcc.Code)

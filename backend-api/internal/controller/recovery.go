@@ -44,6 +44,7 @@ func (c *Controller) verifyRecoveryCandidate(ctx context.Context, username, cand
 	user, err := c.repo.GetUserByUsername(ctx, username)
 	if err != nil {
 		if errors.Is(err, repository.ErrNotFound) {
+			auth.DummyVerifyRecoveryPhrase(candidate)
 			return nil, nil, ErrInvalidRecoveryCredential
 		}
 		return nil, nil, NewAppError(http.StatusInternalServerError, "INTERNAL_ERROR", "Error retrieving user.")
@@ -51,6 +52,7 @@ func (c *Controller) verifyRecoveryCandidate(ctx context.Context, username, cand
 	activeKey, err := c.repo.GetActiveRecoveryKeyByUserID(ctx, user.ID)
 	if err != nil {
 		if errors.Is(err, repository.ErrNotFound) {
+			auth.DummyVerifyRecoveryPhrase(candidate)
 			return nil, nil, ErrInvalidRecoveryCredential
 		}
 		return nil, nil, NewAppError(http.StatusInternalServerError, "INTERNAL_ERROR", "Error retrieving recovery key.")
@@ -129,7 +131,7 @@ func (c *Controller) RotateRecoveryKey(ctx context.Context, userID, targetUserna
 	if !c.auth.CheckPassword(user.PasswordHash, req.Password) {
 		return nil, ErrInvalidCredentials
 	}
-	if !auth.ValidateCode(user.TOTPSecret, strings.TrimSpace(req.TOTPCode), time.Now()) {
+	if !c.verifyUserTOTP(ctx, user, req.TOTPCode) {
 		return nil, ErrInvalidTOTP
 	}
 	now := time.Now().UTC()

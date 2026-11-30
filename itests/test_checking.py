@@ -97,12 +97,22 @@ def test_account_deletion_and_recreation(api_context: APIRequestContext):
     record = add_checking_record(api_context, account_id, headers_a)
     assert record["id"]
 
-    # 3. Create User B and verify User B cannot delete User A's account (403 Forbidden)
-    _, token_b = create_authenticated_user(api_context)
+    # 3. Create User B: unshared user receives 404 (non-enumeration), shared non-creator receives 403 Forbidden
+    user_b, token_b = create_authenticated_user(api_context)
     headers_b = {"Authorization": f"Bearer {token_b}"}
+    del_unshared_res = api_context.delete(f"/api/v1/accounts/{account_id}", headers=headers_b)
+    assert del_unshared_res.status == 404, (
+        f"Expected 404 when unshared user deletes account, got {del_unshared_res.status}: {del_unshared_res.text()}"
+    )
+    grant_b = api_context.post(
+        f"/api/v1/accounts/{account_id}/access",
+        data={"user_id": user_b["id"], "access_level": "edit"},
+        headers=headers_a,
+    )
+    assert grant_b.status in (200, 201), grant_b.text()
     del_forbidden_res = api_context.delete(f"/api/v1/accounts/{account_id}", headers=headers_b)
     assert del_forbidden_res.status == 403, (
-        f"Expected 403 when non-creator deletes account, got {del_forbidden_res.status}: {del_forbidden_res.text()}"
+        f"Expected 403 when shared non-creator deletes account, got {del_forbidden_res.status}: {del_forbidden_res.text()}"
     )
 
     # 4. User A deletes account (204 No Content)

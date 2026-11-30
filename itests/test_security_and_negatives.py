@@ -681,3 +681,203 @@ def test_login_and_user_endpoint_enumeration_consistency(api_context: APIRequest
         headers={"Authorization": f"Bearer {target_tok.json()['access_token']}"},
     ).status == 204
     assert api_context.delete(f"/api/v1/users/{probe_user['username']}", headers=probe_hdr).status == 204
+
+
+def test_security_abac_idor_session_invalidation_and_cors(api_context: APIRequestContext):
+    """
+    End-to-end verification of RBAC on checking records, private asset IDOR prevention,
+    perspective revocation/transitive-sharing isolation, web JWT invalidation on password/recovery,
+    non-enumeration 404 consistency, and CORS preflight origin rejection.
+    """
+    # Register 3 users: Owner (A), Collaborator (B), Outsider (C)
+    user_a = generate_user_data(prefix="sec_a")
+    reg_a = api_context.post("/api/v1/users", data=user_a)
+    assert reg_a.status == 201
+    secret_a = reg_a.json()["totp_secret"]
+    phrase_a = reg_a.json()["recovery_phrase"]
+    tok_a = api_context.post(
+        f"/api/v1/users/{user_a['username']}/token",
+        data={"password": user_a["password"], "totp_code": compute_totp_code(secret_a)},
+    ).json()["access_token"]
+    hdr_a = {"Authorization": f"Bearer {tok_a}"}
+
+    user_b, tok_b = create_authenticated_user(api_context)
+    hdr_b = {"Authorization": f"Bearer {tok_b}"}
+    user_c, tok_c = create_authenticated_user(api_context)
+    hdr_c = {"Authorization": f"Bearer {tok_c}"}
+
+    # 1. Read-only shared user on checking account CANNOT create/update/patch/delete records (403)
+    chk_a = api_context.post(
+        "/api/v1/accounts",
+        data={"name": "Primary Checking", "type": "checking", "description": "Owner checking"},
+        headers=hdr_a,
+    ).json()["id"]
+    rec_a = api_context.post(
+        f"/api/v1/accounts/{chk_a}/records",
+        data={"value": -50.0, "date_sent": "2026-11-01", "entity": "Corner Grocery"},
+        headers=hdr_a,
+    ).json()["id"]
+    assert api_context.post(
+        f"/api/v1/accounts/{chk_a}/access",
+        data={"user_id": user_b["id"], "access_level": "read"},
+        headers=hdr_a,
+    ).status in (200, 201)
+
+    assert api_context.get(f"/api/v1/accounts/{chk_a}/records", headers=hdr_b).status == 200
+    assert api_context.post(
+        f"/api/v1/accounts/{chk_a}/records",
+        data={"value": -10.0, "date_sent": "2026-11-02", "entity": "Supermarket"},
+        headers=hdr_b,
+    ).status == 403
+    assert api_context.put(
+        f"/api/v1/accounts/{chk_a}/records/{rec_a}",
+        data={"value": -10.0, "date_sent": "2026-11-01", "entity": "Supermarket"},
+        headers=hdr_b,
+    ).status == 403
+    assert api_context.patch(
+        f"/api/v1/accounts/{chk_a}/records/{rec_a}",
+        data={"value": -10.0},
+        headers=hdr_b,
+    ).status == 403
+    assert api_context.delete(f"/api/v1/accounts/{chk_a}/records/{rec_a}", headers=hdr_b).status == 403
+
+    # 2. Cross-user private asset IDOR blocked (404) on stores and account assets
+    priv_asset = api_context.post(
+        "/api/v1/assets",
+        data={"label": f"priv_asset_{uuid.uuid4().hex[:6]}", "description": "Private valuation"},
+        headers=hdr_a,
+    ).json()["id"]
+    api_context.post(
+        f"/api/v1/assets/{priv_asset}/values",
+        data={"value": 500.0, "value_date": "2026-11-01"},
+        headers=hdr_a,
+    )
+    asset_acc_b = api_context.post(
+        "/api/v1/accounts",
+        data={"name": "B Asset Account", "type": "asset", "description": "B holdings"},
+        headers=hdr_b,
+    ).json()["id"]
+    assert api_context.post(
+        f"/api/v1/accounts/{asset_acc_b}/stores",
+        data={"asset_id": priv_asset, "label": "Stolen Ref", "quantity": 1.0},
+        headers=hdr_b,
+    ).status == 404
+    assert api_context.post(
+        f"/api/v1/accounts/{asset_acc_b}/assets",
+        data={"asset_id": priv_asset, "quantity": 1.0},
+        headers=hdr_b,
+    ).status == 404
+
+    # 3. Perspective transitive re-sharing and post-revocation access blocked
+    snap_a = api_context.post(
+        "/api/v1/accounts",
+        data={"name": "A Reserve Snapshot", "type": "snapshot", "description": "A reserve"},
+        headers=hdr_a,
+    ).json()["id"]
+    api_context.post(
+        f"/api/v1/accounts/{snap_a}/snapshots",
+        data={"value": 7500.0, "snapshot_date": "2026-11-01"},
+        headers=hdr_a,
+    )
+    api_context.post(
+        f"/api/v1/accounts/{snap_a}/access",
+        data={"user_id": user_b["id"], "access_level": "read"},
+        headers=hdr_a,
+    )
+    persp_b = api_context.post(
+        "/api/v1/perspectives",
+        data={"name": "B Perspective", "account_ids": [snap_a]},
+        headers=hdr_b,
+    ).json()["id"]
+    api_context.post(
+        f"/api/v1/perspectives/{persp_b}/access",
+        data={"user_id": user_c["id"], "access_level": "read"},
+        headers=hdr_b,
+    )
+    # User C has NO access to User A's account -> must not see it via User B's perspective
+    view_c = api_context.get(f"/api/v1/perspectives/{persp_b}/view", headers=hdr_c).json()
+    assert view_c["current_total_value"] == 0.0
+    assert len(view_c.get("accounts") or []) == 0
+
+    # User A revokes User B's access -> User B immediately stops seeing snap_a in persp_b
+    assert api_context.delete(f"/api/v1/accounts/{snap_a}/access/{user_b['id']}", headers=hdr_a).status == 204
+    view_b_after = api_context.get(f"/api/v1/perspectives/{persp_b}/view", headers=hdr_b).json()
+    assert view_b_after["current_total_value"] == 0.0
+    assert len(view_b_after.get("accounts") or []) == 0
+
+    # 4. Non-enumeration: Outsider C probing wrong-type account or private asset/category gets 404
+    assert api_context.get(f"/api/v1/accounts/{chk_a}/snapshots", headers=hdr_c).status == 404
+    assert api_context.delete(f"/api/v1/assets/{priv_asset}", headers=hdr_c).status == 404
+    priv_cat = api_context.post(
+        "/api/v1/categories", data={"name": f"SecretCat_{uuid.uuid4().hex[:6]}"}, headers=hdr_a
+    ).json()["id"]
+    assert api_context.delete(f"/api/v1/categories/{priv_cat}", headers=hdr_c).status == 404
+
+    # 5. CORS preflight with disallowed Origin against allowed Host rejected with 403
+    cors_res = api_context.fetch(
+        "/api/v1/hello",
+        method="OPTIONS",
+        headers={"Host": "www.plannedwallet.com", "Origin": "https://untrusted.example"},
+    )
+    assert cors_res.status == 403
+    assert "access-control-allow-origin" not in {k.lower(): v for k, v in cors_res.headers.items()}
+
+    # 6. Per-username auth rate limiting returns 429 RATE_LIMIT_EXCEEDED with Retry-After
+    rate_target = f"ratelimit_{uuid.uuid4().hex[:8]}"
+    got_429 = False
+    for _ in range(25):
+        rl_res = api_context.post(
+            f"/api/v1/users/{rate_target}/token",
+            data={"password": "WrongPassword123!", "totp_code": "000000"},
+        )
+        if rl_res.status == 429:
+            assert rl_res.json().get("error") == "RATE_LIMIT_EXCEEDED"
+            assert "retry-after" in {k.lower(): v for k, v in rl_res.headers.items()}
+            got_429 = True
+            break
+        assert rl_res.status == 401
+    assert got_429, "Expected per-username rate limit to trigger 429 within 25 login attempts"
+
+    # 7. Password change & account recovery invalidate prior web JWTs on /token/refresh (401 TOKEN_REVOKED)
+    new_pw = "RotatedSecPassword456!"
+    chg_res = api_context.post(
+        f"/api/v1/users/{user_a['username']}/password",
+        headers=hdr_a,
+        data={
+            "old_password": user_a["password"],
+            "new_password": new_pw,
+            "new_password_confirm": new_pw,
+            "totp_code": compute_totp_code(secret_a),
+        },
+    )
+    assert chg_res.status == 200
+    stale_ref_pw = api_context.post(f"/api/v1/users/{user_a['username']}/token/refresh", headers=hdr_a)
+    assert stale_ref_pw.status == 401
+    assert stale_ref_pw.json().get("error") == "TOKEN_REVOKED"
+
+    tok_a2 = api_context.post(
+        f"/api/v1/users/{user_a['username']}/token",
+        data={"password": new_pw, "totp_code": compute_totp_code(secret_a)},
+    ).json()["access_token"]
+    hdr_a2 = {"Authorization": f"Bearer {tok_a2}"}
+
+    rec_res = api_context.post(
+        f"/api/v1/users/{user_a['username']}/recover",
+        data={"recovery_phrase": phrase_a, "new_password": "RecoveredSecPassword789!"},
+    )
+    assert rec_res.status == 200
+    stale_ref_rec = api_context.post(f"/api/v1/users/{user_a['username']}/token/refresh", headers=hdr_a2)
+    assert stale_ref_rec.status == 401
+    assert stale_ref_rec.json().get("error") == "TOKEN_REVOKED"
+
+    tok_a3 = api_context.post(
+        f"/api/v1/users/{user_a['username']}/token",
+        data={"password": "RecoveredSecPassword789!", "totp_code": compute_totp_code(rec_res.json()["totp_secret"])},
+    ).json()["access_token"]
+
+    # Cleanup
+    assert api_context.delete(
+        f"/api/v1/users/{user_a['username']}", headers={"Authorization": f"Bearer {tok_a3}"}
+    ).status == 204
+    assert api_context.delete(f"/api/v1/users/{user_b['username']}", headers=hdr_b).status == 204
+    assert api_context.delete(f"/api/v1/users/{user_c['username']}", headers=hdr_c).status == 204

@@ -126,6 +126,10 @@ func (m *MemoryRepository) CreateUser(_ context.Context, user *models.User) erro
 	}
 
 	copied := *user
+	if copied.TokenVersion <= 0 {
+		copied.TokenVersion = 1
+	}
+	user.TokenVersion = copied.TokenVersion
 	m.users[user.ID] = &copied
 	m.usersByUsername[lowerUsername] = &copied
 	m.usersByEmail[lowerEmail] = &copied
@@ -1900,6 +1904,25 @@ func (m *MemoryRepository) UpdateUserPassword(_ context.Context, userID, newPass
 		return ErrNotFound
 	}
 	user.PasswordHash = newPasswordHash
+	if user.TokenVersion <= 0 {
+		user.TokenVersion = 1
+	}
+	user.TokenVersion++
+	return nil
+}
+
+func (m *MemoryRepository) ConsumeTOTPStep(_ context.Context, userID string, step int64) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	user, ok := m.users[userID]
+	if !ok {
+		return ErrNotFound
+	}
+	if step <= user.LastTOTPStep {
+		return ErrConflict
+	}
+	user.LastTOTPStep = step
 	return nil
 }
 

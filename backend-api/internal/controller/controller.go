@@ -50,6 +50,7 @@ type Controller struct {
 	auth               *auth.Service
 	requireCaptcha     bool
 	enforcePolicy      bool
+	enforceTOTPReplay  bool
 	subscriberAlwaysOn bool
 	subscriberFreeDays int
 	termsHash          string
@@ -86,6 +87,41 @@ func (c *Controller) SetSubscriberFreeDays(days int) {
 // SetEnforcePolicy configures whether policy & US-customer ledger verification is enforced.
 func (c *Controller) SetEnforcePolicy(enforce bool) {
 	c.enforcePolicy = enforce
+}
+
+// SetEnforceTOTPReplay configures whether accepted TOTP steps are recorded to block replay within the drift window.
+func (c *Controller) SetEnforceTOTPReplay(enforce bool) {
+	c.enforceTOTPReplay = enforce
+}
+
+// ValidateSessionTokenVersion verifies the authenticated user still exists and the JWT token version matches.
+func (c *Controller) ValidateSessionTokenVersion(ctx context.Context, userID string, tokenVersion int) error {
+	user, err := c.repo.GetUserByID(ctx, userID)
+	if err != nil {
+		if errors.Is(err, repository.ErrNotFound) {
+			return NewAppError(http.StatusUnauthorized, "TOKEN_REVOKED", "Session is no longer valid.")
+		}
+		return NewAppError(http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to verify session.")
+	}
+	currentVersion := user.TokenVersion
+	if currentVersion <= 0 {
+		currentVersion = 1
+	}
+	if tokenVersion > 0 && tokenVersion != currentVersion {
+		return NewAppError(http.StatusUnauthorized, "TOKEN_REVOKED", "Session has been invalidated. Please sign in again.")
+	}
+	return nil
+}
+
+func (c *Controller) verifyUserTOTP(ctx context.Context, user *models.User, totpCode string) bool {
+	step, ok := auth.ValidateCodeWithStep(user.TOTPSecret, strings.TrimSpace(totpCode), time.Now())
+	if !ok {
+		return false
+	}
+	if !c.enforceTOTPReplay {
+		return true
+	}
+	return c.repo.ConsumeTOTPStep(ctx, user.ID, step) == nil
 }
 
 // IsEnforcePolicy reports whether policy & US-customer ledger verification is active.
@@ -186,24 +222,15 @@ func (c *Controller) userHasAccountAccess(ctx context.Context, account *models.A
 	return err == nil && access != nil
 }
 
-// verifyCheckingAccount verifies that the account exists, belongs to or is accessible by the user, and is of a supported record type.
-func (c *Controller) verifyCheckingAccount(ctx context.Context, userID, accountID string) (*models.Account, error) {
-	account, err := c.repo.GetAccountByID(ctx, accountID)
+// verifyCheckingAccountAccess verifies access level and that the account supports transaction records.
+func (c *Controller) verifyCheckingAccountAccess(ctx context.Context, userID, accountID string, required models.AccessLevel) (*models.Account, error) {
+	account, err := c.verifyAccountAccess(ctx, userID, accountID, required)
 	if err != nil {
-		if errors.Is(err, repository.ErrNotFound) {
-			return nil, ErrAccountNotFound
-		}
-		return nil, NewAppError(http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to verify account.")
+		return nil, err
 	}
-
-	if !c.userHasAccountAccess(ctx, account, userID) {
-		return nil, ErrAccountNotFound
-	}
-
 	if !isRecordSupportedAccount(account.Type) {
 		return nil, NewAppError(http.StatusBadRequest, "INVALID_ACCOUNT_TYPE", "Account does not support checking records.")
 	}
-
 	return account, nil
 }
 
@@ -225,7 +252,7 @@ func toCheckingRecordResponse(r *models.CheckingRecord) models.CheckingRecordRes
 
 // CreateCheckingRecord creates a checking transaction record under the specified account.
 func (c *Controller) CreateCheckingRecord(ctx context.Context, userID, accountID string, req models.CheckingRecordCreateRequest) (*models.CheckingRecordResponse, error) {
-	if _, err := c.verifyCheckingAccount(ctx, userID, accountID); err != nil {
+	if _, err := c.verifyCheckingAccountAccess(ctx, userID, accountID, models.AccessLevelEdit); err != nil {
 		return nil, err
 	}
 	if req.Value == nil {
@@ -264,7 +291,7 @@ func (c *Controller) CreateCheckingRecord(ctx context.Context, userID, accountID
 
 // ListCheckingRecords retrieves checking records with optional filters.
 func (c *Controller) ListCheckingRecords(ctx context.Context, userID, accountID string, cleared *bool, startDate, endDate *string) ([]models.CheckingRecordResponse, error) {
-	if _, err := c.verifyCheckingAccount(ctx, userID, accountID); err != nil {
+	if _, err := c.verifyCheckingAccountAccess(ctx, userID, accountID, models.AccessLevelRead); err != nil {
 		return nil, err
 	}
 
@@ -282,7 +309,7 @@ func (c *Controller) ListCheckingRecords(ctx context.Context, userID, accountID 
 
 // GetCheckingRecord fetches a single checking record by ID.
 func (c *Controller) GetCheckingRecord(ctx context.Context, userID, accountID, recordID string) (*models.CheckingRecordResponse, error) {
-	if _, err := c.verifyCheckingAccount(ctx, userID, accountID); err != nil {
+	if _, err := c.verifyCheckingAccountAccess(ctx, userID, accountID, models.AccessLevelRead); err != nil {
 		return nil, err
 	}
 
@@ -300,7 +327,7 @@ func (c *Controller) GetCheckingRecord(ctx context.Context, userID, accountID, r
 
 // UpdateCheckingRecord updates all mutable fields of an existing checking record.
 func (c *Controller) UpdateCheckingRecord(ctx context.Context, userID, accountID, recordID string, req models.CheckingRecordUpdateRequest) (*models.CheckingRecordResponse, error) {
-	if _, err := c.verifyCheckingAccount(ctx, userID, accountID); err != nil {
+	if _, err := c.verifyCheckingAccountAccess(ctx, userID, accountID, models.AccessLevelEdit); err != nil {
 		return nil, err
 	}
 	existing, err := c.repo.GetCheckingRecordByID(ctx, accountID, recordID)
@@ -381,7 +408,7 @@ func (c *Controller) applyCheckingRecordPatch(ctx context.Context, userID string
 
 // PatchCheckingRecord partially updates an existing checking record.
 func (c *Controller) PatchCheckingRecord(ctx context.Context, userID, accountID, recordID string, req models.CheckingRecordPatchRequest) (*models.CheckingRecordResponse, error) {
-	if _, err := c.verifyCheckingAccount(ctx, userID, accountID); err != nil {
+	if _, err := c.verifyCheckingAccountAccess(ctx, userID, accountID, models.AccessLevelEdit); err != nil {
 		return nil, err
 	}
 
@@ -407,7 +434,7 @@ func (c *Controller) PatchCheckingRecord(ctx context.Context, userID, accountID,
 
 // DeleteCheckingRecord deletes a checking record.
 func (c *Controller) DeleteCheckingRecord(ctx context.Context, userID, accountID, recordID string) error {
-	if _, err := c.verifyCheckingAccount(ctx, userID, accountID); err != nil {
+	if _, err := c.verifyCheckingAccountAccess(ctx, userID, accountID, models.AccessLevelEdit); err != nil {
 		return err
 	}
 
@@ -446,6 +473,9 @@ func (c *Controller) GrantAccountAccess(ctx context.Context, adminUserID, accoun
 		return nil, NewAppError(http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to retrieve account.")
 	}
 
+	if !c.userHasAccountAccess(ctx, account, adminUserID) {
+		return nil, ErrAccountNotFound
+	}
 	if account.AdminID != adminUserID {
 		return nil, NewAppError(http.StatusForbidden, "FORBIDDEN", "Only the account admin can grant access permissions.")
 	}
@@ -491,6 +521,9 @@ func (c *Controller) GetAccountAccess(ctx context.Context, requestingUserID, acc
 		return nil, NewAppError(http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to retrieve account.")
 	}
 
+	if !c.userHasAccountAccess(ctx, account, requestingUserID) {
+		return nil, ErrAccountNotFound
+	}
 	if account.AdminID != requestingUserID && requestingUserID != targetUserID {
 		return nil, NewAppError(http.StatusForbidden, "FORBIDDEN", "Insufficient permissions to view access details.")
 	}
@@ -523,6 +556,9 @@ func (c *Controller) RevokeAccountAccess(ctx context.Context, adminUserID, accou
 		return NewAppError(http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to retrieve account.")
 	}
 
+	if !c.userHasAccountAccess(ctx, account, adminUserID) {
+		return ErrAccountNotFound
+	}
 	if account.AdminID != adminUserID {
 		return NewAppError(http.StatusForbidden, "FORBIDDEN", "Only the account admin can revoke access.")
 	}

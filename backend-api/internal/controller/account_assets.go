@@ -44,25 +44,12 @@ func checkAccessLevel(accessLevel, required models.AccessLevel) bool {
 }
 
 func (c *Controller) verifyAssetAccount(ctx context.Context, userID, accountID string, required models.AccessLevel) (*models.Account, error) {
-	acc, err := c.repo.GetAccountByID(ctx, accountID)
+	acc, err := c.verifyAccountAccess(ctx, userID, accountID, required)
 	if err != nil {
-		if errors.Is(err, repository.ErrNotFound) {
-			return nil, ErrAccountNotFound
-		}
-		return nil, NewAppError(http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to retrieve account.")
+		return nil, err
 	}
 	if acc.Type != "asset" && acc.Type != "assets" {
 		return nil, NewAppError(http.StatusBadRequest, "INVALID_ACCOUNT_TYPE", "Account is not an asset account.")
-	}
-	if acc.AdminID == userID {
-		return acc, nil
-	}
-	access, err := c.repo.GetAccountAccess(ctx, accountID, userID)
-	if err != nil || access == nil {
-		return nil, ErrAccountNotFound
-	}
-	if !checkAccessLevel(access.AccessLevel, required) {
-		return nil, NewAppError(http.StatusForbidden, "FORBIDDEN", "Insufficient permissions for account.")
 	}
 	return acc, nil
 }
@@ -84,7 +71,7 @@ func toAccountAssetResponse(d *models.AccountAssetDetail) *models.AccountAssetRe
 	}
 }
 
-func (c *Controller) getExistingAsset(ctx context.Context, assetID string) (*models.Asset, error) {
+func (c *Controller) getExistingAsset(ctx context.Context, userID, accountOwnerID, assetID string) (*models.Asset, error) {
 	aid := strings.TrimSpace(assetID)
 	if aid == "" {
 		return nil, NewAppError(http.StatusBadRequest, "MISSING_ASSET_ID", "Asset ID is required.")
@@ -96,12 +83,16 @@ func (c *Controller) getExistingAsset(ctx context.Context, assetID string) (*mod
 		}
 		return nil, NewAppError(http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to retrieve asset.")
 	}
+	if !isAssetAccessible(asset, userID) && !isAssetAccessible(asset, accountOwnerID) {
+		return nil, ErrAssetNotFound
+	}
 	return asset, nil
 }
 
 // AddAccountAsset associates an asset and its quantity with an asset account.
 func (c *Controller) AddAccountAsset(ctx context.Context, userID, accountID string, req models.AccountAssetAddRequest) (*models.AccountAssetResponse, error) {
-	if _, err := c.verifyAssetAccount(ctx, userID, accountID, models.AccessLevelEdit); err != nil {
+	acc, err := c.verifyAssetAccount(ctx, userID, accountID, models.AccessLevelEdit)
+	if err != nil {
 		return nil, err
 	}
 	qty, err := validateQuantity(req.Quantity)
@@ -112,7 +103,7 @@ func (c *Controller) AddAccountAsset(ctx context.Context, userID, accountID stri
 	if err != nil {
 		return nil, err
 	}
-	asset, err := c.getExistingAsset(ctx, req.AssetID)
+	asset, err := c.getExistingAsset(ctx, userID, acc.AdminID, req.AssetID)
 	if err != nil {
 		return nil, err
 	}

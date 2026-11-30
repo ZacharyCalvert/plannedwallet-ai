@@ -32,6 +32,10 @@ func (m *MemoryRepository) CreateUserWithRecoveryKey(_ context.Context, user *mo
 	}
 
 	copiedUser := *user
+	if copiedUser.TokenVersion <= 0 {
+		copiedUser.TokenVersion = 1
+	}
+	user.TokenVersion = copiedUser.TokenVersion
 	m.users[user.ID] = &copiedUser
 	m.usersByUsername[lowerUsername] = &copiedUser
 	m.usersByEmail[lowerEmail] = &copiedUser
@@ -93,6 +97,11 @@ func (m *MemoryRepository) CompleteAccountRecovery(_ context.Context, userID, ne
 
 	user.PasswordHash = newPasswordHash
 	user.TOTPSecret = newTOTPSecret
+	if user.TokenVersion <= 0 {
+		user.TokenVersion = 1
+	}
+	user.TokenVersion++
+	user.LastTOTPStep = 0
 	m.recoveryKeys[replacementKey.ID] = copyRecoveryKey(replacementKey)
 	return nil
 }

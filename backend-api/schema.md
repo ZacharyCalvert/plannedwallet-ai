@@ -11,6 +11,8 @@ Stores registered user accounts with encrypted credentials and TOTP secrets.
 - `email` (VARCHAR(255), Unique, Not Null)
 - `password_hash` (VARCHAR(255), Not Null) - bcrypt hashed password
 - `totp_secret` (VARCHAR(64), Not Null, Default '') - RFC 6238 TOTP base32 secret
+- `token_version` (INTEGER, Not Null, Default 1) - Incremented on password change and account recovery and verified on `/token/refresh` to prevent refreshing previously issued web JWT sessions
+- `last_totp_step` (BIGINT, Not Null, Default 0) - Tracks the latest accepted 30-second TOTP counter step for replay prevention when enabled
 - `created_at` (TIMESTAMPTZ, Not Null, Default NOW())
 
 ### 1.2 `accounts`

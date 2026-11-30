@@ -5,9 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
-	"time"
 
-	"github.com/plannedwallet/internal/auth"
 	"github.com/plannedwallet/internal/models"
 	"github.com/plannedwallet/internal/repository"
 	"github.com/plannedwallet/internal/trace"
@@ -29,7 +27,10 @@ func (c *Controller) authenticateUser(ctx context.Context, username, password, t
 		return nil, NewAppError(http.StatusInternalServerError, "INTERNAL_ERROR", "Error retrieving user.")
 	}
 	pwOK := c.auth.CheckPassword(user.PasswordHash, password)
-	totpOK := auth.ValidateCode(user.TOTPSecret, strings.TrimSpace(totpCode), time.Now())
+	totpOK := false
+	if pwOK {
+		totpOK = c.verifyUserTOTP(ctx, user, totpCode)
+	}
 	if !pwOK || !totpOK {
 		trace.LogError(ctx, nil, "Authentication failed for user: %s", username)
 		return nil, ErrInvalidLogin
@@ -55,7 +56,7 @@ func (c *Controller) issueTokenForUser(ctx context.Context, user *models.User, a
 		trace.LogError(ctx, err, "Error checking policy agreement status for: %s", user.Username)
 		return nil, NewAppError(http.StatusInternalServerError, "INTERNAL_ERROR", "Error checking policy agreement status.")
 	}
-	token, err := c.auth.GenerateToken(user.ID, user.Username, isSubscriber, termsApproved)
+	token, err := c.auth.GenerateToken(user.ID, user.Username, isSubscriber, termsApproved, user.TokenVersion)
 	if err != nil {
 		trace.LogError(ctx, err, "Token generation failed for user: %s", user.Username)
 		return nil, NewAppError(http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to generate token.")

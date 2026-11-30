@@ -3,10 +3,8 @@ package controller
 import (
 	"context"
 	"net/http"
-	"strings"
 	"time"
 
-	"github.com/plannedwallet/internal/auth"
 	"github.com/plannedwallet/internal/models"
 	"github.com/plannedwallet/internal/trace"
 )
@@ -35,7 +33,7 @@ func (c *Controller) ChangePassword(ctx context.Context, userID, targetUsername 
 		trace.LogError(ctx, nil, "Invalid old password on password change for user: %s", user.Username)
 		return nil, ErrInvalidCredentials
 	}
-	if !auth.ValidateCode(user.TOTPSecret, strings.TrimSpace(req.TOTPCode), time.Now()) {
+	if !c.verifyUserTOTP(ctx, user, req.TOTPCode) {
 		trace.LogError(ctx, nil, "Invalid TOTP code on password change for user: %s", user.Username)
 		return nil, ErrInvalidTOTP
 	}

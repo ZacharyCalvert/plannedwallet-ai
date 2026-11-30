@@ -196,6 +196,9 @@ func (c *Controller) DeleteAccount(ctx context.Context, userID, accountID string
 		return NewAppError(http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to retrieve account.")
 	}
 
+	if !c.userHasAccountAccess(ctx, account, userID) {
+		return ErrAccountNotFound
+	}
 	if account.AdminID != userID {
 		return NewAppError(http.StatusForbidden, "FORBIDDEN", "Only the account creator can delete the account.")
 	}

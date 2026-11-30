@@ -20,6 +20,8 @@ type User struct {
 	Email        string    `json:"email"`
 	PasswordHash string    `json:"-"`
 	TOTPSecret   string    `json:"-"`
+	TokenVersion int       `json:"-"`
+	LastTOTPStep int64     `json:"-"`
 	CreatedAt    time.Time `json:"created_at"`
 }
 

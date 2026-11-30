@@ -48,7 +48,7 @@ func verifyAssetOwnership(asset *models.Asset, userID string) error {
 		return ErrSystemAssetImmutable
 	}
 	if *asset.UserID != userID {
-		return ErrAssetForbidden
+		return ErrAssetNotFound
 	}
 	return nil
 }

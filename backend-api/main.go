@@ -236,6 +236,7 @@ func addHandlers(r *gin.Engine, repo repository.Repository, authService *auth.Se
 		ctrl.SetRequireCaptcha(true)
 	}
 	ctrl.SetEnforcePolicy(isPolicyEnforced(isProd))
+	ctrl.SetEnforceTOTPReplay(isProd || getEnv("ENFORCE_TOTP_REPLAY", "false") == "true")
 	ctrl.SetSubscriberAlwaysOn(isSubscriberAlwaysOn())
 	ctrl.SetSubscriberFreeDays(parseSubscriberFreeDays(os.Getenv("SUBSCRIBER_FREE_DAYS")))
 	if rawTerms := strings.TrimSpace(os.Getenv("PW_TERMS")); rawTerms != "" {
@@ -268,6 +269,21 @@ func cleanupStartupCaptchas(repo repository.Repository) {
 	if _, err := captcha.RunStartupCleanup(context.Background(), repo); err != nil {
 		log.Printf("Warning: Startup CAPTCHA cleanup failed: %v", err)
 	}
+}
+
+func startPeriodicCaptchaCleanup(ctx context.Context, repo repository.Repository) {
+	ticker := time.NewTicker(10 * time.Minute)
+	go func() {
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				_, _ = repo.DeleteExpiredCaptchas(context.Background(), 5*time.Minute)
+			}
+		}
+	}()
 }
 
 func cleanupStartupMobileTokens(repo repository.Repository) {
@@ -327,10 +343,18 @@ func main() {
 	cleanupStartupCaptchas(repo)
 	cleanupStartupMobileTokens(repo)
 
+	cleanupCtx, stopCleanup := context.WithCancel(context.Background())
+	defer stopCleanup()
+	startPeriodicCaptchaCleanup(cleanupCtx, repo)
+
 	r := setupGinEngine(repo, authService, isProd, expectedOriginSecret)
 	srv := &http.Server{
-		Addr:    ":" + port,
-		Handler: r,
+		Addr:              ":" + port,
+		Handler:           r,
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       120 * time.Second,
 	}
 
 	runServer(srv, isProd)

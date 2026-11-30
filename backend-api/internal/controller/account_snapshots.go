@@ -30,25 +30,12 @@ func validateSnapshotDate(dateStr string) error {
 }
 
 func (c *Controller) verifySnapshotAccount(ctx context.Context, userID, accountID string, required models.AccessLevel) (*models.Account, error) {
-	acc, err := c.repo.GetAccountByID(ctx, accountID)
+	acc, err := c.verifyAccountAccess(ctx, userID, accountID, required)
 	if err != nil {
-		if errors.Is(err, repository.ErrNotFound) {
-			return nil, ErrAccountNotFound
-		}
-		return nil, NewAppError(http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to retrieve account.")
+		return nil, err
 	}
 	if acc.Type != "snapshot" {
 		return nil, NewAppError(http.StatusBadRequest, "INVALID_ACCOUNT_TYPE", "Account is not a snapshot account.")
-	}
-	if acc.AdminID == userID {
-		return acc, nil
-	}
-	access, err := c.repo.GetAccountAccess(ctx, accountID, userID)
-	if err != nil || access == nil {
-		return nil, ErrAccountNotFound
-	}
-	if !checkAccessLevel(access.AccessLevel, required) {
-		return nil, NewAppError(http.StatusForbidden, "FORBIDDEN", "Insufficient permissions for account.")
 	}
 	return acc, nil
 }

@@ -87,4 +87,7 @@ func TestVerifyRecoveryPhrase_RejectsElevenOfTwelveAndTranspositions(t *testing.
 	if auth.VerifyRecoveryPhrase(hash, phrase+" extra") {
 		t.Fatal("expected 13-word phrase to fail")
 	}
+
+	// DummyVerifyRecoveryPhrase executes Argon2id safely without panic to equalize missing-user latency
+	auth.DummyVerifyRecoveryPhrase("wrong candidate words for timing check")
 }

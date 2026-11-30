@@ -91,6 +91,16 @@ func parseArgon2Params(raw string) (mem, timeCost uint32, threads uint8, ok bool
 	return mem, timeCost, uint8(parsedThreads), true
 }
 
+var dummyRecoveryHash = func() string {
+	h, _ := HashRecoveryPhrase("constant time recovery pad words for unknown user defense check alpha beta")
+	return h
+}()
+
+// DummyVerifyRecoveryPhrase runs Argon2id against a dummy hash to equalize timing for unknown usernames.
+func DummyVerifyRecoveryPhrase(candidate string) {
+	_ = VerifyRecoveryPhrase(dummyRecoveryHash, candidate)
+}
+
 // VerifyRecoveryPhrase checks a candidate recovery phrase in constant time against an Argon2id PHC digest.
 func VerifyRecoveryPhrase(encodedHash, candidate string) bool {
 	parts := strings.Split(strings.TrimSpace(encodedHash), "$")

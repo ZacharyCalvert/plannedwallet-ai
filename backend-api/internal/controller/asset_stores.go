@@ -68,14 +68,15 @@ func (c *Controller) maybeCreateInitialRecord(ctx context.Context, storeID strin
 
 // CreateAssetStore handles creation of a new labeled storage location in an asset account.
 func (c *Controller) CreateAssetStore(ctx context.Context, userID, accountID string, req models.CreateAssetStoreRequest) (*models.AssetStoreDetail, error) {
-	if _, err := c.verifyAssetAccount(ctx, userID, accountID, models.AccessLevelEdit); err != nil {
+	acc, err := c.verifyAssetAccount(ctx, userID, accountID, models.AccessLevelEdit)
+	if err != nil {
 		return nil, err
 	}
 	label, err := validateStoreLabel(req.Label)
 	if err != nil {
 		return nil, err
 	}
-	if _, err := c.getExistingAsset(ctx, req.AssetID); err != nil {
+	if _, err := c.getExistingAsset(ctx, userID, acc.AdminID, req.AssetID); err != nil {
 		return nil, err
 	}
 	now := time.Now().UTC()
@@ -120,9 +121,16 @@ func (c *Controller) ListAssetStores(ctx context.Context, userID, accountID stri
 
 // UpdateAssetStore modifies an asset store's label, description, or asset assignment.
 func (c *Controller) UpdateAssetStore(ctx context.Context, userID, accountID, storeID string, req models.UpdateAssetStoreRequest) (*models.AssetStoreDetail, error) {
-	detail, err := c.verifyStoreAccount(ctx, userID, accountID, storeID, models.AccessLevelEdit)
+	acc, err := c.verifyAssetAccount(ctx, userID, accountID, models.AccessLevelEdit)
 	if err != nil {
 		return nil, err
+	}
+	detail, err := c.repo.GetAssetStoreByID(ctx, accountID, storeID)
+	if err != nil {
+		if errors.Is(err, repository.ErrNotFound) {
+			return nil, NewAppError(http.StatusNotFound, "STORE_NOT_FOUND", "Asset store not found.")
+		}
+		return nil, NewAppError(http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to retrieve asset store.")
 	}
 	label, err := validateStoreLabel(req.Label)
 	if err != nil {
@@ -130,7 +138,7 @@ func (c *Controller) UpdateAssetStore(ctx context.Context, userID, accountID, st
 	}
 	assetID := detail.AssetID
 	if req.AssetID != nil && strings.TrimSpace(*req.AssetID) != "" {
-		if _, err := c.getExistingAsset(ctx, *req.AssetID); err != nil {
+		if _, err := c.getExistingAsset(ctx, userID, acc.AdminID, *req.AssetID); err != nil {
 			return nil, err
 		}
 		assetID = *req.AssetID

@@ -544,8 +544,10 @@ func (h *Handler) Health(c *gin.Context) {
 func (h *Handler) RegisterRoutes(r *gin.Engine) {
 	r.GET("/api/health", h.Health)
 	api := r.Group("/api/v1")
+	api.Use(h.MaxBodyBytesMiddleware())
 	api.Use(h.ReadOnlyMiddleware())
-	h.registerPublicRoutes(api)
+	authRateLimit := h.AuthRateLimitMiddleware()
+	h.registerPublicRoutes(api, authRateLimit)
 
 	protected := api.Group("")
 	protected.Use(h.auth.Middleware())
@@ -553,11 +555,11 @@ func (h *Handler) RegisterRoutes(r *gin.Engine) {
 	protected.GET("/users/:username", h.GetUser)
 	protected.GET("/users/:username/settings", h.GetUserSettings)
 	protected.PATCH("/users/:username/settings", h.PatchUserSettings)
-	protected.POST("/users/:username/token/refresh", h.RefreshToken)
+	protected.POST("/users/:username/token/refresh", h.SessionValidationMiddleware(), h.RefreshToken)
 	protected.POST("/users/:username/policy-agreements", h.RecordPolicyAgreement)
 	protected.GET("/users/:username/policy-agreements", h.ListPolicyAgreements)
-	protected.POST("/users/:username/recovery-key/rotate", h.RotateRecoveryKey)
-	protected.POST("/users/:username/password", h.ChangePassword)
+	protected.POST("/users/:username/recovery-key/rotate", authRateLimit, h.RotateRecoveryKey)
+	protected.POST("/users/:username/password", authRateLimit, h.ChangePassword)
 	protected.DELETE("/users/:username", h.DeleteUser)
 	protected.POST("/mobile/token", h.IssueMobileToken)
 	h.registerAccountRoutes(protected)
@@ -575,16 +577,16 @@ func (h *Handler) RegisterRoutes(r *gin.Engine) {
 	mobile.POST("/accounts/:accountId/records", h.CreateMobileRecord)
 }
 
-func (h *Handler) registerPublicRoutes(api *gin.RouterGroup) {
+func (h *Handler) registerPublicRoutes(api *gin.RouterGroup, authRateLimit gin.HandlerFunc) {
 	api.GET("/health", h.Health)
 	api.GET("/hello", h.Hello)
 	api.GET("/features", h.GetFeatures)
 	api.GET("/version", h.GetVersion)
-	api.GET("/captcha", h.GetCaptcha)
-	api.GET("/captcha/:captchaId", h.GetCaptchaImage)
-	api.POST("/users", h.RegisterUser)
-	api.POST("/users/:username/token", h.ExchangePasswordForToken)
-	api.POST("/users/:username/recover", h.RecoverAccount)
+	api.GET("/captcha", authRateLimit, h.GetCaptcha)
+	api.GET("/captcha/:captchaId", authRateLimit, h.GetCaptchaImage)
+	api.POST("/users", authRateLimit, h.RegisterUser)
+	api.POST("/users/:username/token", authRateLimit, h.ExchangePasswordForToken)
+	api.POST("/users/:username/recover", authRateLimit, h.RecoverAccount)
 }
 
 func (h *Handler) registerAccountRoutes(p *gin.RouterGroup) {

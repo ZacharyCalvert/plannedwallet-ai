@@ -190,6 +190,20 @@ def test_mobile_widget_token_isolation_device_binding_and_record_entry(api_conte
     assert revoked_res.status == 401
     assert revoked_res.json().get("error") == "TOKEN_REVOKED"
 
-    # Cleanup
-    assert api_context.delete(f"/api/v1/users/{user['username']}", headers=std_hdr).status == 204
+    # Standard web JWT issued before password change cannot be refreshed (401 TOKEN_REVOKED)
+    stale_ref_res = api_context.post(f"/api/v1/users/{user['username']}/token/refresh", headers=std_hdr)
+    assert stale_ref_res.status == 401
+    assert stale_ref_res.json().get("error") == "TOKEN_REVOKED"
+
+    # Re-authenticate with new password for cleanup
+    relogin = api_context.post(
+        f"/api/v1/users/{user['username']}/token",
+        data={
+            "password": "UpdatedComplexPassword999!",
+            "totp_code": compute_totp_code(user["totp_secret"]),
+        },
+    )
+    assert relogin.status == 200
+    fresh_std_hdr = {"Authorization": f"Bearer {relogin.json()['access_token']}"}
+    assert api_context.delete(f"/api/v1/users/{user['username']}", headers=fresh_std_hdr).status == 204
     assert api_context.delete(f"/api/v1/users/{other_user['username']}", headers=other_hdr).status == 204

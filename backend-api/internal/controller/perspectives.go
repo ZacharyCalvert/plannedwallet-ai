@@ -160,6 +160,18 @@ func (c *Controller) CreatePerspective(ctx context.Context, userID string, req m
 	}, nil
 }
 
+func (c *Controller) visiblePerspectiveAccountIDs(ctx context.Context, p *models.Perspective, viewerID string) []string {
+	linkedIDs, _ := c.repo.ListPerspectiveAccountIDs(ctx, p.ID)
+	visible := make([]string, 0, len(linkedIDs))
+	for _, accID := range linkedIDs {
+		acc, err := c.repo.GetAccountByID(ctx, accID)
+		if err == nil && c.canViewPerspectiveAccount(ctx, p, viewerID, acc) {
+			visible = append(visible, acc.ID)
+		}
+	}
+	return visible
+}
+
 // ListPerspectives returns all perspectives accessible by the user.
 func (c *Controller) ListPerspectives(ctx context.Context, userID string) ([]*models.PerspectiveResponse, error) {
 	list, err := c.repo.ListPerspectivesByUserID(ctx, userID)
@@ -177,7 +189,7 @@ func (c *Controller) ListPerspectives(ctx context.Context, userID string) ([]*mo
 		}
 		settings, _ := c.repo.GetPerspectiveSettings(ctx, p.ID)
 		settings = sanitizeSettingsForUser(settings, p.UserID == userID)
-		accIDs, _ := c.repo.ListPerspectiveAccountIDs(ctx, p.ID)
+		accIDs := c.visiblePerspectiveAccountIDs(ctx, p, userID)
 		recIDs, _ := c.repo.ListPerspectiveRecurringTransactionIDs(ctx, p.ID)
 		res = append(res, &models.PerspectiveResponse{
 			ID:                      p.ID,
@@ -203,7 +215,7 @@ func (c *Controller) GetPerspective(ctx context.Context, userID, perspectiveID s
 	}
 	settings, _ := c.repo.GetPerspectiveSettings(ctx, p.ID)
 	settings = sanitizeSettingsForUser(settings, p.UserID == userID)
-	accIDs, _ := c.repo.ListPerspectiveAccountIDs(ctx, p.ID)
+	accIDs := c.visiblePerspectiveAccountIDs(ctx, p, userID)
 	recIDs, _ := c.repo.ListPerspectiveRecurringTransactionIDs(ctx, p.ID)
 	return &models.PerspectiveResponse{
 		ID:                      p.ID,
@@ -237,7 +249,7 @@ func (c *Controller) UpdatePerspective(ctx context.Context, userID, perspectiveI
 	}
 	settings, _ := c.repo.GetPerspectiveSettings(ctx, p.ID)
 	settings = sanitizeSettingsForUser(settings, p.UserID == userID)
-	accIDs, _ := c.repo.ListPerspectiveAccountIDs(ctx, p.ID)
+	accIDs := c.visiblePerspectiveAccountIDs(ctx, p, userID)
 	return &models.PerspectiveResponse{
 		ID:          p.ID,
 		UserID:      p.UserID,
@@ -320,9 +332,20 @@ func (c *Controller) UpdatePerspectiveSettings(ctx context.Context, userID, pers
 	return sanitizeSettingsForUser(s, isOwner), nil
 }
 
+func (c *Controller) canViewPerspectiveAccount(ctx context.Context, p *models.Perspective, viewerID string, acc *models.Account) bool {
+	if !c.userHasAccountAccess(ctx, acc, p.UserID) {
+		return false
+	}
+	if viewerID == p.UserID || acc.AdminID == p.UserID {
+		return true
+	}
+	return c.userHasAccountAccess(ctx, acc, viewerID)
+}
+
 // ListPerspectiveAccounts returns the full account details linked to a perspective.
 func (c *Controller) ListPerspectiveAccounts(ctx context.Context, userID, perspectiveID string) ([]*models.AccountResponse, error) {
-	if _, _, err := c.verifyPerspectiveAccess(ctx, userID, perspectiveID, models.AccessLevelRead); err != nil {
+	p, _, err := c.verifyPerspectiveAccess(ctx, userID, perspectiveID, models.AccessLevelRead)
+	if err != nil {
 		return nil, err
 	}
 	accIDs, err := c.repo.ListPerspectiveAccountIDs(ctx, perspectiveID)
@@ -332,16 +355,8 @@ func (c *Controller) ListPerspectiveAccounts(ctx context.Context, userID, perspe
 	var res []*models.AccountResponse
 	for _, accID := range accIDs {
 		acc, err := c.repo.GetAccountByID(ctx, accID)
-		if err == nil {
-			res = append(res, &models.AccountResponse{
-				ID:          acc.ID,
-				AdminID:     acc.AdminID,
-				Name:        acc.Name,
-				Type:        acc.Type,
-				Description: acc.Description,
-				CreatedAt:   acc.CreatedAt,
-				UpdatedAt:   acc.UpdatedAt,
-			})
+		if err == nil && c.canViewPerspectiveAccount(ctx, p, userID, acc) {
+			res = append(res, toAccountResponse(acc))
 		}
 	}
 	return res, nil
@@ -431,8 +446,12 @@ func (c *Controller) ListPerspectiveRecurringTransactions(ctx context.Context, u
 
 // LinkPerspectiveRecurringTransaction links a user-owned recurring transaction (bill/income) to a perspective.
 func (c *Controller) LinkPerspectiveRecurringTransaction(ctx context.Context, userID, perspectiveID, recurringID string) error {
-	if _, _, err := c.verifyPerspectiveAccess(ctx, userID, perspectiveID, models.AccessLevelEdit); err != nil {
+	p, _, err := c.verifyPerspectiveAccess(ctx, userID, perspectiveID, models.AccessLevelEdit)
+	if err != nil {
 		return err
+	}
+	if p.UserID != userID {
+		return NewAppError(http.StatusForbidden, "FORBIDDEN", "Only the perspective owner can link recurring transactions.")
 	}
 	rt, err := c.repo.GetRecurringTransactionByID(ctx, userID, recurringID)
 	if err != nil || rt.UserID != userID {

@@ -93,6 +93,19 @@ func (c *Controller) GetCategory(ctx context.Context, userID, categoryID string)
 	return nil, ErrCategoryNotFound
 }
 
+func (c *Controller) isCategoryVisibleToUser(ctx context.Context, userID, categoryID string) bool {
+	cats, err := c.repo.ListCategoriesForUser(ctx, userID)
+	if err != nil {
+		return false
+	}
+	for _, item := range cats {
+		if item.ID == categoryID {
+			return true
+		}
+	}
+	return false
+}
+
 // DeleteCategory deletes a user-owned category, setting matching transactions to uncategorized.
 func (c *Controller) DeleteCategory(ctx context.Context, userID, categoryID string) error {
 	cat, err := c.repo.GetCategoryByID(ctx, categoryID)
@@ -106,7 +119,10 @@ func (c *Controller) DeleteCategory(ctx context.Context, userID, categoryID stri
 		return ErrSystemCategoryImmutable
 	}
 	if *cat.UserID != userID {
-		return ErrCategoryForbidden
+		if c.isCategoryVisibleToUser(ctx, userID, categoryID) {
+			return ErrCategoryForbidden
+		}
+		return ErrCategoryNotFound
 	}
 	if err := c.repo.DeleteCategory(ctx, categoryID); err != nil {
 		if errors.Is(err, repository.ErrNotFound) {
@@ -210,7 +226,7 @@ func aggregateExpenseSlices(records []*models.CheckingRecord, names map[string]s
 
 // GetAccountCategorySummary returns expense totals grouped by category for pie chart display.
 func (c *Controller) GetAccountCategorySummary(ctx context.Context, userID, accountID string, cleared *bool, startDate, endDate *string) (*models.AccountCategorySummaryResponse, error) {
-	if _, err := c.verifyCheckingAccount(ctx, userID, accountID); err != nil {
+	if _, err := c.verifyCheckingAccountAccess(ctx, userID, accountID, models.AccessLevelRead); err != nil {
 		return nil, err
 	}
 

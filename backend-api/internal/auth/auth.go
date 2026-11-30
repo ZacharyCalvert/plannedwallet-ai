@@ -36,6 +36,7 @@ type Claims struct {
 	Username      string `json:"username"`
 	Subscriber    bool   `json:"subscriber"`
 	TermsApproved bool   `json:"terms_approved"`
+	TokenVersion  int    `json:"tv,omitempty"`
 	Limitation    string `json:"limitation,omitempty"`
 	DeviceHash    string `json:"device_hash,omitempty"`
 	jwt.RegisteredClaims
@@ -98,13 +99,18 @@ func (s *Service) DummyCheckPassword(password string) {
 	_ = bcrypt.CompareHashAndPassword(dummyPasswordHash, []byte(password))
 }
 
-func (s *Service) GenerateToken(userID, username string, isSubscriber, termsApproved bool) (string, error) {
+func (s *Service) GenerateToken(userID, username string, isSubscriber, termsApproved bool, tokenVersion ...int) (string, error) {
+	tv := 1
+	if len(tokenVersion) > 0 && tokenVersion[0] > 0 {
+		tv = tokenVersion[0]
+	}
 	now := time.Now()
 	claims := Claims{
 		UserID:        userID,
 		Username:      username,
 		Subscriber:    isSubscriber,
 		TermsApproved: termsApproved,
+		TokenVersion:  tv,
 		RegisteredClaims: jwt.RegisteredClaims{
 			ID:        uuid.New().String(),
 			Subject:   userID,
@@ -187,6 +193,7 @@ func setContextClaims(c *gin.Context, claims *Claims) {
 	c.Set("username", claims.Username)
 	c.Set("subscriber", claims.Subscriber)
 	c.Set("termsApproved", claims.TermsApproved)
+	c.Set("tokenVersion", claims.TokenVersion)
 	c.Set("tokenID", claims.ID)
 	c.Set("tokenLimitation", claims.Limitation)
 }

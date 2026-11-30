@@ -42,25 +42,30 @@ func isForeignKeyViolation(err error) bool {
 }
 
 func (p *PostgresRepository) CreateUser(ctx context.Context, user *models.User) error {
-	query := `INSERT INTO users (id, username, email, password_hash, totp_secret, created_at)
-	          VALUES ($1, $2, $3, $4, $5, $6)`
-	_, err := p.db.ExecContext(ctx, query, user.ID, user.Username, user.Email, user.PasswordHash, user.TOTPSecret, user.CreatedAt)
+	tv := user.TokenVersion
+	if tv <= 0 {
+		tv = 1
+	}
+	query := `INSERT INTO users (id, username, email, password_hash, totp_secret, token_version, last_totp_step, created_at)
+	          VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`
+	_, err := p.db.ExecContext(ctx, query, user.ID, user.Username, user.Email, user.PasswordHash, user.TOTPSecret, tv, user.LastTOTPStep, user.CreatedAt)
 	if err != nil {
 		if isUniqueViolation(err) {
 			return ErrConflict
 		}
 		return err
 	}
+	user.TokenVersion = tv
 	return nil
 }
 
 func (p *PostgresRepository) GetUserByUsername(ctx context.Context, username string) (*models.User, error) {
-	query := `SELECT id, username, email, password_hash, totp_secret, created_at
+	query := `SELECT id, username, email, password_hash, totp_secret, token_version, last_totp_step, created_at
 	          FROM users
 	          WHERE LOWER(username) = LOWER($1)`
 	row := p.db.QueryRowContext(ctx, query, username)
 	var u models.User
-	if err := row.Scan(&u.ID, &u.Username, &u.Email, &u.PasswordHash, &u.TOTPSecret, &u.CreatedAt); err != nil {
+	if err := row.Scan(&u.ID, &u.Username, &u.Email, &u.PasswordHash, &u.TOTPSecret, &u.TokenVersion, &u.LastTOTPStep, &u.CreatedAt); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrNotFound
 		}
@@ -70,12 +75,12 @@ func (p *PostgresRepository) GetUserByUsername(ctx context.Context, username str
 }
 
 func (p *PostgresRepository) GetUserByEmail(ctx context.Context, email string) (*models.User, error) {
-	query := `SELECT id, username, email, password_hash, totp_secret, created_at
+	query := `SELECT id, username, email, password_hash, totp_secret, token_version, last_totp_step, created_at
 	          FROM users
 	          WHERE LOWER(email) = LOWER($1)`
 	row := p.db.QueryRowContext(ctx, query, email)
 	var u models.User
-	if err := row.Scan(&u.ID, &u.Username, &u.Email, &u.PasswordHash, &u.TOTPSecret, &u.CreatedAt); err != nil {
+	if err := row.Scan(&u.ID, &u.Username, &u.Email, &u.PasswordHash, &u.TOTPSecret, &u.TokenVersion, &u.LastTOTPStep, &u.CreatedAt); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrNotFound
 		}
@@ -85,12 +90,12 @@ func (p *PostgresRepository) GetUserByEmail(ctx context.Context, email string) (
 }
 
 func (p *PostgresRepository) GetUserByID(ctx context.Context, id string) (*models.User, error) {
-	query := `SELECT id, username, email, password_hash, totp_secret, created_at
+	query := `SELECT id, username, email, password_hash, totp_secret, token_version, last_totp_step, created_at
 	          FROM users
 	          WHERE id = $1`
 	row := p.db.QueryRowContext(ctx, query, id)
 	var u models.User
-	if err := row.Scan(&u.ID, &u.Username, &u.Email, &u.PasswordHash, &u.TOTPSecret, &u.CreatedAt); err != nil {
+	if err := row.Scan(&u.ID, &u.Username, &u.Email, &u.PasswordHash, &u.TOTPSecret, &u.TokenVersion, &u.LastTOTPStep, &u.CreatedAt); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrNotFound
 		}
@@ -1723,7 +1728,7 @@ func (p *PostgresRepository) UpsertUserSettings(ctx context.Context, settings *m
 }
 
 func (p *PostgresRepository) UpdateUserPassword(ctx context.Context, userID, newPasswordHash string) error {
-	res, err := p.db.ExecContext(ctx, `UPDATE users SET password_hash = $1 WHERE id = $2`, newPasswordHash, userID)
+	res, err := p.db.ExecContext(ctx, `UPDATE users SET password_hash = $1, token_version = token_version + 1 WHERE id = $2`, newPasswordHash, userID)
 	if err != nil {
 		return err
 	}
@@ -1733,6 +1738,21 @@ func (p *PostgresRepository) UpdateUserPassword(ctx context.Context, userID, new
 	}
 	if cnt == 0 {
 		return ErrNotFound
+	}
+	return nil
+}
+
+func (p *PostgresRepository) ConsumeTOTPStep(ctx context.Context, userID string, step int64) error {
+	res, err := p.db.ExecContext(ctx, `UPDATE users SET last_totp_step = $1 WHERE id = $2 AND last_totp_step < $1`, step, userID)
+	if err != nil {
+		return err
+	}
+	cnt, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if cnt == 0 {
+		return ErrConflict
 	}
 	return nil
 }

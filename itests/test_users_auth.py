@@ -338,9 +338,9 @@ def test_delete_signed_in_user_cascades_all_records(api_context: APIRequestConte
     del_res = api_context.delete(f"/api/v1/users/{user_a['username']}", headers=hdr_a)
     assert del_res.status == 204, f"Expected 204 deleting own user, got {del_res.status}: {del_res.text()}"
 
-    # Old JWT cannot get/refresh/delete again, and login returns uniform 401
+    # Old JWT cannot get/delete again (404) or refresh (401 TOKEN_REVOKED), and login returns uniform 401
     assert api_context.get(f"/api/v1/users/{user_a['username']}", headers=hdr_a).status == 404
-    assert api_context.post(f"/api/v1/users/{user_a['username']}/token/refresh", headers=hdr_a).status == 404
+    assert api_context.post(f"/api/v1/users/{user_a['username']}/token/refresh", headers=hdr_a).status == 401
     assert api_context.delete(f"/api/v1/users/{user_a['username']}", headers=hdr_a).status == 404
     login_after_del = api_context.post(
         f"/api/v1/users/{user_a['username']}/token",

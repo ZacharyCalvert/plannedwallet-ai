@@ -155,3 +155,21 @@ func TestActualRequest_WithOrigin(t *testing.T) {
 		t.Errorf("expected Access-Control-Allow-Origin header set on actual request")
 	}
 }
+
+func TestPreflight_DisallowedOriginOnAllowedHostRejected(t *testing.T) {
+	_ = os.Unsetenv("CORS_ALLOWED_CLIENTS")
+	r := setupCorsTestEngine()
+
+	req := httptest.NewRequest(http.MethodOptions, "/api/test", nil)
+	req.Host = "www.plannedwallet.com"
+	req.Header.Set("Origin", "https://untrusted.example")
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+
+	if w.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 Forbidden when Origin is disallowed even on allowed Host, got %d", w.Code)
+	}
+	if got := w.Header().Get("Access-Control-Allow-Origin"); got != "" {
+		t.Fatalf("expected no Access-Control-Allow-Origin header on rejected preflight, got %q", got)
+	}
+}
