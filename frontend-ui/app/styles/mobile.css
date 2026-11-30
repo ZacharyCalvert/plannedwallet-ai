@@ -227,6 +227,7 @@
   }
 
   .account-balances {
+    display: flex;
     margin-left: 0;
     width: 100%;
     flex-wrap: wrap;

@@ -208,6 +208,7 @@ export function RecurringSchedulePane({
   const [notifyDaysStr, setNotifyDaysStr] = useState(() =>
     String(getDefaultNotifyDays('monthly'))
   );
+  const [earmark, setEarmark] = useState(false);
   const [accountId, setAccountId] = useState('');
   const [categoryId, setCategoryId] = useState('');
 
@@ -253,6 +254,7 @@ export function RecurringSchedulePane({
     setLastDate('');
     setReminder(true);
     setNotifyDaysStr(String(getDefaultNotifyDays('monthly')));
+    setEarmark(false);
     setAccountId('');
     setCategoryId('');
     setScheduleMode('none');
@@ -314,6 +316,7 @@ export function RecurringSchedulePane({
         ? String(item.notify_days != null ? item.notify_days : getDefaultNotifyDays(item.frequency))
         : ''
     );
+    setEarmark(!isIncome && Boolean(item.earmark));
     setAccountId(item.account_id || '');
     setCategoryId(item.category_id || '');
     setFormError('');
@@ -433,6 +436,7 @@ export function RecurringSchedulePane({
       description: description.trim(),
       reminder,
       notify_days: notifyDaysPayload,
+      earmark: isIncome ? false : earmark,
     };
 
     const label = trimmedName || payload.entity;
@@ -859,6 +863,19 @@ export function RecurringSchedulePane({
                 </div>
               </div>
             )}
+
+            {!isIncome && (
+              <div className="field-group" style={{ justifyContent: 'flex-end' }}>
+                <label className="uncategorized-toggle" style={{ height: '38px' }}>
+                  <input
+                    type="checkbox"
+                    checked={earmark}
+                    onChange={(e) => setEarmark(e.target.checked)}
+                  />
+                  <span>Earmark toward balance</span>
+                </label>
+              </div>
+            )}
           </div>
 
           <div className="new-record-actions">
@@ -952,7 +969,12 @@ export function RecurringSchedulePane({
                           <span className="text-muted">Unlinked</span>
                         )}
                       </td>
-                      <td>{item.reminder ? `On (${getEffectiveNotifyDays(item)}d)` : 'Off'}</td>
+                      <td>
+                        {item.reminder ? `On (${getEffectiveNotifyDays(item)}d)` : 'Off'}
+                        {item.earmark && (
+                          <div className="text-xs text-muted">Earmarked</div>
+                        )}
+                      </td>
                       <td>
                         {isConfirming ? (
                           <div className="delete-confirm-actions">

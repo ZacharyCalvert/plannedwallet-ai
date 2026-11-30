@@ -1,7 +1,8 @@
 'use client';
 
 import { useState, useEffect, useMemo, useRef, type Dispatch, type SetStateAction } from 'react';
-import { Account, AccountRecord, Category } from '../lib/types';
+import { Account, AccountRecord, Category, RecurringTransaction } from '../lib/types';
+import { computeAccountEarmarkSummary } from '../lib/earmarks';
 import { DateInput, isoToDisplayDate } from './DateInput';
 import CsvUploadModal from './CsvUploadModal';
 import { DeleteAccountModal } from './DeleteAccountModal';
@@ -28,6 +29,7 @@ interface AccountDetailProps {
   account: Account;
   token: string;
   categories?: Category[];
+  earmarkedBills?: RecurringTransaction[];
   onCategoriesChange?: Dispatch<SetStateAction<Category[]>>;
   urlTab?: string;
   onTabChange?: (tab: string, replace?: boolean) => void;
@@ -129,6 +131,7 @@ export function AccountDetail({
   account,
   token,
   categories: propCategories,
+  earmarkedBills = [],
   onCategoriesChange,
   urlTab,
   onTabChange,
@@ -303,6 +306,16 @@ export function AccountDetail({
   const currentBalance = records
     .filter((r) => r.date_cleared !== null && r.date_cleared !== undefined && r.date_cleared.trim() !== '')
     .reduce((sum, r) => sum + r.value, 0);
+
+  const hasEarmarkedBills = earmarkedBills.length > 0;
+  const earmarkSummary = useMemo(
+    () => computeAccountEarmarkSummary(earmarkedBills),
+    [earmarkedBills]
+  );
+  const balanceAfterEarmarks = expectedBalance - earmarkSummary.totalEarmarked;
+  const earmarkTooltip = earmarkSummary.items
+    .map((it) => `${it.label}: -${formatCurrency(it.amount)} of ${formatCurrency(it.billAmount)}`)
+    .join('\n');
 
   // Compute display records and running balance matching the record ordering
   const { sortedRecords, recordBalances } = useMemo(() => {
@@ -516,7 +529,7 @@ export function AccountDetail({
         {/* Rightmost side balances */}
         <div className="account-balances">
           <div className="balance-box current-balance-box">
-            <span className="balance-label">Cleared balance</span>
+            <span className="balance-label">{hasEarmarkedBills ? 'Amount cleared' : 'Cleared balance'}</span>
             <span
               className={`balance-value ${
                 currentBalance >= 0 ? 'balance-positive' : 'balance-negative'
@@ -527,7 +540,7 @@ export function AccountDetail({
             <span className="balance-subtext">Cleared records only</span>
           </div>
           <div className="balance-box expected-balance-box">
-            <span className="balance-label">Expected balance</span>
+            <span className="balance-label">{hasEarmarkedBills ? 'Amount sent' : 'Expected balance'}</span>
             <span
               className={`balance-value ${
                 expectedBalance >= 0 ? 'balance-positive' : 'balance-negative'
@@ -537,6 +550,21 @@ export function AccountDetail({
             </span>
             <span className="balance-subtext">All records included</span>
           </div>
+          {hasEarmarkedBills && (
+            <div className="balance-box expected-balance-box" title={earmarkTooltip}>
+              <span className="balance-label">Sent + Earmarks</span>
+              <span
+                className={`balance-value ${
+                  balanceAfterEarmarks >= 0 ? 'balance-positive' : 'balance-negative'
+                }`}
+              >
+                {formatCurrency(balanceAfterEarmarks)}
+              </span>
+              <span className="balance-subtext">
+                -{formatCurrency(earmarkSummary.totalEarmarked)} across {earmarkSummary.items.length} bill{earmarkSummary.items.length === 1 ? '' : 's'}
+              </span>
+            </div>
+          )}
         </div>
       </div>
 
@@ -639,7 +667,11 @@ export function AccountDetail({
       </div>
 
       {activeTab === 'trend' ? (
-        <AccountBalanceTrendGraph records={records} accountType={account.type} />
+        <AccountBalanceTrendGraph
+          records={records}
+          accountType={account.type}
+          earmarkedBills={earmarkedBills}
+        />
       ) : activeTab === 'expenses' ? (
         <AccountCategoryPieChart records={records} categories={categories} />
       ) : activeTab === 'categories' ? (

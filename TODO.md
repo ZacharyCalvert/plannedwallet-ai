@@ -1,15 +1,15 @@
 Remaining TODOs:
+- [x] Vendor dropdown on type
 - Native app, with mobile exchange for publishing new account records
 - earmark support (monthly?)
-- Budgeting
+- Budgeting - separate from perspective
 - fun money / daily money based on income expectations (payroll)
 
 Premium TODOs:
 - [x] Add save settings for ordering (accounts and daily updates)
 - [x] Add support for show perspective balance at top of viewing window
-Day reminder (X days ahead of due bill)
+- [x] Day reminder (X days ahead of due bill)
 Add Money-in / Money-out features (trending) for asset and snapshot accounts to track growth/change
-Snapshot extraction of gold / silver / stocks / gas
 earmark (capture bill, mark it against an account over time)
 Add financial records over 365 days old
 Bulk data upload (json/csv)
@@ -136,6 +136,7 @@ account deletion
 record deletion
 asset deletion
 support sale / revenue tracking on snapshot accounts and asset accounts (win/loss)
+Snapshot extraction of gold / silver / stocks / gas
 
 - [x] W3C Trace Context (traceparent, tracestate) across backend, frontend, gateway, and logs
 - [x] X-Client-ID header

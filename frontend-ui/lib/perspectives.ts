@@ -6,6 +6,7 @@ import type {
 } from './types.ts';
 import type { BalanceRange } from './accountTrend.ts';
 import { computeCategoryPieData, type CategoryPieSummary } from './accountCategories.ts';
+import { computeBillEarmarkOnDate, roundEarmarkCents } from './earmarks.ts';
 
 export interface RunwayTrajectoryPoint {
   date: string;
@@ -79,14 +80,254 @@ export function computeRecurringDailyBreakdown(
   };
 }
 
+function stepForwardBiMonthlyIso(isoDate: string, scheduleType?: string): string {
+  const [y, m, d] = isoDate.split('-').map((n) => parseInt(n, 10));
+  if (scheduleType === 'fifteenth_last') {
+    if (d < 15) {
+      return new Date(Date.UTC(y, m - 1, 15)).toISOString().slice(0, 10);
+    }
+    const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    if (d < lastDay) {
+      return new Date(Date.UTC(y, m - 1, lastDay)).toISOString().slice(0, 10);
+    }
+    return new Date(Date.UTC(y, m, 15)).toISOString().slice(0, 10);
+  }
+  if (d < 15) {
+    return new Date(Date.UTC(y, m - 1, 15)).toISOString().slice(0, 10);
+  }
+  return new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 10);
+}
+
+function advanceNextDueDateIso(
+  isoDate: string,
+  frequency: string,
+  interval: number,
+  scheduleType?: string
+): string {
+  const step = Math.max(1, interval || 1);
+  const [y, m, d] = isoDate.split('-').map((n) => parseInt(n, 10));
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  switch (frequency) {
+    case 'weekly':
+      dt.setUTCDate(dt.getUTCDate() + 7 * step);
+      return dt.toISOString().slice(0, 10);
+    case 'bi-monthly': {
+      let cur = isoDate;
+      for (let i = 0; i < step; i++) {
+        cur = stepForwardBiMonthlyIso(cur, scheduleType);
+      }
+      return cur;
+    }
+    case 'yearly': {
+      const targetYear = dt.getUTCFullYear() + step;
+      const maxDay = new Date(Date.UTC(targetYear, m, 0)).getUTCDate();
+      return new Date(Date.UTC(targetYear, m - 1, Math.min(d, maxDay))).toISOString().slice(0, 10);
+    }
+    case 'monthly':
+    default: {
+      const targetMonth = dt.getUTCMonth() + step;
+      const targetYear = dt.getUTCFullYear() + Math.floor(targetMonth / 12);
+      const normMonth = ((targetMonth % 12) + 12) % 12;
+      const maxDay = new Date(Date.UTC(targetYear, normMonth + 1, 0)).getUTCDate();
+      return new Date(Date.UTC(targetYear, normMonth, Math.min(d, maxDay))).toISOString().slice(0, 10);
+    }
+  }
+}
+
+/**
+ * Restores today's earmarked reserve into the runway starting balance for any earmarked bills
+ * disabled in What-If mode when server-side currentTotalValue already has show_earmarks applied.
+ */
+export function computeEffectiveRunwayStartBalance(
+  currentTotalValue: number,
+  recurringTxs: RecurringTransaction[],
+  disabledRecurringIds: ReadonlySet<string>,
+  showEarmarks: boolean,
+  startDateIso: string = getTodayIsoDate()
+): number {
+  if (!showEarmarks || disabledRecurringIds.size === 0) {
+    return currentTotalValue;
+  }
+  let restored = 0;
+  for (const tx of recurringTxs) {
+    if (!disabledRecurringIds.has(tx.id)) continue;
+    if (tx.earmark && tx.amount < 0) {
+      restored += computeBillEarmarkOnDate(tx, startDateIso);
+    }
+  }
+  return roundEarmarkCents(currentTotalValue + restored);
+}
+
+function computeRunwayWithDiscreteEarmarks(
+  currentTotalValue: number,
+  dailyCustomSpend: number,
+  recurringTxs: RecurringTransaction[],
+  disabledRecurringIds: ReadonlySet<string>,
+  startDateIso: string
+): RunwayProjectionResult {
+  const enabledNonEarmarked = recurringTxs.filter(
+    (tx) => !disabledRecurringIds.has(tx.id) && !(tx.earmark && tx.amount < 0)
+  );
+  const enabledEarmarkedBills = recurringTxs.filter(
+    (tx) => !disabledRecurringIds.has(tx.id) && tx.earmark && tx.amount < 0 && Boolean(tx.next_due_date)
+  );
+  const { dailyIncome, dailyBills: nonEarDailyBills, netDailyRecurring } =
+    computeRecurringDailyBreakdown(enabledNonEarmarked);
+  const totalBillsAvg = computeRecurringDailyBreakdown(recurringTxs, disabledRecurringIds).dailyBills;
+  const smoothDailyDelta = netDailyRecurring - dailyCustomSpend;
+  const netDailyChange = smoothDailyDelta - (totalBillsAvg - nonEarDailyBills);
+
+  if (currentTotalValue <= 0) {
+    return {
+      dailyIncome,
+      dailyBills: totalBillsAvg,
+      dailyCustomSpend,
+      netDailyChange,
+      daysUntilZero: 0,
+      projectedZeroDate: startDateIso,
+      isSustainable: false,
+      points: [{ date: startDateIso, totalValue: currentTotalValue }],
+    };
+  }
+
+  interface ScheduledDue {
+    dueIso: string;
+    remainder: number;
+    fullAmount: number;
+    frequency: string;
+    interval: number;
+    scheduleType?: string;
+    isFirstCycle: boolean;
+  }
+
+  const queues: ScheduledDue[] = enabledEarmarkedBills.map((b) => {
+    const fullAmt = Math.abs(b.amount);
+    const earmarkedToday = computeBillEarmarkOnDate(b, startDateIso);
+    const scheduleType = b.schedule?.type;
+    let dueIso = b.next_due_date!;
+    let isFirstCycle = true;
+    // If overdue/due today, 100% was already deducted from start balance; advance to the next future cycle.
+    let guard = 0;
+    while (dueIso <= startDateIso && guard < 500) {
+      const nextIso = advanceNextDueDateIso(dueIso, b.frequency, b.interval, scheduleType);
+      if (nextIso <= dueIso) break;
+      dueIso = nextIso;
+      isFirstCycle = false;
+      guard++;
+    }
+    return {
+      dueIso,
+      remainder: roundEarmarkCents(Math.max(0, fullAmt - earmarkedToday)),
+      fullAmount: fullAmt,
+      frequency: b.frequency,
+      interval: b.interval,
+      scheduleType,
+      isFirstCycle,
+    };
+  });
+
+  const maxHorizonDays = 1095; // 3 years discrete simulation
+  const dailySnapshots: { date: string; value: number }[] = [
+    { date: startDateIso, value: currentTotalValue },
+  ];
+  let balance = currentTotalValue;
+  let zeroDayOffset: number | null = null;
+
+  for (let day = 1; day <= maxHorizonDays; day++) {
+    const curDate = addDaysIso(startDateIso, day);
+    balance += smoothDailyDelta;
+    for (const q of queues) {
+      if (q.dueIso === curDate) {
+        const drop = q.isFirstCycle ? q.remainder : q.fullAmount;
+        balance = roundEarmarkCents(balance - drop);
+        q.isFirstCycle = false;
+        q.dueIso = advanceNextDueDateIso(q.dueIso, q.frequency, q.interval, q.scheduleType);
+      }
+    }
+    dailySnapshots.push({ date: curDate, value: Math.max(0, balance) });
+    if (balance <= 0) {
+      zeroDayOffset = day;
+      break;
+    }
+  }
+
+  if (zeroDayOffset === null) {
+    const sampleSpan = Math.min(365, dailySnapshots.length - 1);
+    const points: RunwayTrajectoryPoint[] = [];
+    for (let i = 0; i <= 6; i++) {
+      const idx = Math.round((sampleSpan * i) / 6);
+      points.push({ date: dailySnapshots[idx].date, totalValue: dailySnapshots[idx].value });
+    }
+    if (netDailyChange >= -1e-9) {
+      return {
+        dailyIncome,
+        dailyBills: totalBillsAvg,
+        dailyCustomSpend,
+        netDailyChange,
+        daysUntilZero: null,
+        projectedZeroDate: null,
+        isSustainable: true,
+        points,
+      };
+    }
+    const extraDays = Math.max(1, Math.ceil(balance / Math.abs(netDailyChange)));
+    const totalDays = maxHorizonDays + extraDays;
+    return {
+      dailyIncome,
+      dailyBills: totalBillsAvg,
+      dailyCustomSpend,
+      netDailyChange,
+      daysUntilZero: totalDays,
+      projectedZeroDate: addDaysIso(startDateIso, totalDays),
+      isSustainable: false,
+      points,
+    };
+  }
+
+  const steps = Math.min(12, Math.max(2, zeroDayOffset));
+  const points: RunwayTrajectoryPoint[] = [];
+  for (let i = 0; i <= steps; i++) {
+    const idx = Math.round((zeroDayOffset * i) / steps);
+    points.push({
+      date: dailySnapshots[idx].date,
+      totalValue: i === steps ? 0 : dailySnapshots[idx].value,
+    });
+  }
+  return {
+    dailyIncome,
+    dailyBills: totalBillsAvg,
+    dailyCustomSpend,
+    netDailyChange,
+    daysUntilZero: zeroDayOffset,
+    projectedZeroDate: addDaysIso(startDateIso, zeroDayOffset),
+    isSustainable: false,
+    points,
+  };
+}
+
 export function computeRunwayProjection(
   currentTotalValue: number,
   customDailySpend: number,
   recurringTxs: RecurringTransaction[],
   disabledRecurringIds: ReadonlySet<string> = new Set(),
-  startDateIso: string = getTodayIsoDate()
+  startDateIso: string = getTodayIsoDate(),
+  showEarmarks = false
 ): RunwayProjectionResult {
   const dailyCustomSpend = Math.max(0, Number.isFinite(customDailySpend) ? customDailySpend : 0);
+  const hasEnabledEarmarks =
+    showEarmarks &&
+    recurringTxs.some(
+      (tx) => !disabledRecurringIds.has(tx.id) && tx.earmark && tx.amount < 0 && Boolean(tx.next_due_date)
+    );
+  if (hasEnabledEarmarks) {
+    return computeRunwayWithDiscreteEarmarks(
+      currentTotalValue,
+      dailyCustomSpend,
+      recurringTxs,
+      disabledRecurringIds,
+      startDateIso
+    );
+  }
   const { dailyIncome, dailyBills, netDailyRecurring } = computeRecurringDailyBreakdown(
     recurringTxs,
     disabledRecurringIds

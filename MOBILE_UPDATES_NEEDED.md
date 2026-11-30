@@ -29,3 +29,21 @@ This file tracks API contract updates, validation changes, and web UI workflows 
     - **Save Split** validates non-zero same-sign amounts, creates the new split records preserving merchant (`entity`), `category_id`, and `description`, and updates the original record to the remaining balance.
 - **Required Mobile UI Changes**:
   - Add a **Split** action to `RecordEditorSheet` when editing an existing unreconciled transaction and replicate the multi-row split modal UX.
+
+### 3. Merchant / Recipient Typeahead Autocomplete on New Records
+- **Web UI Feature Added (`AccountDetail` + `accountCategories.ts`)**:
+  - No backend API changes (filters existing account `records`).
+  - When adding a new checking, savings, or credit card record, typing 2+ characters in the `Recipient`/`Sender` field opens a non-blocking case-insensitive dropdown with the top 5 closest matching merchants (prefix matches ranked ahead of mid-string matches, then frequency and recency).
+  - Selecting a suggestion populates the field and auto-fills the merchant's most recent category while still allowing free-form typing.
+- **Required Mobile UI Changes**:
+  - Add matching typeahead suggestion chips/dropdown on the payee field in `CheckingDetailView` / `MobileQuickAddSheet` when creating a new record.
+
+### 4. Bill Earmarking (`recurring_transactions.earmark` & `perspective_settings.show_earmarks`)
+- **Backend / API Changes**:
+  - Added `earmark` boolean (default `false`) to `RecurringTransaction` (`POST/PUT /api/v1/recurring-transactions*`), rejected with `400 Bad Request` (`INVALID_EARMARK`) if `earmark == true` on positive income (`amount > 0`). Responses now also return computed `cycle_start_date` and `earmarked_amount`.
+  - Added `show_earmarks` boolean (default `false`) to `PerspectiveSettings` (`GET/PUT /api/v1/perspectives/{perspectiveId}/settings`).
+  - When `show_earmarks == true` and the perspective owner is viewing (`owner-only`, stripped for shared viewers), `GET /api/v1/perspectives/{perspectiveId}/view` applies current-cycle linear earmark deductions (`clamped [0%, 100%]`) for bills explicitly linked to that perspective (`perspective_recurring_transactions`).
+- **Required Mobile UI Changes**:
+  - Add **"Earmark toward balance"** checkbox for bills (`amount < 0` only) in recurring creation/edit views.
+  - When `>= 1` earmarked bill links to an account, display **Amount cleared**, **Amount sent**, and **Sent + Earmarks** in `CheckingDetailView` plus a **"Show with Earmarks"** toggle on account trend charts (defaulted on).
+  - When a Perspective links `>= 1` earmarked bill, display a **"Show with Earmarks"** quick toggle on `PerspectiveDetailView` updating `show_earmarks`.

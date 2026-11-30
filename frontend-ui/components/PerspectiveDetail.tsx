@@ -32,9 +32,11 @@ import {
 import {
   buildNonOverlappingXAxisLabels,
   buildPerspectiveCategoryRecords,
+  computeEffectiveRunwayStartBalance,
   computeRunwayProjection,
   filterPerspectiveTrendByRange,
 } from '../lib/perspectives';
+import { computeAccountEarmarkSummary } from '../lib/earmarks';
 import { AccountCategoryPieChart } from './AccountCategoryPieChart';
 
 interface PerspectiveDetailProps {
@@ -126,6 +128,8 @@ export function PerspectiveDetail({
   const [editName, setEditName] = useState('');
   const [editDesc, setEditDesc] = useState('');
   const [showCategories, setShowCategories] = useState(false);
+  const [showEarmarks, setShowEarmarks] = useState(false);
+  const [togglingEarmarks, setTogglingEarmarks] = useState(false);
   const [trackRuinedDate, setTrackRuinedDate] = useState(false);
   const [dailySpendStr, setDailySpendStr] = useState('');
   const [savingSettings, setSavingSettings] = useState(false);
@@ -145,6 +149,7 @@ export function PerspectiveDetail({
       setEditName(data.perspective.name);
       setEditDesc(data.perspective.description);
       setShowCategories(data.settings.show_categories);
+      setShowEarmarks(Boolean(data.settings.show_earmarks));
       setTrackRuinedDate(data.settings.track_ruined_date);
       setDailySpendStr(
         data.settings.custom_daily_spend !== undefined && data.settings.custom_daily_spend !== null
@@ -191,6 +196,16 @@ export function PerspectiveDetail({
     [linkedRecurring]
   );
 
+  const hasEarmarkedBills = useMemo(
+    () => linkedRecurring.some((r) => r.earmark && r.amount < 0),
+    [linkedRecurring]
+  );
+
+  const earmarkSummary = useMemo(
+    () => computeAccountEarmarkSummary(linkedRecurring),
+    [linkedRecurring]
+  );
+
   const filteredTrend = useMemo(
     () => filterPerspectiveTrendByRange(view?.trend || [], rangeFilter),
     [view?.trend, rangeFilter]
@@ -220,11 +235,20 @@ export function PerspectiveDetail({
   const runwayProjection = useMemo(() => {
     if (!view || !view.settings.track_ruined_date) return null;
     const customSpend = view.settings.custom_daily_spend ?? 0;
-    return computeRunwayProjection(
+    const useEarmarks = Boolean(view.settings.show_earmarks);
+    const effectiveStart = computeEffectiveRunwayStartBalance(
       view.current_total_value,
+      linkedRecurring,
+      disabledRecurringIds,
+      useEarmarks
+    );
+    return computeRunwayProjection(
+      effectiveStart,
       customSpend,
       linkedRecurring,
-      disabledRecurringIds
+      disabledRecurringIds,
+      undefined,
+      useEarmarks
     );
   }, [view, linkedRecurring, disabledRecurringIds]);
 
@@ -309,6 +333,7 @@ export function PerspectiveDetail({
       await updatePerspectiveSettings(token, perspectiveId, {
         show_financial_trend: true,
         show_categories: showCategories,
+        show_earmarks: showEarmarks,
         track_ruined_date: trackRuinedDate,
         custom_daily_spend: parsedSpend,
       });
@@ -330,6 +355,28 @@ export function PerspectiveDetail({
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to delete perspective');
       setDeleting(false);
+    }
+  };
+
+  const handleQuickToggleEarmarks = async (nextVal: boolean) => {
+    setActionError('');
+    setShowEarmarks(nextVal);
+    setTogglingEarmarks(true);
+    try {
+      await updatePerspectiveSettings(token, perspectiveId, {
+        show_financial_trend: view.settings.show_financial_trend,
+        show_categories: view.settings.show_categories,
+        show_earmarks: nextVal,
+        calculate_average_daily_spend: view.settings.calculate_average_daily_spend,
+        track_ruined_date: view.settings.track_ruined_date,
+        custom_daily_spend: view.settings.custom_daily_spend ?? null,
+      });
+      await loadView(true);
+    } catch (err: unknown) {
+      setShowEarmarks(!nextVal);
+      setActionError(err instanceof Error ? err.message : 'Failed to toggle earmarks');
+    } finally {
+      setTogglingEarmarks(false);
     }
   };
 
@@ -557,11 +604,29 @@ export function PerspectiveDetail({
             )}
           </div>
           <div className="perspective-header-metrics">
-            <div className="perspective-metric-box">
-              <span className="text-muted text-sm">Aggregate Value</span>
+            <div
+              className="perspective-metric-box"
+              title={
+                view.settings.show_earmarks && hasEarmarkedBills
+                  ? earmarkSummary.items
+                      .map((it) => `${it.label}: -${formatCurrency(it.amount)} of ${formatCurrency(it.billAmount)}`)
+                      .join('\n')
+                  : undefined
+              }
+            >
+              <span className="text-muted text-sm">
+                {view.settings.show_earmarks && hasEarmarkedBills
+                  ? 'Aggregate Value (After Earmarks)'
+                  : 'Aggregate Value'}
+              </span>
               <strong className={view.current_total_value < 0 ? 'text-danger' : 'text-success'}>
                 {formatCurrency(view.current_total_value)}
               </strong>
+              {view.settings.show_earmarks && hasEarmarkedBills && (
+                <span className="text-xs text-muted">
+                  -{formatCurrency(earmarkSummary.totalEarmarked)} earmarked ({earmarkSummary.items.length} bill{earmarkSummary.items.length === 1 ? '' : 's'})
+                </span>
+              )}
             </div>
             <button
               type="button"
@@ -627,6 +692,17 @@ export function PerspectiveDetail({
               </p>
             </div>
             <div className="graph-controls-right">
+              {hasEarmarkedBills && (
+                <label className="uncategorized-toggle" style={{ marginRight: '0.35rem' }}>
+                  <input
+                    type="checkbox"
+                    checked={showEarmarks}
+                    disabled={togglingEarmarks}
+                    onChange={(e) => handleQuickToggleEarmarks(e.target.checked)}
+                  />
+                  <span>Show with Earmarks</span>
+                </label>
+              )}
               <div className="graph-range-pills" role="group" aria-label="Perspective rollup granularity">
                 {ROLLUP_OPTIONS.map((opt) => (
                   <button
@@ -797,6 +873,16 @@ export function PerspectiveDetail({
                   />
                   <span>Track Projected $0 Runway Date</span>
                 </label>
+                {hasEarmarkedBills && (
+                  <label className="perspective-checkbox-item">
+                    <input
+                      type="checkbox"
+                      checked={showEarmarks}
+                      onChange={(e) => setShowEarmarks(e.target.checked)}
+                    />
+                    <span>Show with Earmarks</span>
+                  </label>
+                )}
               </div>
               {trackRuinedDate && (
                 <div className="form-group mt-3">

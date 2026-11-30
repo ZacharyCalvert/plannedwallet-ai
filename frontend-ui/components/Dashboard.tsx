@@ -67,6 +67,7 @@ interface AccountRouteViewProps {
   accountsLoaded: boolean;
   token: string;
   categories: Category[];
+  recurringTransactions: RecurringTransaction[];
   onCategoriesChange: Dispatch<SetStateAction<Category[]>>;
   onAccountUpdated: (updated: Account) => void;
   onAccountDeleted: (deletedId: string) => void;
@@ -85,6 +86,7 @@ function AccountRouteView({
   accountsLoaded,
   token,
   categories,
+  recurringTransactions,
   onCategoriesChange,
   onAccountUpdated,
   onAccountDeleted,
@@ -150,12 +152,17 @@ function AccountRouteView({
     );
   }
 
+  const accountEarmarkBills = recurringTransactions.filter(
+    (tx) => tx.account_id === account.id && tx.earmark && tx.amount < 0
+  );
+
   return (
     <AccountDetail
       key={account.id}
       account={account}
       token={token}
       categories={categories}
+      earmarkedBills={accountEarmarkBills}
       onCategoriesChange={onCategoriesChange}
       urlTab={tab}
       onTabChange={handleTabChange}
@@ -496,6 +503,7 @@ export function Dashboard({ session, onUserDeleted, openUserTrigger = 0 }: Dashb
         description: tx.description,
         reminder: tx.reminder,
         notify_days: tx.notify_days,
+        earmark: tx.earmark,
       });
       setRecurringTransactions((prev) =>
         prev.map((item) => (item.id === tx.id ? updated : item))
@@ -688,6 +696,7 @@ export function Dashboard({ session, onUserDeleted, openUserTrigger = 0 }: Dashb
             accountsLoaded={accountsLoaded}
             token={session.token}
             categories={categories}
+            recurringTransactions={recurringTransactions}
             onCategoriesChange={setCategories}
             onAccountUpdated={handleAccountUpdated}
             onAccountDeleted={handleAccountDeleted}

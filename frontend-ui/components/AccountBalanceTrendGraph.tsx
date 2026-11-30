@@ -1,7 +1,8 @@
 'use client';
 
 import { useState, useMemo, useRef, useEffect } from 'react';
-import { AccountRecord } from '../lib/types';
+import { AccountRecord, RecurringTransaction } from '../lib/types';
+import { applyEarmarksToAccountSeries } from '../lib/earmarks';
 import {
   BalanceRange,
   RollupPeriod,
@@ -18,6 +19,7 @@ import {
 interface AccountBalanceTrendGraphProps {
   records: AccountRecord[];
   accountType: string;
+  earmarkedBills?: RecurringTransaction[];
 }
 
 const RANGE_OPTIONS: { value: BalanceRange; label: string }[] = [
@@ -133,12 +135,22 @@ function shouldShowXLabel(index: number, total: number): boolean {
   );
 }
 
-export function AccountBalanceTrendGraph({ records, accountType }: AccountBalanceTrendGraphProps) {
+export function AccountBalanceTrendGraph({
+  records,
+  accountType,
+  earmarkedBills = [],
+}: AccountBalanceTrendGraphProps) {
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
   const [rangeFilter, setRangeFilter] = useState<BalanceRange>('all');
   const [rollupPeriod, setRollupPeriod] = useState<RollupPeriod>('daily');
+  const [showWithEarmarks, setShowWithEarmarks] = useState(true);
   const [svgRenderedWidth, setSvgRenderedWidth] = useState<number>(SVG_WIDTH);
   const svgRef = useRef<SVGSVGElement>(null);
+
+  const hasEarmarkedBills = useMemo(
+    () => earmarkedBills.some((b) => b.earmark && b.amount < 0),
+    [earmarkedBills]
+  );
 
   useEffect(() => {
     const el = svgRef.current;
@@ -150,9 +162,16 @@ export function AccountBalanceTrendGraph({ records, accountType }: AccountBalanc
     const observer = new ResizeObserver(updateWidth);
     observer.observe(el);
     return () => observer.disconnect();
-  }, [records.length, rangeFilter, rollupPeriod]);
+  }, [records.length, rangeFilter, rollupPeriod, showWithEarmarks]);
 
-  const fullSeries = useMemo(() => buildAccountBalanceSeries(records), [records]);
+  const rawSeries = useMemo(() => buildAccountBalanceSeries(records), [records]);
+  const fullSeries = useMemo(
+    () =>
+      hasEarmarkedBills && showWithEarmarks
+        ? applyEarmarksToAccountSeries(rawSeries, earmarkedBills)
+        : rawSeries,
+    [rawSeries, earmarkedBills, hasEarmarkedBills, showWithEarmarks]
+  );
   const rangeFiltered = useMemo(
     () => filterBalanceSeriesByRange(fullSeries, rangeFilter),
     [fullSeries, rangeFilter]
@@ -185,6 +204,19 @@ export function AccountBalanceTrendGraph({ records, accountType }: AccountBalanc
           </p>
         </div>
         <div className="graph-pills-cluster">
+          {hasEarmarkedBills && (
+            <label className="uncategorized-toggle" style={{ marginRight: '0.25rem' }}>
+              <input
+                type="checkbox"
+                checked={showWithEarmarks}
+                onChange={(e) => {
+                  setHoveredIndex(null);
+                  setShowWithEarmarks(e.target.checked);
+                }}
+              />
+              <span>Show with Earmarks</span>
+            </label>
+          )}
           <div className="graph-range-pills" role="group" aria-label="Rollup period">
             {ROLLUP_OPTIONS.map((opt) => (
               <button

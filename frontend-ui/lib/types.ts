@@ -156,6 +156,7 @@ export interface PerspectiveSettings {
   perspective_id: string;
   show_financial_trend: boolean;
   show_categories: boolean;
+  show_earmarks: boolean;
   calculate_average_daily_spend: boolean;
   track_ruined_date: boolean;
   custom_daily_spend?: number | null;
@@ -166,6 +167,8 @@ export interface PerspectiveSettings {
 export interface PerspectiveSettingsInput {
   show_financial_trend?: boolean;
   show_categories?: boolean;
+  show_earmarks?: boolean;
+  calculate_average_daily_spend?: boolean;
   track_ruined_date?: boolean;
   custom_daily_spend?: number | null;
 }
@@ -397,6 +400,9 @@ export interface RecurringTransaction {
   description: string;
   reminder: boolean;
   notify_days: number | null;
+  earmark: boolean;
+  cycle_start_date: string | null;
+  earmarked_amount: number;
   next_due_date: string | null;
   due_status: RecurringDueStatus;
   days_until_due: number | null;
@@ -417,6 +423,7 @@ export interface RecurringTransactionRequest {
   description?: string;
   reminder?: boolean;
   notify_days?: number | null;
+  earmark?: boolean;
 }
 
 export interface RecurringTransactionApplyRequest {
