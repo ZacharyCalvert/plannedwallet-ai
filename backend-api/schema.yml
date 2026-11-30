@@ -6076,6 +6076,7 @@ components:
         - perspective_id
         - show_financial_trend
         - show_categories
+        - show_earmarks
         - calculate_average_daily_spend
         - track_ruined_date
         - created_at
@@ -6091,6 +6092,9 @@ components:
           type: boolean
           default: true
         show_categories:
+          type: boolean
+          default: false
+        show_earmarks:
           type: boolean
           default: false
         calculate_average_daily_spend:
@@ -6117,6 +6121,8 @@ components:
         show_financial_trend:
           type: boolean
         show_categories:
+          type: boolean
+        show_earmarks:
           type: boolean
         calculate_average_daily_spend:
           type: boolean
@@ -6628,6 +6634,10 @@ components:
           nullable: true
           description: Optional custom lead time in days before next_due_date to trigger reminders (1..90). Must be null when reminder is false; when null and reminder is true, frequency defaults apply (weekly 2, bi-monthly 3, monthly 7, yearly 30).
           example: 14
+        earmark:
+          type: boolean
+          default: false
+          description: Optional flag allowing bills (amount < 0) to linearly accrue an earmarked reserve across the current active cycle. Rejected with 400 Bad Request on positive income.
 
     RecurringTransactionResponse:
       type: object
@@ -6690,6 +6700,15 @@ components:
           minimum: 1
           maximum: 90
           nullable: true
+        earmark:
+          type: boolean
+        cycle_start_date:
+          type: string
+          format: date
+          nullable: true
+        earmarked_amount:
+          type: number
+          format: double
         next_due_date:
           type: string
           format: date

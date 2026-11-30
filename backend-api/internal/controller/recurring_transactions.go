@@ -77,6 +77,12 @@ func (c *Controller) resolveRecurringAccountAndCategory(ctx context.Context, use
 
 func toRecurringTransactionResponse(rt *models.RecurringTransaction, refNow time.Time) models.RecurringTransactionResponse {
 	nextDue, status, daysUntil := ComputeRecurringDueInfo(rt, refNow)
+	var cycleStartStr *string
+	if start, _ := EarmarkCycleBounds(rt, refNow); start != nil {
+		iso := start.Format("2006-01-02")
+		cycleStartStr = &iso
+	}
+	earmarkedAmt := ComputeEarmarkAmountOnDate(rt, refNow, refNow)
 	return models.RecurringTransactionResponse{
 		ID:              rt.ID,
 		UserID:          rt.UserID,
@@ -92,6 +98,9 @@ func toRecurringTransactionResponse(rt *models.RecurringTransaction, refNow time
 		Description:     rt.Description,
 		Reminder:        rt.Reminder,
 		NotifyDays:      rt.NotifyDays,
+		Earmark:         rt.Earmark,
+		CycleStartDate:  cycleStartStr,
+		EarmarkedAmount: earmarkedAmt,
 		NextDueDate:     nextDue,
 		DueStatus:       status,
 		DaysUntilDue:    daysUntil,
@@ -149,6 +158,29 @@ func validateRecurringNotifyDays(reminder bool, notifyDays *int) (*int, error) {
 	return &val, nil
 }
 
+func validateRecurringEarmark(amount float64, raw *bool) (bool, error) {
+	if raw == nil || !*raw {
+		return false, nil
+	}
+	if amount > 0 {
+		return false, NewAppError(http.StatusBadRequest, "INVALID_EARMARK", "earmark is only supported on bills (negative amount).")
+	}
+	return true, nil
+}
+
+func validateRecurringFlags(req models.RecurringTransactionRequest) (bool, *int, bool, error) {
+	reminder := req.Reminder != nil && *req.Reminder
+	notifyDays, err := validateRecurringNotifyDays(reminder, req.NotifyDays)
+	if err != nil {
+		return false, nil, false, err
+	}
+	earmark, err := validateRecurringEarmark(*req.Amount, req.Earmark)
+	if err != nil {
+		return false, nil, false, err
+	}
+	return reminder, notifyDays, earmark, nil
+}
+
 func (c *Controller) validateAndBuildRecurring(ctx context.Context, userID, id string, req models.RecurringTransactionRequest, createdAt time.Time) (*models.RecurringTransaction, error) {
 	name, entity, err := validateRecurringIdentity(req)
 	if err != nil {
@@ -158,8 +190,7 @@ func (c *Controller) validateAndBuildRecurring(ctx context.Context, userID, id s
 	if err != nil {
 		return nil, err
 	}
-	reminder := req.Reminder != nil && *req.Reminder
-	notifyDays, err := validateRecurringNotifyDays(reminder, req.NotifyDays)
+	reminder, notifyDays, earmark, err := validateRecurringFlags(req)
 	if err != nil {
 		return nil, err
 	}
@@ -172,7 +203,7 @@ func (c *Controller) validateAndBuildRecurring(ctx context.Context, userID, id s
 		Amount: *req.Amount, LastDateApplied: lastApplied, Frequency: freq,
 		Interval: interval, Schedule: sched, Name: name, Entity: entity,
 		Description: strings.TrimSpace(req.Description),
-		Reminder:    reminder, NotifyDays: notifyDays,
+		Reminder:    reminder, NotifyDays: notifyDays, Earmark: earmark,
 		CreatedAt: createdAt, UpdatedAt: time.Now().UTC(),
 	}, nil
 }

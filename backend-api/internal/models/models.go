@@ -561,6 +561,7 @@ type PerspectiveSettings struct {
 	PerspectiveID              string    `json:"perspective_id"`
 	ShowFinancialTrend         bool      `json:"show_financial_trend"`
 	ShowCategories             bool      `json:"show_categories"`
+	ShowEarmarks               bool      `json:"show_earmarks"`
 	CalculateAverageDailySpend bool      `json:"calculate_average_daily_spend"`
 	TrackRuinedDate            bool      `json:"track_ruined_date"`
 	CustomDailySpend           *float64  `json:"custom_daily_spend,omitempty"`
@@ -613,6 +614,7 @@ type PerspectiveUpdateRequest struct {
 type PerspectiveSettingsInput struct {
 	ShowFinancialTrend         *bool    `json:"show_financial_trend,omitempty"`
 	ShowCategories             *bool    `json:"show_categories,omitempty"`
+	ShowEarmarks               *bool    `json:"show_earmarks,omitempty"`
 	CalculateAverageDailySpend *bool    `json:"calculate_average_daily_spend,omitempty"`
 	TrackRuinedDate            *bool    `json:"track_ruined_date,omitempty"`
 	CustomDailySpend           *float64 `json:"custom_daily_spend,omitempty"`

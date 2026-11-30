@@ -437,3 +437,145 @@ def test_recurring_notify_days_validation_and_reminders(api_context: APIRequestC
 
     rem_ids_after = {item["id"] for item in api_context.get("/api/v1/recurring-transactions/reminders", headers=headers).json()}
     assert yearly_item["id"] in rem_ids_after
+
+
+def test_recurring_bill_earmark_lifecycle(api_context: APIRequestContext):
+    """Validate earmark defaults, income rejection on POST/PUT, unscheduled $0, partial/overdue accrual, and reset on apply."""
+    user, token = create_authenticated_user(api_context)
+    headers = {"Authorization": f"Bearer {token}"}
+
+    chk_res = api_context.post(
+        "/api/v1/accounts",
+        data={"name": "Primary Checking", "type": "checking", "description": "Earmark test account"},
+        headers=headers,
+    )
+    assert chk_res.status == 201
+    chk_id = chk_res.json()["id"]
+
+    # 1. Default earmark=False on bills and income
+    default_bill = api_context.post(
+        "/api/v1/recurring-transactions",
+        data={"amount": -100.0, "frequency": "monthly", "entity": "Water Utility"},
+        headers=headers,
+    )
+    assert default_bill.status == 201
+    default_body = default_bill.json()
+    assert default_body["earmark"] is False
+    assert default_body["earmarked_amount"] == 0.0
+    assert default_body["cycle_start_date"] is None
+
+    # 2. Positive income rejects earmark=True on both POST and PUT
+    bad_post = api_context.post(
+        "/api/v1/recurring-transactions",
+        data={"amount": 2500.0, "frequency": "monthly", "entity": "Employer Payroll", "earmark": True},
+        headers=headers,
+    )
+    assert bad_post.status == 400
+    inc = api_context.post(
+        "/api/v1/recurring-transactions",
+        data={"amount": 2500.0, "frequency": "monthly", "entity": "Employer Payroll"},
+        headers=headers,
+    ).json()
+    bad_put = api_context.put(
+        f"/api/v1/recurring-transactions/{inc['id']}",
+        data={"amount": 2500.0, "frequency": "monthly", "entity": "Employer Payroll", "earmark": True},
+        headers=headers,
+    )
+    assert bad_put.status == 400
+
+    # 3. Unscheduled earmarked bill (no last_date_applied and no schedule) => $0.00 earmarked
+    unsched = api_context.post(
+        "/api/v1/recurring-transactions",
+        data={"amount": -500.0, "frequency": "yearly", "entity": "Unscheduled Tax", "earmark": True},
+        headers=headers,
+    )
+    assert unsched.status == 201
+    unsched_body = unsched.json()
+    assert unsched_body["earmark"] is True
+    assert unsched_body["earmarked_amount"] == 0.0
+    assert unsched_body["cycle_start_date"] is None
+
+    # 4. Schedule-only earmarked bill (no last_date_applied) infers 1 cycle in past
+    sched_only = api_context.post(
+        "/api/v1/recurring-transactions",
+        data={
+            "amount": -365.0,
+            "frequency": "yearly",
+            "schedule": {"type": "month_day", "scope": "year", "month": 1, "day": 1},
+            "entity": "County Property Tax",
+            "earmark": True,
+        },
+        headers=headers,
+    )
+    assert sched_only.status == 201
+    sched_body = sched_only.json()
+    assert sched_body["cycle_start_date"] is not None
+    assert 0.0 <= sched_body["earmarked_amount"] <= 365.0
+
+    # 5. Mid-cycle yearly bill (applied 100 days ago) accrues partial earmark (0 < amount < full)
+    today = date.today()
+    applied_100d = (today - timedelta(days=100)).isoformat()
+    mid_res = api_context.post(
+        "/api/v1/recurring-transactions",
+        data={
+            "account_id": chk_id,
+            "amount": -3650.0,
+            "frequency": "yearly",
+            "last_date_applied": applied_100d,
+            "entity": "Annual Property Tax",
+            "earmark": True,
+        },
+        headers=headers,
+    )
+    assert mid_res.status == 201
+    mid_body = mid_res.json()
+    assert mid_body["cycle_start_date"] == applied_100d
+    assert 900.0 <= mid_body["earmarked_amount"] <= 1100.0
+
+    # 6. Applying the bill on today resets cycle_start_date to today and earmarked_amount to 0.0
+    apply_res = api_context.post(
+        f"/api/v1/recurring-transactions/{mid_body['id']}/apply",
+        data={"date": today.isoformat()},
+        headers=headers,
+    )
+    assert apply_res.status == 201, apply_res.text()
+    applied_rt = apply_res.json()["recurring_transaction"]
+    assert applied_rt["last_date_applied"] == today.isoformat()
+    assert applied_rt["cycle_start_date"] == today.isoformat()
+    assert applied_rt["earmarked_amount"] == 0.0
+
+    # 7. Overdue bill caps at 100%, and toggling earmark=False clears earmark fields
+    overdue_applied = (today - timedelta(days=45)).isoformat()
+    over_res = api_context.post(
+        "/api/v1/recurring-transactions",
+        data={
+            "amount": -420.0,
+            "frequency": "monthly",
+            "last_date_applied": overdue_applied,
+            "entity": "Overdue Utility",
+            "earmark": True,
+        },
+        headers=headers,
+    )
+    assert over_res.status == 201
+    over_body = over_res.json()
+    assert over_body["earmarked_amount"] == 420.0
+
+    toggled_off = api_context.put(
+        f"/api/v1/recurring-transactions/{over_body['id']}",
+        data={
+            "amount": -420.0,
+            "frequency": "monthly",
+            "last_date_applied": overdue_applied,
+            "entity": "Overdue Utility",
+            "earmark": False,
+        },
+        headers=headers,
+    )
+    assert toggled_off.status == 200
+    off_body = toggled_off.json()
+    assert off_body["earmark"] is False
+    assert off_body["earmarked_amount"] == 0.0
+    assert off_body["cycle_start_date"] is None
+
+    assert api_context.delete(f"/api/v1/users/{user['username']}", headers=headers).status == 204

@@ -432,17 +432,25 @@ func TestMemoryRepo_PerspectiveCRUD(t *testing.T) {
 		t.Fatalf("failed to update: %v", err)
 	}
 
-	// Settings
+	// Settings (including ShowEarmarks persistence and toggling)
 	settings := &models.PerspectiveSettings{
-		ID: "ps-1", PerspectiveID: "p-1", ShowFinancialTrend: true,
+		ID: "ps-1", PerspectiveID: "p-1", ShowFinancialTrend: true, ShowEarmarks: true,
 		CalculateAverageDailySpend: true, CreatedAt: now, UpdatedAt: now,
 	}
 	if err := repo.UpsertPerspectiveSettings(ctx, settings); err != nil {
 		t.Fatalf("failed to upsert settings: %v", err)
 	}
 	gotSettings, err := repo.GetPerspectiveSettings(ctx, "p-1")
-	if err != nil || !gotSettings.CalculateAverageDailySpend {
+	if err != nil || !gotSettings.CalculateAverageDailySpend || !gotSettings.ShowEarmarks {
 		t.Fatalf("unexpected settings: %v, %v", gotSettings, err)
+	}
+	settings.ShowEarmarks = false
+	if err := repo.UpsertPerspectiveSettings(ctx, settings); err != nil {
+		t.Fatalf("failed to toggle show_earmarks off: %v", err)
+	}
+	gotSettings, err = repo.GetPerspectiveSettings(ctx, "p-1")
+	if err != nil || gotSettings.ShowEarmarks {
+		t.Fatalf("expected ShowEarmarks=false after upsert, got %+v, err=%v", gotSettings, err)
 	}
 
 	if err := repo.DeletePerspective(ctx, "p-1"); err != nil {
@@ -671,14 +679,14 @@ func TestMemoryRepo_RecurringTransactionsLifecycleAndCascades(t *testing.T) {
 		Amount: -120.50, LastDateApplied: &applied, Frequency: models.RecurringFrequencyMonthly, Interval: 6,
 		Schedule:   &models.RecurringSchedule{Type: models.RecurringScheduleTypeDayOfPeriod, Scope: models.RecurringScheduleScopeMonth, Day: &day},
 		Name:       "Electric", Entity: "Electric Utility", Description: "Monthly power bill", Reminder: true,
-		NotifyDays: &notifyDays, CreatedAt: now, UpdatedAt: now,
+		NotifyDays: &notifyDays, Earmark: true, CreatedAt: now, UpdatedAt: now,
 	}
 	if err := repo.CreateRecurringTransaction(ctx, rt); err != nil {
 		t.Fatalf("CreateRecurringTransaction failed: %v", err)
 	}
 	stored, err := repo.GetRecurringTransactionByID(ctx, u1, rt.ID)
-	if err != nil || stored.Interval != 6 || stored.Name != "Electric" || stored.NotifyDays == nil || *stored.NotifyDays != 14 {
-		t.Fatalf("expected Interval=6, Name=Electric, NotifyDays=14, got %+v err=%v", stored, err)
+	if err != nil || stored.Interval != 6 || stored.Name != "Electric" || stored.NotifyDays == nil || *stored.NotifyDays != 14 || !stored.Earmark {
+		t.Fatalf("expected Interval=6, Name=Electric, NotifyDays=14, Earmark=true, got %+v err=%v", stored, err)
 	}
 	if _, err := repo.GetRecurringTransactionByID(ctx, u2, rt.ID); !errors.Is(err, repository.ErrNotFound) {
 		t.Fatalf("expected ErrNotFound for non-owner user, got %v", err)
@@ -1022,6 +1030,34 @@ func TestMemoryRepo_MobileTokensAndRevocation(t *testing.T) {
 		t.Fatalf("expected unexpired revoked token to remain until JWT expiration, got %v", err)
 	}
 }
+
+func TestMemoryRepo_RecurringTransactionEarmark(t *testing.T) {
+	repo := repository.NewMemoryRepository()
+	ctx := context.Background()
+	now := time.Now().UTC()
+
+	rt := &models.RecurringTransaction{
+		ID: "rt-ear-1", UserID: "u-1", Amount: -1200, Frequency: models.RecurringFrequencyYearly,
+		Interval: 1, Name: "Property Tax", Entity: "County Tax Collector", Earmark: true,
+		CreatedAt: now, UpdatedAt: now,
+	}
+	if err := repo.CreateRecurringTransaction(ctx, rt); err != nil {
+		t.Fatalf("CreateRecurringTransaction failed: %v", err)
+	}
+	got, err := repo.GetRecurringTransactionByID(ctx, "u-1", rt.ID)
+	if err != nil || !got.Earmark {
+		t.Fatalf("expected Earmark=true persisted, got %+v err=%v", got, err)
+	}
+	rt.Earmark = false
+	if err := repo.UpdateRecurringTransaction(ctx, rt); err != nil {
+		t.Fatalf("UpdateRecurringTransaction failed: %v", err)
+	}
+	got, err = repo.GetRecurringTransactionByID(ctx, "u-1", rt.ID)
+	if err != nil || got.Earmark {
+		t.Fatalf("expected Earmark=false after update, got %+v err=%v", got, err)
+	}
+}
+
 
 
 

@@ -16,7 +16,7 @@ func scanRecurringTransaction(scanner interface{ Scan(...interface{}) error }) (
 	err := scanner.Scan(
 		&rt.ID, &rt.UserID, &accID, &catID, &rt.Amount, &lastApplied,
 		&rt.Frequency, &rt.Interval, &rawSched, &rt.Name, &rt.Entity, &rt.Description, &rt.Reminder,
-		&notifyDays, &rt.CreatedAt, &rt.UpdatedAt,
+		&notifyDays, &rt.Earmark, &rt.CreatedAt, &rt.UpdatedAt,
 	)
 	if err != nil {
 		return nil, err
@@ -61,12 +61,12 @@ func (p *PostgresRepository) CreateRecurringTransaction(ctx context.Context, rt 
 	if err != nil {
 		return err
 	}
-	query := `INSERT INTO recurring_transactions (id, user_id, account_id, category_id, amount, last_date_applied, frequency, interval, schedule, name, entity, description, reminder, notify_days, created_at, updated_at)
-	          VALUES ($1, $2, $3, $4, $5, $6::date, $7, $8, $9::jsonb, $10, $11, $12, $13, $14, $15, $16)`
+	query := `INSERT INTO recurring_transactions (id, user_id, account_id, category_id, amount, last_date_applied, frequency, interval, schedule, name, entity, description, reminder, notify_days, earmark, created_at, updated_at)
+	          VALUES ($1, $2, $3, $4, $5, $6::date, $7, $8, $9::jsonb, $10, $11, $12, $13, $14, $15, $16, $17)`
 	_, err = p.db.ExecContext(ctx, query,
 		rt.ID, rt.UserID, rt.AccountID, rt.CategoryID, rt.Amount,
 		rt.LastDateApplied, rt.Frequency, rt.Interval, schedArg, rt.Name, rt.Entity,
-		rt.Description, rt.Reminder, rt.NotifyDays, rt.CreatedAt, rt.UpdatedAt,
+		rt.Description, rt.Reminder, rt.NotifyDays, rt.Earmark, rt.CreatedAt, rt.UpdatedAt,
 	)
 	return err
 }
@@ -74,7 +74,7 @@ func (p *PostgresRepository) CreateRecurringTransaction(ctx context.Context, rt 
 // GetRecurringTransactionByID retrieves a user-owned recurring transaction row or ErrNotFound.
 func (p *PostgresRepository) GetRecurringTransactionByID(ctx context.Context, userID, recurringID string) (*models.RecurringTransaction, error) {
 	query := `SELECT id, user_id, account_id, category_id, amount, TO_CHAR(last_date_applied, 'YYYY-MM-DD'),
-	                 frequency, interval, schedule::text, name, entity, description, reminder, notify_days, created_at, updated_at
+	                 frequency, interval, schedule::text, name, entity, description, reminder, notify_days, earmark, created_at, updated_at
 	          FROM recurring_transactions WHERE id = $1 AND user_id = $2`
 	rt, err := scanRecurringTransaction(p.db.QueryRowContext(ctx, query, recurringID, userID))
 	if err != nil {
@@ -89,7 +89,7 @@ func (p *PostgresRepository) GetRecurringTransactionByID(ctx context.Context, us
 // ListRecurringTransactionsByUserID lists all user-owned recurring transactions ordered newest-first.
 func (p *PostgresRepository) ListRecurringTransactionsByUserID(ctx context.Context, userID string) ([]*models.RecurringTransaction, error) {
 	query := `SELECT id, user_id, account_id, category_id, amount, TO_CHAR(last_date_applied, 'YYYY-MM-DD'),
-	                 frequency, interval, schedule::text, name, entity, description, reminder, notify_days, created_at, updated_at
+	                 frequency, interval, schedule::text, name, entity, description, reminder, notify_days, earmark, created_at, updated_at
 	          FROM recurring_transactions WHERE user_id = $1 ORDER BY created_at DESC, entity ASC`
 	rows, err := p.db.QueryContext(ctx, query, userID)
 	if err != nil {
@@ -117,12 +117,12 @@ func (p *PostgresRepository) UpdateRecurringTransaction(ctx context.Context, rt 
 	query := `UPDATE recurring_transactions
 	          SET account_id = $1, category_id = $2, amount = $3, last_date_applied = $4::date,
 	              frequency = $5, interval = $6, schedule = $7::jsonb, name = $8, entity = $9, description = $10,
-	              reminder = $11, notify_days = $12, updated_at = $13
-	          WHERE id = $14 AND user_id = $15`
+	              reminder = $11, notify_days = $12, earmark = $13, updated_at = $14
+	          WHERE id = $15 AND user_id = $16`
 	res, err := p.db.ExecContext(ctx, query,
 		rt.AccountID, rt.CategoryID, rt.Amount, rt.LastDateApplied,
 		rt.Frequency, rt.Interval, schedArg, rt.Name, rt.Entity, rt.Description,
-		rt.Reminder, rt.NotifyDays, rt.UpdatedAt, rt.ID, rt.UserID,
+		rt.Reminder, rt.NotifyDays, rt.Earmark, rt.UpdatedAt, rt.ID, rt.UserID,
 	)
 	if err != nil {
 		return err

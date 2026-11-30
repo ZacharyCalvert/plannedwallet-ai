@@ -211,6 +211,28 @@ func (c *Controller) computePerspectiveAnalytics(ctx context.Context, s *models.
 	return avgSpend, ruinedDate, daysUntilRuined
 }
 
+func (c *Controller) applyPerspectiveViewEarmarks(
+	ctx context.Context,
+	p *models.Perspective,
+	userID string,
+	settings *models.PerspectiveSettings,
+	recIDs []string,
+	recurringTxs []*models.RecurringTransactionResponse,
+	trend []models.PerspectiveTrendPoint,
+	currentTotal float64,
+) ([]models.PerspectiveTrendPoint, float64) {
+	if p.UserID != userID {
+		stripRecurringEarmarkFields(recurringTxs)
+		return trend, currentTotal
+	}
+	if !settings.ShowEarmarks {
+		return trend, currentTotal
+	}
+	rawRecurring := c.loadOwnerRecurringEntities(ctx, p.UserID, recIDs)
+	adjTrend, adjTotal, _ := ApplyEarmarksToPerspectiveView(rawRecurring, trend, currentTotal, time.Now().UTC())
+	return adjTrend, adjTotal
+}
+
 // GetPerspectiveView computes the aggregated financial trend and analytical metrics for a perspective.
 func (c *Controller) GetPerspectiveView(ctx context.Context, userID, perspectiveID string) (*models.PerspectiveViewResponse, error) {
 	p, lvl, err := c.verifyPerspectiveAccess(ctx, userID, perspectiveID, models.AccessLevelRead)
@@ -225,30 +247,37 @@ func (c *Controller) GetPerspectiveView(ctx context.Context, userID, perspective
 	recurringTxs, _ := c.ListPerspectiveRecurringTransactions(ctx, userID, perspectiveID)
 	recIDs, _ := c.repo.ListPerspectiveRecurringTransactionIDs(ctx, perspectiveID)
 	trend := c.computePerspectiveTrend(ctx, settings.ShowFinancialTrend, accounts)
+	trend, currentTotal = c.applyPerspectiveViewEarmarks(ctx, p, userID, settings, recIDs, recurringTxs, trend, currentTotal)
 	avgSpend, ruinedDate, daysRuined := c.computePerspectiveAnalytics(ctx, settings, accIDs, currentTotal)
 
 	return &models.PerspectiveViewResponse{
 		Perspective: &models.PerspectiveResponse{
-			ID:                      p.ID,
-			UserID:                  p.UserID,
-			Name:                    p.Name,
-			Description:             p.Description,
-			AccessLevel:             lvl,
-			Settings:                settings,
-			AccountIDs:              accIDs,
-			RecurringTransactionIDs: recIDs,
-			CreatedAt:               p.CreatedAt,
-			UpdatedAt:               p.UpdatedAt,
+			ID: p.ID, UserID: p.UserID, Name: p.Name, Description: p.Description,
+			AccessLevel: lvl, Settings: settings, AccountIDs: accIDs,
+			RecurringTransactionIDs: recIDs, CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt,
 		},
-		Settings:              settings,
-		Accounts:              accounts,
-		RecurringTransactions: recurringTxs,
-		CurrentTotalValue:     currentTotal,
-		Trend:                 trend,
-		AverageDailySpend:     avgSpend,
-		RuinedDate:            ruinedDate,
-		DaysUntilRuined:       daysRuined,
+		Settings: settings, Accounts: accounts, RecurringTransactions: recurringTxs,
+		CurrentTotalValue: currentTotal, Trend: trend,
+		AverageDailySpend: avgSpend, RuinedDate: ruinedDate, DaysUntilRuined: daysRuined,
 	}, nil
+}
+
+func (c *Controller) loadOwnerRecurringEntities(ctx context.Context, ownerID string, recIDs []string) []*models.RecurringTransaction {
+	res := make([]*models.RecurringTransaction, 0, len(recIDs))
+	for _, recID := range recIDs {
+		if rt, err := c.repo.GetRecurringTransactionByID(ctx, ownerID, recID); err == nil {
+			res = append(res, rt)
+		}
+	}
+	return res
+}
+
+func stripRecurringEarmarkFields(list []*models.RecurringTransactionResponse) {
+	for _, rt := range list {
+		rt.Earmark = false
+		rt.CycleStartDate = nil
+		rt.EarmarkedAmount = 0
+	}
 }
 
 func (c *Controller) loadPerspectiveAccountsSummary(ctx context.Context, pID string) ([]*models.AccountResponse, []string, float64) {

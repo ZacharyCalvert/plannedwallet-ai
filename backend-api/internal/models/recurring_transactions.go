@@ -68,6 +68,7 @@ type RecurringTransaction struct {
 	Description     string             `json:"description"`
 	Reminder        bool               `json:"reminder"`
 	NotifyDays      *int               `json:"notify_days"`
+	Earmark         bool               `json:"earmark"`
 	CreatedAt       time.Time          `json:"created_at"`
 	UpdatedAt       time.Time          `json:"updated_at"`
 }
@@ -86,6 +87,7 @@ type RecurringTransactionRequest struct {
 	Description     string             `json:"description" binding:"max=500"`
 	Reminder        *bool              `json:"reminder,omitempty"`
 	NotifyDays      *int               `json:"notify_days,omitempty"`
+	Earmark         *bool              `json:"earmark,omitempty"`
 }
 
 // RecurringTransactionResponse includes computed due-date telemetry.
@@ -104,6 +106,9 @@ type RecurringTransactionResponse struct {
 	Description     string             `json:"description"`
 	Reminder        bool               `json:"reminder"`
 	NotifyDays      *int               `json:"notify_days"`
+	Earmark         bool               `json:"earmark"`
+	CycleStartDate  *string            `json:"cycle_start_date"`
+	EarmarkedAmount float64            `json:"earmarked_amount"`
 	NextDueDate     *string            `json:"next_due_date"`
 	DueStatus       string             `json:"due_status"`
 	DaysUntilDue    *int               `json:"days_until_due"`

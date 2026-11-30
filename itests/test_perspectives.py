@@ -441,7 +441,7 @@ def test_perspective_trend_includes_asset_account_values(api_context: APIRequest
     assert view_res.status == 200
     view = view_res.json()
 
-    # Aggregate = 1500 checking + 5000 snapshot + 1500 asset = 8000.0
+    #Aggregate = 1500 checking + 5000 snapshot + 1500 asset = 8000.0
     assert view["current_total_value"] == 8000.0
     trend = view["trend"]
     assert [pt["date"] for pt in trend] == [
@@ -454,3 +454,155 @@ def test_perspective_trend_includes_asset_account_values(api_context: APIRequest
     assert [pt["total_value"] for pt in trend] == [3000.0, 8000.0, 8200.0, 7700.0, 8000.0]
     assert trend[-1]["total_value"] == view["current_total_value"]
     assert api_context.delete(f"/api/v1/users/{user['username']}", headers=headers).status == 204
+
+
+def test_perspective_show_earmarks_privacy_and_unlinked_bill(api_context: APIRequestContext):
+    """Ensure bill earmarking works on unlinked bills in perspectives, toggles cleanly, ignores unselected account bills, and is owner-only."""
+    from datetime import date, timedelta
+
+    owner_user, owner_token = create_authenticated_user(api_context)
+    shared_user, shared_token = create_authenticated_user(api_context)
+    headers = {"Authorization": f"Bearer {owner_token}"}
+    shared_headers = {"Authorization": f"Bearer {shared_token}"}
+
+    # Earmark rejected on positive income
+    bad_inc = api_context.post(
+        "/api/v1/recurring-transactions",
+        data={"amount": 1000.0, "frequency": "monthly", "entity": "Employer Payroll", "earmark": True},
+        headers=headers,
+    )
+    assert bad_inc.status == 400
+
+    snap_id = api_context.post(
+        "/api/v1/accounts",
+        data={"name": "Cash Reserve Snapshot", "type": "snapshot", "description": "Reserve"},
+        headers=headers,
+    ).json()["id"]
+    today = date.today()
+    today_iso = today.isoformat()
+    pre_cycle_iso = (today - timedelta(days=90)).isoformat()
+    assert api_context.post(
+        f"/api/v1/accounts/{snap_id}/snapshots",
+        data={"value": 5000.0, "snapshot_date": pre_cycle_iso},
+        headers=headers,
+    ).status == 201
+
+    chk_id = api_context.post(
+        "/api/v1/accounts",
+        data={"name": "Operating Checking", "type": "checking", "description": "Checking"},
+        headers=headers,
+    ).json()["id"]
+    assert api_context.post(
+        f"/api/v1/accounts/{chk_id}/records",
+        data={"value": 1000.0, "date_sent": pre_cycle_iso, "entity": "Starting Balance"},
+        headers=headers,
+    ).status == 201
+
+    overdue_applied = (today - timedelta(days=45)).isoformat()
+    unlinked_bill = api_context.post(
+        "/api/v1/recurring-transactions",
+        data={
+            "amount": -800.0,
+            "frequency": "monthly",
+            "last_date_applied": overdue_applied,
+            "entity": "Annual Property Tax",
+            "earmark": True,
+        },
+        headers=headers,
+    ).json()
+    assert unlinked_bill["earmark"] is True
+    assert unlinked_bill["earmarked_amount"] == 800.0
+
+    # Account-linked earmarked bill NOT linked to the perspective must NOT affect the perspective
+    api_context.post(
+        "/api/v1/recurring-transactions",
+        data={
+            "account_id": chk_id,
+            "amount": -400.0,
+            "frequency": "monthly",
+            "last_date_applied": overdue_applied,
+            "entity": "Unselected Account Bill",
+            "earmark": True,
+        },
+        headers=headers,
+    )
+
+    persp = api_context.post(
+        "/api/v1/perspectives",
+        data={
+            "name": "Earmarked Perspective",
+            "account_ids": [snap_id, chk_id],
+            "recurring_transaction_ids": [unlinked_bill["id"]],
+            "settings": {"show_financial_trend": True, "show_earmarks": True},
+        },
+        headers=headers,
+    ).json()
+
+    owner_view = api_context.get(f"/api/v1/perspectives/{persp['id']}/view", headers=headers).json()
+    assert owner_view["settings"]["show_earmarks"] is True
+    assert owner_view["current_total_value"] == 5200.0  # 6000 - 800
+    owner_trend = {pt["date"]: pt["total_value"] for pt in owner_view["trend"]}
+    assert owner_trend[pre_cycle_iso] == 6000.0  # pre-cycle untouched
+    assert owner_trend[today_iso] == 5200.0  # today reduced by full overdue earmark
+
+    # Toggle show_earmarks OFF via PUT /settings -> returns unadjusted 6000.0
+    toggle_off = api_context.put(
+        f"/api/v1/perspectives/{persp['id']}/settings",
+        data={"show_financial_trend": True, "show_earmarks": False},
+        headers=headers,
+    )
+    assert toggle_off.status == 200
+    assert toggle_off.json()["show_earmarks"] is False
+    owner_view_off = api_context.get(f"/api/v1/perspectives/{persp['id']}/view", headers=headers).json()
+    assert owner_view_off["settings"]["show_earmarks"] is False
+    assert owner_view_off["current_total_value"] == 6000.0
+
+    # Toggle show_earmarks back ON
+    toggle_on = api_context.put(
+        f"/api/v1/perspectives/{persp['id']}/settings",
+        data={"show_financial_trend": True, "show_earmarks": True},
+        headers=headers,
+    )
+    assert toggle_on.status == 200
+    assert toggle_on.json()["show_earmarks"] is True
+
+    # Grant edit access to shared_user: earmarks remain strictly owner-only
+    grant_res = api_context.post(
+        f"/api/v1/perspectives/{persp['id']}/access",
+        data={"user_id": shared_user["id"], "access_level": "edit"},
+        headers=headers,
+    )
+    assert grant_res.status in (200, 201)
+
+    shared_view = api_context.get(f"/api/v1/perspectives/{persp['id']}/view", headers=shared_headers).json()
+    assert shared_view["current_total_value"] == 6000.0
+    assert shared_view["settings"]["show_earmarks"] is False
+    assert shared_view["perspective"]["settings"]["show_earmarks"] is False
+    assert shared_view["recurring_transactions"][0]["earmark"] is False
+    assert shared_view["recurring_transactions"][0]["earmarked_amount"] == 0.0
+    assert shared_view["recurring_transactions"][0]["cycle_start_date"] is None
+
+    shared_settings = api_context.get(f"/api/v1/perspectives/{persp['id']}/settings", headers=shared_headers).json()
+    assert shared_settings["show_earmarks"] is False
+
+    shared_rec = api_context.get(
+        f"/api/v1/perspectives/{persp['id']}/recurring-transactions", headers=shared_headers
+    ).json()
+    assert len(shared_rec) == 1
+    assert shared_rec[0]["earmark"] is False
+    assert shared_rec[0]["earmarked_amount"] == 0.0
+
+    # Shared editor updating settings must NOT overwrite owner's show_earmarks=True
+    shared_put = api_context.put(
+        f"/api/v1/perspectives/{persp['id']}/settings",
+        data={"show_financial_trend": True, "show_categories": True, "show_earmarks": False},
+        headers=shared_headers,
+    )
+    assert shared_put.status == 200
+    assert shared_put.json()["show_earmarks"] is False
+    owner_settings_after = api_context.get(f"/api/v1/perspectives/{persp['id']}/settings", headers=headers).json()
+    assert owner_settings_after["show_earmarks"] is True
+    assert owner_settings_after["show_categories"] is True
+
+    assert api_context.delete(f"/api/v1/users/{owner_user['username']}", headers=headers).status == 204
+    assert api_context.delete(f"/api/v1/users/{shared_user['username']}", headers=shared_headers).status == 204

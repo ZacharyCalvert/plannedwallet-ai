@@ -249,6 +249,7 @@ CREATE TABLE IF NOT EXISTS perspective_settings (
     perspective_id UUID NOT NULL REFERENCES perspectives(id) ON DELETE CASCADE,
     show_financial_trend BOOLEAN NOT NULL DEFAULT TRUE,
     show_categories BOOLEAN NOT NULL DEFAULT FALSE,
+    show_earmarks BOOLEAN NOT NULL DEFAULT FALSE,
     calculate_average_daily_spend BOOLEAN NOT NULL DEFAULT FALSE,
     track_ruined_date BOOLEAN NOT NULL DEFAULT FALSE,
     custom_daily_spend DOUBLE PRECISION,
@@ -258,6 +259,7 @@ CREATE TABLE IF NOT EXISTS perspective_settings (
 );
 
 ALTER TABLE perspective_settings ADD COLUMN IF NOT EXISTS show_categories BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE perspective_settings ADD COLUMN IF NOT EXISTS show_earmarks BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE perspective_settings DROP COLUMN IF EXISTS calculate_average_return_yoy;
 
 CREATE INDEX IF NOT EXISTS idx_perspective_settings_perspective_id ON perspective_settings(perspective_id);
@@ -301,6 +303,7 @@ CREATE TABLE IF NOT EXISTS recurring_transactions (
     description VARCHAR(500) NOT NULL DEFAULT '',
     reminder BOOLEAN NOT NULL DEFAULT FALSE,
     notify_days INTEGER,
+    earmark BOOLEAN NOT NULL DEFAULT FALSE,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
@@ -310,6 +313,7 @@ CREATE INDEX IF NOT EXISTS idx_recurring_transactions_account_id ON recurring_tr
 CREATE INDEX IF NOT EXISTS idx_recurring_transactions_category_id ON recurring_transactions(category_id);
 
 ALTER TABLE recurring_transactions ADD COLUMN IF NOT EXISTS notify_days INTEGER;
+ALTER TABLE recurring_transactions ADD COLUMN IF NOT EXISTS earmark BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE recurring_transactions DROP CONSTRAINT IF EXISTS recurring_transactions_frequency_check;
 ALTER TABLE recurring_transactions DROP CONSTRAINT IF EXISTS chk_recurring_frequency;
 ALTER TABLE recurring_transactions ADD CONSTRAINT chk_recurring_frequency CHECK (frequency IN ('weekly', 'bi-monthly', 'monthly', 'yearly'));
@@ -317,6 +321,8 @@ ALTER TABLE recurring_transactions DROP CONSTRAINT IF EXISTS chk_recurring_notif
 ALTER TABLE recurring_transactions ADD CONSTRAINT chk_recurring_notify_days CHECK (notify_days IS NULL OR (notify_days >= 1 AND notify_days <= 90));
 ALTER TABLE recurring_transactions DROP CONSTRAINT IF EXISTS chk_recurring_reminder_notify_days;
 ALTER TABLE recurring_transactions ADD CONSTRAINT chk_recurring_reminder_notify_days CHECK (reminder OR notify_days IS NULL);
+ALTER TABLE recurring_transactions DROP CONSTRAINT IF EXISTS chk_recurring_earmark_bill_only;
+ALTER TABLE recurring_transactions ADD CONSTRAINT chk_recurring_earmark_bill_only CHECK (NOT earmark OR amount < 0);
 
 CREATE TABLE IF NOT EXISTS perspective_recurring_transactions (
     id UUID PRIMARY KEY,

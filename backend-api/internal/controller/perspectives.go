@@ -62,12 +62,28 @@ func (c *Controller) verifyPerspectiveAccess(ctx context.Context, userID, perspe
 	return p, access.AccessLevel, nil
 }
 
+func applyBoolPtr(dst, src *bool) {
+	if src != nil {
+		*dst = *src
+	}
+}
+
+func sanitizeSettingsForUser(s *models.PerspectiveSettings, isOwner bool) *models.PerspectiveSettings {
+	if s == nil || isOwner {
+		return s
+	}
+	copied := *s
+	copied.ShowEarmarks = false
+	return &copied
+}
+
 func defaultPerspectiveSettings(perspectiveID string, now time.Time, in *models.PerspectiveSettingsInput) *models.PerspectiveSettings {
 	s := &models.PerspectiveSettings{
 		ID:                         uuid.New().String(),
 		PerspectiveID:              perspectiveID,
 		ShowFinancialTrend:         true,
 		ShowCategories:             false,
+		ShowEarmarks:               false,
 		CalculateAverageDailySpend: false,
 		TrackRuinedDate:            false,
 		CreatedAt:                  now,
@@ -76,18 +92,11 @@ func defaultPerspectiveSettings(perspectiveID string, now time.Time, in *models.
 	if in == nil {
 		return s
 	}
-	if in.ShowFinancialTrend != nil {
-		s.ShowFinancialTrend = *in.ShowFinancialTrend
-	}
-	if in.ShowCategories != nil {
-		s.ShowCategories = *in.ShowCategories
-	}
-	if in.CalculateAverageDailySpend != nil {
-		s.CalculateAverageDailySpend = *in.CalculateAverageDailySpend
-	}
-	if in.TrackRuinedDate != nil {
-		s.TrackRuinedDate = *in.TrackRuinedDate
-	}
+	applyBoolPtr(&s.ShowFinancialTrend, in.ShowFinancialTrend)
+	applyBoolPtr(&s.ShowCategories, in.ShowCategories)
+	applyBoolPtr(&s.ShowEarmarks, in.ShowEarmarks)
+	applyBoolPtr(&s.CalculateAverageDailySpend, in.CalculateAverageDailySpend)
+	applyBoolPtr(&s.TrackRuinedDate, in.TrackRuinedDate)
 	s.CustomDailySpend = in.CustomDailySpend
 	return s
 }
@@ -167,6 +176,7 @@ func (c *Controller) ListPerspectives(ctx context.Context, userID string) ([]*mo
 			}
 		}
 		settings, _ := c.repo.GetPerspectiveSettings(ctx, p.ID)
+		settings = sanitizeSettingsForUser(settings, p.UserID == userID)
 		accIDs, _ := c.repo.ListPerspectiveAccountIDs(ctx, p.ID)
 		recIDs, _ := c.repo.ListPerspectiveRecurringTransactionIDs(ctx, p.ID)
 		res = append(res, &models.PerspectiveResponse{
@@ -192,6 +202,7 @@ func (c *Controller) GetPerspective(ctx context.Context, userID, perspectiveID s
 		return nil, err
 	}
 	settings, _ := c.repo.GetPerspectiveSettings(ctx, p.ID)
+	settings = sanitizeSettingsForUser(settings, p.UserID == userID)
 	accIDs, _ := c.repo.ListPerspectiveAccountIDs(ctx, p.ID)
 	recIDs, _ := c.repo.ListPerspectiveRecurringTransactionIDs(ctx, p.ID)
 	return &models.PerspectiveResponse{
@@ -225,6 +236,7 @@ func (c *Controller) UpdatePerspective(ctx context.Context, userID, perspectiveI
 		return nil, NewAppError(http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to update perspective.")
 	}
 	settings, _ := c.repo.GetPerspectiveSettings(ctx, p.ID)
+	settings = sanitizeSettingsForUser(settings, p.UserID == userID)
 	accIDs, _ := c.repo.ListPerspectiveAccountIDs(ctx, p.ID)
 	return &models.PerspectiveResponse{
 		ID:          p.ID,
@@ -256,7 +268,8 @@ func (c *Controller) DeletePerspective(ctx context.Context, userID, perspectiveI
 
 // GetPerspectiveSettings retrieves settings for a perspective.
 func (c *Controller) GetPerspectiveSettings(ctx context.Context, userID, perspectiveID string) (*models.PerspectiveSettings, error) {
-	if _, _, err := c.verifyPerspectiveAccess(ctx, userID, perspectiveID, models.AccessLevelRead); err != nil {
+	p, _, err := c.verifyPerspectiveAccess(ctx, userID, perspectiveID, models.AccessLevelRead)
+	if err != nil {
 		return nil, err
 	}
 	s, err := c.repo.GetPerspectiveSettings(ctx, perspectiveID)
@@ -265,26 +278,19 @@ func (c *Controller) GetPerspectiveSettings(ctx context.Context, userID, perspec
 			now := time.Now().UTC()
 			s = defaultPerspectiveSettings(perspectiveID, now, nil)
 			_ = c.repo.UpsertPerspectiveSettings(ctx, s)
-			return s, nil
+			return sanitizeSettingsForUser(s, p.UserID == userID), nil
 		}
 		return nil, NewAppError(http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to get settings.")
 	}
-	return s, nil
+	return sanitizeSettingsForUser(s, p.UserID == userID), nil
 }
 
 func applySettingsInput(s *models.PerspectiveSettings, in models.PerspectiveSettingsInput, now time.Time) {
-	if in.ShowFinancialTrend != nil {
-		s.ShowFinancialTrend = *in.ShowFinancialTrend
-	}
-	if in.ShowCategories != nil {
-		s.ShowCategories = *in.ShowCategories
-	}
-	if in.CalculateAverageDailySpend != nil {
-		s.CalculateAverageDailySpend = *in.CalculateAverageDailySpend
-	}
-	if in.TrackRuinedDate != nil {
-		s.TrackRuinedDate = *in.TrackRuinedDate
-	}
+	applyBoolPtr(&s.ShowFinancialTrend, in.ShowFinancialTrend)
+	applyBoolPtr(&s.ShowCategories, in.ShowCategories)
+	applyBoolPtr(&s.ShowEarmarks, in.ShowEarmarks)
+	applyBoolPtr(&s.CalculateAverageDailySpend, in.CalculateAverageDailySpend)
+	applyBoolPtr(&s.TrackRuinedDate, in.TrackRuinedDate)
 	if in.CustomDailySpend != nil {
 		s.CustomDailySpend = in.CustomDailySpend
 	}
@@ -293,8 +299,13 @@ func applySettingsInput(s *models.PerspectiveSettings, in models.PerspectiveSett
 
 // UpdatePerspectiveSettings updates settings for a perspective. Requires edit access.
 func (c *Controller) UpdatePerspectiveSettings(ctx context.Context, userID, perspectiveID string, in models.PerspectiveSettingsInput) (*models.PerspectiveSettings, error) {
-	if _, _, err := c.verifyPerspectiveAccess(ctx, userID, perspectiveID, models.AccessLevelEdit); err != nil {
+	p, _, err := c.verifyPerspectiveAccess(ctx, userID, perspectiveID, models.AccessLevelEdit)
+	if err != nil {
 		return nil, err
+	}
+	isOwner := p.UserID == userID
+	if !isOwner {
+		in.ShowEarmarks = nil
 	}
 	now := time.Now().UTC()
 	s, err := c.repo.GetPerspectiveSettings(ctx, perspectiveID)
@@ -306,7 +317,7 @@ func (c *Controller) UpdatePerspectiveSettings(ctx context.Context, userID, pers
 	if err := c.repo.UpsertPerspectiveSettings(ctx, s); err != nil {
 		return nil, NewAppError(http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to update settings.")
 	}
-	return s, nil
+	return sanitizeSettingsForUser(s, isOwner), nil
 }
 
 // ListPerspectiveAccounts returns the full account details linked to a perspective.
@@ -411,6 +422,9 @@ func (c *Controller) ListPerspectiveRecurringTransactions(ctx context.Context, u
 			item := toRecurringTransactionResponse(rt, now)
 			res = append(res, &item)
 		}
+	}
+	if p.UserID != userID {
+		stripRecurringEarmarkFields(res)
 	}
 	return res, nil
 }

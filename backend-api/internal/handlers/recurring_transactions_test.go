@@ -198,6 +198,134 @@ func TestRecurringTransactionsHandlers_LifecycleAndCascades(t *testing.T) {
 	if notifyRes.NotifyDays == nil || *notifyRes.NotifyDays != 21 {
 		t.Fatalf("expected notify_days=21 in response, got %+v", notifyRes)
 	}
+
+	// earmark rejected on positive income (400), accepted on unlinked bill (201), and toggleable on perspective settings
+	earmarkTrue := true
+	wBadEarmark := doAuthedJSON(t, r, http.MethodPost, "/api/v1/recurring-transactions", token, models.RecurringTransactionRequest{
+		Amount: &posAmt, Frequency: models.RecurringFrequencyMonthly, Entity: "Payroll", Earmark: &earmarkTrue,
+	})
+	if wBadEarmark.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 when earmark=true on positive income, got %d", wBadEarmark.Code)
+	}
+	wBillEarmark := doAuthedJSON(t, r, http.MethodPost, "/api/v1/recurring-transactions", token, models.RecurringTransactionRequest{
+		Amount: &negAmt, Frequency: models.RecurringFrequencyYearly,
+		LastDateApplied: &applied, Entity: "Annual Property Tax", Earmark: &earmarkTrue,
+	})
+	if wBillEarmark.Code != http.StatusCreated {
+		t.Fatalf("expected 201 for earmarked unlinked bill, got %d: %s", wBillEarmark.Code, wBillEarmark.Body.String())
+	}
+	var earBillRes models.RecurringTransactionResponse
+	_ = json.Unmarshal(wBillEarmark.Body.Bytes(), &earBillRes)
+	if !earBillRes.Earmark {
+		t.Fatalf("expected earmark=true on response, got %+v", earBillRes)
+	}
+	// PUT rejecting earmark=true on positive income
+	wUpdBadEar := doAuthedJSON(t, r, http.MethodPut, "/api/v1/recurring-transactions/"+earBillRes.ID, token, models.RecurringTransactionRequest{
+		Amount: &posAmt, Frequency: models.RecurringFrequencyYearly, Entity: "Payroll", Earmark: &earmarkTrue,
+	})
+	if wUpdBadEar.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 when PUT sets earmark=true on positive income, got %d", wUpdBadEar.Code)
+	}
+}
+
+func TestPerspectiveEarmarksHandlers_ToggleAndSharedPrivacy(t *testing.T) {
+	r, _ := setupTestRouter()
+	ownerTok := registerAndGetToken(t, r, "ear_owner", "ear_owner@example.com", "SecurePass123!")
+	sharedTok := registerAndGetToken(t, r, "ear_shared", "ear_shared@example.com", "SecurePass123!")
+
+	// Get shared user's ID via /users/:username
+	wMe := doAuthedJSON(t, r, http.MethodGet, "/api/v1/users/ear_shared", sharedTok, nil)
+	var sharedMe models.UserResponse
+	_ = json.Unmarshal(wMe.Body.Bytes(), &sharedMe)
+
+	// Create snapshot account with $10,000 balance
+	snapID := createAccount(t, r, ownerTok, "Reserve Snapshot", "snapshot", "Reserve")
+	snapVal := 10000.0
+	wSnap := doAuthedJSON(t, r, http.MethodPost, "/api/v1/accounts/"+snapID+"/snapshots", ownerTok, models.AccountSnapshotCreateRequest{
+		Value: &snapVal, SnapshotDate: "2026-01-01",
+	})
+	if wSnap.Code != http.StatusCreated {
+		t.Fatalf("expected 201 creating snapshot, got %d: %s", wSnap.Code, wSnap.Body.String())
+	}
+
+	// Create overdue unlinked earmarked bill (-$1,000 => 100% earmarked)
+	billAmt := -1000.0
+	earTrue := true
+	oldApplied := "2025-01-01"
+	wBill := doAuthedJSON(t, r, http.MethodPost, "/api/v1/recurring-transactions", ownerTok, models.RecurringTransactionRequest{
+		Amount: &billAmt, Frequency: models.RecurringFrequencyMonthly,
+		LastDateApplied: &oldApplied, Entity: "Annual Tax", Earmark: &earTrue,
+	})
+	if wBill.Code != http.StatusCreated {
+		t.Fatalf("expected 201 creating earmarked bill, got %d", wBill.Code)
+	}
+	var bill models.RecurringTransactionResponse
+	_ = json.Unmarshal(wBill.Body.Bytes(), &bill)
+
+	// Create perspective with show_earmarks=true
+	wPersp := doAuthedJSON(t, r, http.MethodPost, "/api/v1/perspectives", ownerTok, models.PerspectiveCreateRequest{
+		Name: "Earmark Overview", AccountIDs: []string{snapID}, RecurringTransactionIDs: []string{bill.ID},
+		Settings: &models.PerspectiveSettingsInput{ShowEarmarks: &earTrue},
+	})
+	if wPersp.Code != http.StatusCreated {
+		t.Fatalf("expected 201 creating perspective, got %d: %s", wPersp.Code, wPersp.Body.String())
+	}
+	var persp models.PerspectiveResponse
+	_ = json.Unmarshal(wPersp.Body.Bytes(), &persp)
+
+	// Owner view reflects $9,000 (10,000 - 1,000)
+	wViewOn := doAuthedJSON(t, r, http.MethodGet, "/api/v1/perspectives/"+persp.ID+"/view", ownerTok, nil)
+	var viewOn models.PerspectiveViewResponse
+	_ = json.Unmarshal(wViewOn.Body.Bytes(), &viewOn)
+	if wViewOn.Code != http.StatusOK || !viewOn.Settings.ShowEarmarks || viewOn.CurrentTotalValue != 9000 {
+		t.Fatalf("expected owner view ShowEarmarks=true total=9000, got code=%d view=%+v", wViewOn.Code, viewOn)
+	}
+
+	// Toggle show_earmarks OFF via PUT /settings -> owner view reflects $10,000
+	earFalse := false
+	wSetOff := doAuthedJSON(t, r, http.MethodPut, "/api/v1/perspectives/"+persp.ID+"/settings", ownerTok, models.PerspectiveSettingsInput{
+		ShowEarmarks: &earFalse,
+	})
+	if wSetOff.Code != http.StatusOK {
+		t.Fatalf("expected 200 toggling show_earmarks off, got %d", wSetOff.Code)
+	}
+	wViewOff := doAuthedJSON(t, r, http.MethodGet, "/api/v1/perspectives/"+persp.ID+"/view", ownerTok, nil)
+	var viewOff models.PerspectiveViewResponse
+	_ = json.Unmarshal(wViewOff.Body.Bytes(), &viewOff)
+	if viewOff.Settings.ShowEarmarks || viewOff.CurrentTotalValue != 10000 {
+		t.Fatalf("expected owner view ShowEarmarks=false total=10000, got %+v", viewOff)
+	}
+
+	// Toggle show_earmarks back ON and grant shared editor access
+	_ = doAuthedJSON(t, r, http.MethodPut, "/api/v1/perspectives/"+persp.ID+"/settings", ownerTok, models.PerspectiveSettingsInput{ShowEarmarks: &earTrue})
+	wGrant := doAuthedJSON(t, r, http.MethodPost, "/api/v1/perspectives/"+persp.ID+"/access", ownerTok, models.PerspectiveAccessGrantRequest{
+		UserID: sharedMe.ID, AccessLevel: models.AccessLevelEdit,
+	})
+	if wGrant.Code != http.StatusOK && wGrant.Code != http.StatusCreated {
+		t.Fatalf("expected 200/201 granting access, got %d: %s", wGrant.Code, wGrant.Body.String())
+	}
+
+	// Shared viewer gets unadjusted $10,000, show_earmarks=false, and stripped recurring earmark fields
+	wSharedView := doAuthedJSON(t, r, http.MethodGet, "/api/v1/perspectives/"+persp.ID+"/view", sharedTok, nil)
+	var sharedView models.PerspectiveViewResponse
+	_ = json.Unmarshal(wSharedView.Body.Bytes(), &sharedView)
+	if sharedView.CurrentTotalValue != 10000 || sharedView.Settings.ShowEarmarks || sharedView.RecurringTransactions[0].Earmark {
+		t.Fatalf("expected shared view masked, got total=%.2f show=%v rec=%+v", sharedView.CurrentTotalValue, sharedView.Settings.ShowEarmarks, sharedView.RecurringTransactions)
+	}
+	wSharedSet := doAuthedJSON(t, r, http.MethodGet, "/api/v1/perspectives/"+persp.ID+"/settings", sharedTok, nil)
+	var sharedSet models.PerspectiveSettings
+	_ = json.Unmarshal(wSharedSet.Body.Bytes(), &sharedSet)
+	if sharedSet.ShowEarmarks {
+		t.Fatalf("expected shared GET /settings ShowEarmarks=false")
+	}
+	// Shared editor PUT /settings cannot overwrite owner's show_earmarks
+	_ = doAuthedJSON(t, r, http.MethodPut, "/api/v1/perspectives/"+persp.ID+"/settings", sharedTok, models.PerspectiveSettingsInput{ShowEarmarks: &earFalse})
+	wOwnerSet := doAuthedJSON(t, r, http.MethodGet, "/api/v1/perspectives/"+persp.ID+"/settings", ownerTok, nil)
+	var ownerSet models.PerspectiveSettings
+	_ = json.Unmarshal(wOwnerSet.Body.Bytes(), &ownerSet)
+	if !ownerSet.ShowEarmarks {
+		t.Fatalf("expected owner ShowEarmarks to remain true after shared editor PUT")
+	}
 }
 
 func intPtrH(v int) *int { return &v }

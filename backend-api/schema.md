@@ -174,6 +174,7 @@ Stores analytical viewing preferences and calculation settings.
 - `perspective_id` (UUID, Not Null, FK -> `perspectives(id)` ON DELETE CASCADE)
 - `show_financial_trend` (BOOLEAN, Not Null, Default TRUE)
 - `show_categories` (BOOLEAN, Not Null, Default FALSE)
+- `show_earmarks` (BOOLEAN, Not Null, Default FALSE) - When TRUE for the perspective owner, reduces current cycle trend and `current_total_value` by linked earmarked bills
 - `calculate_average_daily_spend` (BOOLEAN, Not Null, Default FALSE)
 - `track_ruined_date` (BOOLEAN, Not Null, Default FALSE)
 - `custom_daily_spend` (DOUBLE PRECISION, Nullable)
@@ -255,6 +256,7 @@ Unified user-scoped schedule ledger for recurring bills (`amount < 0`) and incom
 - `description` (VARCHAR(500), Not Null, Default `''`)
 - `reminder` (BOOLEAN, Not Null, Default `FALSE`)
 - `notify_days` (INTEGER, Nullable, `CHECK (notify_days IS NULL OR (notify_days >= 1 AND notify_days <= 90))`, `CHECK (reminder OR notify_days IS NULL)`) - Custom lead time in days before `next_due_date` (`1..90`), or `NULL` to use frequency defaults
+- `earmark` (BOOLEAN, Not Null, Default `FALSE`, `CHECK (NOT earmark OR amount < 0)`) - Enables current-cycle balance earmarking for bills (`amount < 0`) only
 - `created_at` (TIMESTAMPTZ, Not Null, Default NOW())
 - `updated_at` (TIMESTAMPTZ, Not Null, Default NOW())
 - **Indexes**: `idx_recurring_transactions_user_id`, `idx_recurring_transactions_account_id`, `idx_recurring_transactions_category_id`
@@ -360,7 +362,7 @@ All HTTP requests require the `X-Client-ID` header. Protected endpoints require 
 - `PUT /api/v1/perspectives/{perspectiveId}`: Update perspective name or description.
 - `DELETE /api/v1/perspectives/{perspectiveId}`: Delete perspective (admin only).
 - `GET /api/v1/perspectives/{perspectiveId}/settings`: Get perspective settings.
-- `PUT /api/v1/perspectives/{perspectiveId}/settings`: Update calculation and display toggles (`show_financial_trend`, `show_categories`, `calculate_average_daily_spend`, `track_ruined_date`, `custom_daily_spend`).
+- `PUT /api/v1/perspectives/{perspectiveId}/settings`: Update calculation and display toggles (`show_financial_trend`, `show_categories`, `show_earmarks`, `calculate_average_daily_spend`, `track_ruined_date`, `custom_daily_spend`).
 - `GET /api/v1/perspectives/{perspectiveId}/recurring-transactions`: List recurring transactions (bills and income) linked to a perspective.
 - `POST /api/v1/perspectives/{perspectiveId}/recurring-transactions`: Link a recurring transaction to a perspective.
 - `DELETE /api/v1/perspectives/{perspectiveId}/recurring-transactions/{recurringId}`: Unlink a recurring transaction from a perspective.
@@ -380,7 +382,7 @@ All HTTP requests require the `X-Client-ID` header. Protected endpoints require 
 
 ### 3.11 Recurring Transactions & Reminders (`recurring_transactions`)
 - Recurring transactions are strictly user-scoped (`recurring_transactions.user_id`) and represent both bills (`amount < 0`) and income (`amount > 0`) through a unified table and API.
-- Supports optional short display `name` (`VARCHAR(19)`, strictly under 20 characters, e.g., `"Electric"` or `"Paycheck"` while `entity` holds `"Electric Utility"` or `"Employer Payroll"`), non-zero `amount` (`CHECK (amount <> 0)`), `frequency` (`weekly`, `bi-monthly`, `monthly`, `yearly`), `interval` (`>= 1`, default `1`, e.g., `frequency="monthly"` + `interval=6` for every 6 months), optional structured `schedule` rules validated against `frequency` (`weekday`, `first_fifteenth`, `fifteenth_last`, `day_of_period`, `nth_weekday`, `month_day`), `last_date_applied`, `reminder` alert flag, optional `notify_days` (`INTEGER NULL`, `1..90` days before `next_due_date`; requires `reminder=true`, rejected with `400 Bad Request` if `<= 0`, `> 90`, or paired with `reminder=false`; defaults to `weekly=2`, `bi-monthly=3`, `monthly=7`, `yearly=30` when `null`), optional `account_id` (`checking`, `savings`, `credit card`), and optional `category_id` (requires `account_id`).
+- Supports optional short display `name` (`VARCHAR(19)`, strictly under 20 characters, e.g., `"Electric"` or `"Paycheck"` while `entity` holds `"Electric Utility"` or `"Employer Payroll"`), non-zero `amount` (`CHECK (amount <> 0)`), `frequency` (`weekly`, `bi-monthly`, `monthly`, `yearly`), `interval` (`>= 1`, default `1`, e.g., `frequency="monthly"` + `interval=6` for every 6 months), optional structured `schedule` rules validated against `frequency` (`weekday`, `first_fifteenth`, `fifteenth_last`, `day_of_period`, `nth_weekday`, `month_day`), `last_date_applied`, `reminder` alert flag, optional `notify_days` (`INTEGER NULL`, `1..90` days before `next_due_date`; requires `reminder=true`, rejected with `400 Bad Request` if `<= 0`, `> 90`, or paired with `reminder=false`; defaults to `weekly=2`, `bi-monthly=3`, `monthly=7`, `yearly=30` when `null`), `earmark` boolean flag (bills `amount < 0` only; defaults to `false`; rejected with `400 Bad Request` on income `amount > 0`), optional `account_id` (`checking`, `savings`, `credit card`), and optional `category_id` (requires `account_id`).
 - Deleting a linked category sets `recurring_transactions.category_id = NULL`; deleting a linked account sets both `recurring_transactions.account_id = NULL` and `recurring_transactions.category_id = NULL` while preserving the recurring transaction.
 - `POST /api/v1/recurring-transactions`: Create a recurring transaction.
 - `GET /api/v1/recurring-transactions`: List recurring transactions owned by the authenticated user with computed `next_due_date`, `due_status`, and `days_until_due`.

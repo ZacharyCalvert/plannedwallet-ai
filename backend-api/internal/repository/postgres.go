@@ -1408,11 +1408,11 @@ func (p *PostgresRepository) DeletePerspective(ctx context.Context, id string) e
 }
 
 func (p *PostgresRepository) GetPerspectiveSettings(ctx context.Context, perspectiveID string) (*models.PerspectiveSettings, error) {
-	query := `SELECT id, perspective_id, show_financial_trend, show_categories, calculate_average_daily_spend, track_ruined_date, custom_daily_spend, created_at, updated_at
+	query := `SELECT id, perspective_id, show_financial_trend, show_categories, show_earmarks, calculate_average_daily_spend, track_ruined_date, custom_daily_spend, created_at, updated_at
 	          FROM perspective_settings WHERE perspective_id = $1`
 	var s models.PerspectiveSettings
 	err := p.db.QueryRowContext(ctx, query, perspectiveID).Scan(
-		&s.ID, &s.PerspectiveID, &s.ShowFinancialTrend, &s.ShowCategories,
+		&s.ID, &s.PerspectiveID, &s.ShowFinancialTrend, &s.ShowCategories, &s.ShowEarmarks,
 		&s.CalculateAverageDailySpend, &s.TrackRuinedDate, &s.CustomDailySpend, &s.CreatedAt, &s.UpdatedAt,
 	)
 	if err != nil {
@@ -1425,16 +1425,17 @@ func (p *PostgresRepository) GetPerspectiveSettings(ctx context.Context, perspec
 }
 
 func (p *PostgresRepository) UpsertPerspectiveSettings(ctx context.Context, s *models.PerspectiveSettings) error {
-	query := `INSERT INTO perspective_settings (id, perspective_id, show_financial_trend, show_categories, calculate_average_daily_spend, track_ruined_date, custom_daily_spend, created_at, updated_at)
-	          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+	query := `INSERT INTO perspective_settings (id, perspective_id, show_financial_trend, show_categories, show_earmarks, calculate_average_daily_spend, track_ruined_date, custom_daily_spend, created_at, updated_at)
+	          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 	          ON CONFLICT (perspective_id)
 	          DO UPDATE SET show_financial_trend = EXCLUDED.show_financial_trend,
 	                        show_categories = EXCLUDED.show_categories,
+	                        show_earmarks = EXCLUDED.show_earmarks,
 	                        calculate_average_daily_spend = EXCLUDED.calculate_average_daily_spend,
 	                        track_ruined_date = EXCLUDED.track_ruined_date,
 	                        custom_daily_spend = EXCLUDED.custom_daily_spend,
 	                        updated_at = EXCLUDED.updated_at`
-	_, err := p.db.ExecContext(ctx, query, s.ID, s.PerspectiveID, s.ShowFinancialTrend, s.ShowCategories, s.CalculateAverageDailySpend, s.TrackRuinedDate, s.CustomDailySpend, s.CreatedAt, s.UpdatedAt)
+	_, err := p.db.ExecContext(ctx, query, s.ID, s.PerspectiveID, s.ShowFinancialTrend, s.ShowCategories, s.ShowEarmarks, s.CalculateAverageDailySpend, s.TrackRuinedDate, s.CustomDailySpend, s.CreatedAt, s.UpdatedAt)
 	return err
 }
 
