@@ -1,12 +1,21 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   fetchAccountRecords,
   fetchAccountSnapshots,
   fetchAssetAccountSummary,
   fetchPerspectiveView,
 } from '../lib/api';
+import {
+  accountRecordsKey,
+  accountSnapshotsKey,
+  assetBundleKey,
+  assetSummaryKey,
+  peekAssetBundle,
+  perspectiveViewKey,
+  sessionDataCache,
+} from '../lib/dataCache';
 import { Account, Perspective, PinnedBalanceRef } from '../lib/types';
 import { formatCurrency } from '../lib/formatters';
 
@@ -31,7 +40,9 @@ interface ResolvedPinnedBalance {
 async function resolveAccountExpectedBalance(token: string, acc: Account): Promise<number> {
   const t = (acc.type || '').toLowerCase();
   if (t === 'snapshot') {
-    const snaps = await fetchAccountSnapshots(token, acc.id).catch(() => []);
+    const snaps = await sessionDataCache
+      .fetchSWR(accountSnapshotsKey(acc.id), () => fetchAccountSnapshots(token, acc.id))
+      .catch(() => []);
     if (snaps.length === 0) return 0;
     const latest = [...snaps].sort((a, b) => {
       const d = b.snapshot_date.slice(0, 10).localeCompare(a.snapshot_date.slice(0, 10));
@@ -40,10 +51,21 @@ async function resolveAccountExpectedBalance(token: string, acc: Account): Promi
     return latest.value;
   }
   if (t === 'asset' || t === 'assets') {
-    const summary = await fetchAssetAccountSummary(token, acc.id).catch(() => null);
+    const cachedBundle = peekAssetBundle(acc.id);
+    if (cachedBundle) {
+      if (cachedBundle.summary && typeof cachedBundle.summary.total_value === 'number') {
+        return cachedBundle.summary.total_value;
+      }
+      return cachedBundle.stores.reduce((sum, s) => sum + (s.total_value || 0), 0);
+    }
+    const summary = await sessionDataCache
+      .fetchSWR(assetSummaryKey(acc.id), () => fetchAssetAccountSummary(token, acc.id))
+      .catch(() => null);
     return summary ? summary.total_value : 0;
   }
-  const records = await fetchAccountRecords(token, acc.id).catch(() => []);
+  const records = await sessionDataCache
+    .fetchSWR(accountRecordsKey(acc.id), () => fetchAccountRecords(token, acc.id))
+    .catch(() => []);
   return records.reduce((sum, r) => sum + r.value, 0);
 }
 
@@ -58,8 +80,37 @@ export function PinnedBalancesBar({
   onUnpin,
 }: PinnedBalancesBarProps) {
   const [items, setItems] = useState<ResolvedPinnedBalance[]>([]);
+  const [cacheVersion, setCacheVersion] = useState(0);
   const tokenRef = useRef(token);
   tokenRef.current = token;
+
+  const watchedKeys = useMemo(() => {
+    const keys = new Set<string>();
+    for (const ref of pinnedBalances) {
+      if (ref.kind === 'perspective') {
+        keys.add(perspectiveViewKey(ref.id));
+      } else {
+        keys.add(accountRecordsKey(ref.id));
+        keys.add(accountSnapshotsKey(ref.id));
+        keys.add(assetBundleKey(ref.id));
+        keys.add(assetSummaryKey(ref.id));
+      }
+    }
+    return keys;
+  }, [pinnedBalances]);
+
+  const watchedKeysRef = useRef(watchedKeys);
+  watchedKeysRef.current = watchedKeys;
+
+  useEffect(() => {
+    return sessionDataCache.subscribe((changedKey) => {
+      if (watchedKeysRef.current.size === 0) return;
+      if (changedKey !== undefined && !watchedKeysRef.current.has(changedKey)) {
+        return;
+      }
+      setCacheVersion((v) => v + 1);
+    });
+  }, []);
 
   useEffect(() => {
     if (pinnedBalances.length === 0) {
@@ -78,7 +129,9 @@ export function PinnedBalancesBar({
         }
         const p = perspectives.find((item) => item.id === ref.id);
         if (!p) return null;
-        const view = await fetchPerspectiveView(activeToken, p.id).catch(() => null);
+        const view = await sessionDataCache
+          .fetchSWR(perspectiveViewKey(p.id), () => fetchPerspectiveView(activeToken, p.id))
+          .catch(() => null);
         return {
           ref,
           name: p.name,
@@ -94,7 +147,7 @@ export function PinnedBalancesBar({
     return () => {
       cancelled = true;
     };
-  }, [pinnedBalances, accounts, perspectives, refreshVersion]);
+  }, [pinnedBalances, accounts, perspectives, refreshVersion, cacheVersion]);
 
   if (items.length === 0) {
     return null;

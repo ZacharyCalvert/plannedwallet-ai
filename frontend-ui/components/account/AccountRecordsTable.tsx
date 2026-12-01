@@ -1,8 +1,11 @@
 'use client';
 
-import { useMemo } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import type { AccountRecord } from '../../lib/types';
 import { formatCurrency } from '../../lib/formatters';
+
+const INITIAL_VISIBLE_ROWS = 100;
+const VISIBLE_ROWS_INCREMENT = 150;
 
 interface AccountRecordsTableProps {
   records: AccountRecord[];
@@ -19,6 +22,14 @@ function isRecordCleared(r: AccountRecord): boolean {
   return Boolean(r.date_cleared && r.date_cleared.trim() !== '');
 }
 
+function compareDesc(a: string, b: string): number {
+  return a === b ? 0 : b > a ? 1 : -1;
+}
+
+function compareAsc(a: string, b: string): number {
+  return a === b ? 0 : a < b ? -1 : 1;
+}
+
 function compareRecordsForDisplay(a: AccountRecord, b: AccountRecord): number {
   const aCleared = isRecordCleared(a);
   const bCleared = isRecordCleared(b);
@@ -31,12 +42,12 @@ function compareRecordsForDisplay(a: AccountRecord, b: AccountRecord): number {
   // Sort by date sent with most recent records at the top (descending).
   // For records with the same sent date, sort by largest number at the top.
   if (!aCleared && !bCleared) {
-    if (a.date_sent !== b.date_sent) return b.date_sent.localeCompare(a.date_sent);
+    if (a.date_sent !== b.date_sent) return compareDesc(a.date_sent, b.date_sent);
     if (a.value !== b.value) return b.value - a.value;
     const aCreated = a.created_at || '';
     const bCreated = b.created_at || '';
-    if (aCreated !== bCreated) return bCreated.localeCompare(aCreated);
-    return a.id.localeCompare(b.id);
+    if (aCreated !== bCreated) return compareDesc(aCreated, bCreated);
+    return compareAsc(a.id, b.id);
   }
 
   // 3. Both are Cleared:
@@ -44,15 +55,15 @@ function compareRecordsForDisplay(a: AccountRecord, b: AccountRecord): number {
   // For records with the same clear date, sort by the largest number being at the top.
   const aDateCleared = a.date_cleared?.trim() || '';
   const bDateCleared = b.date_cleared?.trim() || '';
-  if (aDateCleared !== bDateCleared) return bDateCleared.localeCompare(aDateCleared);
+  if (aDateCleared !== bDateCleared) return compareDesc(aDateCleared, bDateCleared);
   if (a.value !== b.value) return b.value - a.value;
   const aCreated = a.created_at || '';
   const bCreated = b.created_at || '';
-  if (aCreated !== bCreated) return bCreated.localeCompare(aCreated);
-  return a.id.localeCompare(b.id);
+  if (aCreated !== bCreated) return compareDesc(aCreated, bCreated);
+  return compareAsc(a.id, b.id);
 }
 
-export function AccountRecordsTable({
+export const AccountRecordsTable = memo(function AccountRecordsTable({
   records,
   categoryNameById,
   selectedRecordId,
@@ -62,6 +73,9 @@ export function AccountRecordsTable({
   onMarkCleared,
   onOpenCsvModal,
 }: AccountRecordsTableProps) {
+  const [visibleCount, setVisibleCount] = useState(INITIAL_VISIBLE_ROWS);
+  const loadMoreRef = useRef<HTMLDivElement>(null);
+
   // Compute display records and running balance matching the record ordering
   const { sortedRecords, recordBalances } = useMemo(() => {
     // 1. Display order:
@@ -81,6 +95,29 @@ export function AccountRecordsTable({
     }
     return { sortedRecords: display, recordBalances: balances };
   }, [records]);
+
+  const hasMoreRows = visibleCount < sortedRecords.length;
+  const visibleRecords = useMemo(
+    () => (hasMoreRows ? sortedRecords.slice(0, visibleCount) : sortedRecords),
+    [sortedRecords, visibleCount, hasMoreRows]
+  );
+
+  // Automatically reveal additional rows as the user scrolls near the bottom of the rendered window
+  useEffect(() => {
+    if (!hasMoreRows || loading) return;
+    const sentinel = loadMoreRef.current;
+    if (!sentinel || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setVisibleCount((prev) => Math.min(prev + VISIBLE_ROWS_INCREMENT, sortedRecords.length));
+        }
+      },
+      { rootMargin: '400px' }
+    );
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [hasMoreRows, loading, sortedRecords.length]);
 
   return (
     <section className="existing-records-section">
@@ -129,7 +166,7 @@ export function AccountRecordsTable({
                   </td>
                 </tr>
               ) : (
-                sortedRecords.map((rec) => {
+                visibleRecords.map((rec) => {
                   const isPositive = rec.value > 0;
                   const isNegative = rec.value < 0;
                   const isSelected = selectedRecordId === rec.id;
@@ -212,8 +249,47 @@ export function AccountRecordsTable({
               )}
             </tbody>
           </table>
+          {hasMoreRows && (
+            <div
+              ref={loadMoreRef}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '0.75rem',
+                padding: '0.75rem 1rem',
+                borderTop: '1px solid var(--border)',
+                backgroundColor: '#f8fafc',
+                flexWrap: 'wrap',
+              }}
+            >
+              <span className="text-muted font-sm">
+                Showing {visibleRecords.length} of {sortedRecords.length} records
+              </span>
+              <div style={{ display: 'flex', gap: '0.5rem' }}>
+                <button
+                  type="button"
+                  className="btn-secondary btn-sm"
+                  onClick={() =>
+                    setVisibleCount((prev) =>
+                      Math.min(prev + VISIBLE_ROWS_INCREMENT, sortedRecords.length)
+                    )
+                  }
+                >
+                  Load {Math.min(VISIBLE_ROWS_INCREMENT, sortedRecords.length - visibleRecords.length)} more
+                </button>
+                <button
+                  type="button"
+                  className="btn-secondary btn-sm"
+                  onClick={() => setVisibleCount(sortedRecords.length)}
+                >
+                  Show all
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       )}
     </section>
   );
-}
+});

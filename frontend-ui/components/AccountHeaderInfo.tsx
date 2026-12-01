@@ -17,6 +17,8 @@ interface AccountHeaderInfoProps {
   badgeClassName?: string;
   onAccountUpdated?: (updated: Account) => void;
   onDeleteClick: () => void;
+  onRefreshClick?: () => void;
+  refreshing?: boolean;
   showPinToggle?: boolean;
   isPinned?: boolean;
   onTogglePin?: () => void;
@@ -28,6 +30,8 @@ export function AccountHeaderInfo({
   badgeClassName,
   onAccountUpdated,
   onDeleteClick,
+  onRefreshClick,
+  refreshing = false,
   showPinToggle = false,
   isPinned = false,
   onTogglePin,
@@ -155,6 +159,18 @@ export function AccountHeaderInfo({
           </h2>
         )}
         <span className={`badge-account-type ${resolvedBadgeClass}`}>{account.type}</span>
+        {onRefreshClick && (
+          <button
+            type="button"
+            className="btn-secondary btn-sm ml-2"
+            onClick={onRefreshClick}
+            disabled={refreshing}
+            title="Refresh latest data from server"
+            aria-label="Refresh account data"
+          >
+            {refreshing ? 'Refreshing...' : 'Refresh'}
+          </button>
+        )}
         <button
           type="button"
           className="btn-secondary btn-sm ml-2"

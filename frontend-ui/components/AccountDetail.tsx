@@ -1,8 +1,14 @@
 'use client';
 
-import { useState, useEffect, useMemo, type Dispatch, type SetStateAction } from 'react';
+import { useState, useEffect, useMemo, useRef, useCallback, type Dispatch, type SetStateAction } from 'react';
 import { Account, AccountRecord, Category, RecurringTransaction } from '../lib/types';
 import { computeAccountEarmarkSummary } from '../lib/earmarks';
+import {
+  accountRecordsKey,
+  invalidateAllPerspectives,
+  peekAccountRecords,
+  sessionDataCache,
+} from '../lib/dataCache';
 import CsvUploadModal from './CsvUploadModal';
 import { DeleteAccountModal } from './DeleteAccountModal';
 import { AccountHeaderInfo } from './AccountHeaderInfo';
@@ -59,7 +65,8 @@ export function AccountDetail({
   isPinned = false,
   onTogglePin,
 }: AccountDetailProps) {
-  const [records, setRecords] = useState<AccountRecord[]>([]);
+  const initialCached = peekAccountRecords(account.id);
+  const [records, setRecords] = useState<AccountRecord[]>(() => initialCached ?? []);
   const [localCategories, setLocalCategories] = useState<Category[]>([]);
   const categories = propCategories ?? localCategories;
   const updateCategories: Dispatch<SetStateAction<Category[]>> = (updater) => {
@@ -69,8 +76,25 @@ export function AccountDetail({
       setLocalCategories(updater);
     }
   };
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => initialCached === undefined);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  const updateRecords = (updater: (prev: AccountRecord[]) => AccountRecord[]) => {
+    setRecords((prev) => {
+      const next = updater(prev);
+      sessionDataCache.set(accountRecordsKey(account.id), next);
+      invalidateAllPerspectives();
+      return next;
+    });
+  };
   const [activeTab, setActiveTab] = useState<AccountTab>(() => resolveAccountTab(urlTab));
   const [selectedRecordId, setSelectedRecordId] = useState<string | null>(null);
   const [focusCounter, setFocusCounter] = useState(0);
@@ -82,10 +106,8 @@ export function AccountDetail({
   const isCreditCard = normalizedType === 'credit card' || normalizedType === 'credit_card';
 
   useEffect(() => {
-    const resolved = resolveAccountTab(urlTab);
-    setActiveTab(resolved);
-    if (!urlTab) {
-      onTabChange?.(resolved, true);
+    if (urlTab) {
+      setActiveTab(resolveAccountTab(urlTab));
     }
   }, [urlTab]);
 
@@ -118,33 +140,62 @@ export function AccountDetail({
     }
   };
 
-  const loadRecords = async () => {
+  const loadRecords = async (force = false) => {
+    const key = accountRecordsKey(account.id);
+    const hasCached = peekAccountRecords(account.id) !== undefined;
     try {
-      setLoading(true);
+      if (force) {
+        setRefreshing(true);
+      } else if (!hasCached) {
+        setLoading(true);
+      }
       setError('');
-      const data = await fetchAccountRecords(token, account.id);
-      setRecords(data);
+      const data = await sessionDataCache.fetchSWR(
+        key,
+        () => fetchAccountRecords(token, account.id),
+        {
+          force,
+          onUpdate: (fresh) => {
+            if (mountedRef.current) {
+              setRecords(fresh);
+            }
+          },
+        }
+      );
+      if (mountedRef.current) {
+        setRecords(data);
+      }
+      if (force) {
+        invalidateAllPerspectives();
+      }
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Failed to load records');
+      if (mountedRef.current) {
+        setError(err instanceof Error ? err.message : 'Failed to load records');
+      }
     } finally {
-      setLoading(false);
+      if (mountedRef.current) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
   };
 
   useEffect(() => {
-    loadRecords();
+    const key = accountRecordsKey(account.id);
+    if (!sessionDataCache.isFresh(key)) {
+      void loadRecords(false);
+    }
     if (propCategories === undefined) {
-      loadCategories();
+      void loadCategories();
     }
     setSelectedRecordId(null);
-    setFocusCounter((c) => c + 1);
   }, [account.id]);
 
   useEffect(() => {
     if (refreshVersion > 0) {
-      loadRecords();
+      void loadRecords(true);
       if (propCategories === undefined) {
-        loadCategories();
+        void loadCategories();
       }
     }
   }, [refreshVersion]);
@@ -157,13 +208,19 @@ export function AccountDetail({
     return map;
   }, [categories]);
 
-  // Expected balance assumes all records apply to the total value of the account
-  const expectedBalance = records.reduce((sum, r) => sum + r.value, 0);
-
-  // Cleared balance includes only what has been given a cleared date
-  const currentBalance = records
-    .filter((r) => r.date_cleared !== null && r.date_cleared !== undefined && r.date_cleared.trim() !== '')
-    .reduce((sum, r) => sum + r.value, 0);
+  const { expectedBalance, currentBalance } = useMemo(() => {
+    // Expected balance assumes all records apply to the total value of the account
+    let expected = 0;
+    // Cleared balance includes only what has been given a cleared date
+    let cleared = 0;
+    for (const r of records) {
+      expected += r.value;
+      if (r.date_cleared !== null && r.date_cleared !== undefined && r.date_cleared.trim() !== '') {
+        cleared += r.value;
+      }
+    }
+    return { expectedBalance: expected, currentBalance: cleared };
+  }, [records]);
 
   const hasEarmarkedBills = earmarkedBills.length > 0;
   const earmarkSummary = useMemo(
@@ -180,17 +237,30 @@ export function AccountDetail({
     [records, selectedRecordId]
   );
 
-  const handleMarkCleared = async (recordId: string) => {
+  const handleSelectRecord = useCallback((rec: AccountRecord) => {
+    setSelectedRecordId(rec.id);
+  }, []);
+
+  const handleOpenCsvModal = useCallback(() => {
+    setCsvModalOpen(true);
+  }, []);
+
+  const handleMarkCleared = useCallback(async (recordId: string) => {
     try {
       const today = getTodayDateString();
       const updated = await patchAccountRecord(token, account.id, recordId, {
         date_cleared: today,
       });
-      setRecords((prev) => prev.map((r) => (r.id === recordId ? updated : r)));
+      setRecords((prev) => {
+        const next = prev.map((r) => (r.id === recordId ? updated : r));
+        sessionDataCache.set(accountRecordsKey(account.id), next);
+        invalidateAllPerspectives();
+        return next;
+      });
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to mark record as cleared');
     }
-  };
+  }, [token, account.id]);
 
   return (
     <div className="card account-detail-card">
@@ -200,6 +270,8 @@ export function AccountDetail({
           token={token}
           onAccountUpdated={onAccountUpdated}
           onDeleteClick={() => setDeleteModalOpen(true)}
+          onRefreshClick={() => void loadRecords(true)}
+          refreshing={refreshing}
           showPinToggle={showPinToggle}
           isPinned={isPinned}
           onTogglePin={onTogglePin}
@@ -338,13 +410,13 @@ export function AccountDetail({
           onCategoryCreated={(cat) => updateCategories((prev) => [...prev, cat])}
           onCategoryDeleted={(deletedId, transitionId) => {
             updateCategories((prev) => prev.filter((c) => c.id !== deletedId));
-            setRecords((prev) =>
+            updateRecords((prev) =>
               prev.map((r) => (r.category_id === deletedId ? { ...r, category_id: transitionId } : r))
             );
           }}
           onRecordsUpdated={(updatedList) => {
             const byId = new Map(updatedList.map((r) => [r.id, r]));
-            setRecords((prev) => prev.map((r) => byId.get(r.id) ?? r));
+            updateRecords((prev) => prev.map((r) => byId.get(r.id) ?? r));
           }}
         />
       ) : activeTab === 'reconcile' ? (
@@ -354,14 +426,14 @@ export function AccountDetail({
           records={records}
           categories={categories}
           onRecordUpdated={(updated) =>
-            setRecords((prev) => prev.map((r) => (r.id === updated.id ? updated : r)))
+            updateRecords((prev) => prev.map((r) => (r.id === updated.id ? updated : r)))
           }
           onReportCreated={(report) => {
             const byId = new Map(report.records.map((r) => [r.id, r]));
-            setRecords((prev) => prev.map((r) => byId.get(r.id) ?? r));
+            updateRecords((prev) => prev.map((r) => byId.get(r.id) ?? r));
           }}
           onReportDeleted={(reportId) => {
-            setRecords((prev) =>
+            updateRecords((prev) =>
               prev.map((r) =>
                 r.reconcile_report_id === reportId ? { ...r, reconcile_report_id: null } : r
               )
@@ -378,16 +450,16 @@ export function AccountDetail({
             categories={categories}
             selectedRecord={selectedRecord}
             focusTrigger={focusCounter}
-            onRecordCreated={(newRecord) => setRecords((prev) => [newRecord, ...prev])}
+            onRecordCreated={(newRecord) => updateRecords((prev) => [newRecord, ...prev])}
             onRecordUpdated={(updated) =>
-              setRecords((prev) => prev.map((r) => (r.id === updated.id ? updated : r)))
+              updateRecords((prev) => prev.map((r) => (r.id === updated.id ? updated : r)))
             }
             onRecordDeleted={(deletedId) =>
-              setRecords((prev) => prev.filter((r) => r.id !== deletedId))
+              updateRecords((prev) => prev.filter((r) => r.id !== deletedId))
             }
-            onPartialSplitCreated={(created) => setRecords((prev) => [...created, ...prev])}
+            onPartialSplitCreated={(created) => updateRecords((prev) => [...created, ...prev])}
             onSplitSaved={({ created, updatedOriginal }) =>
-              setRecords((prev) => [
+              updateRecords((prev) => [
                 ...created,
                 ...prev.map((r) => (r.id === updatedOriginal.id ? updatedOriginal : r)),
               ])
@@ -401,51 +473,57 @@ export function AccountDetail({
             selectedRecordId={selectedRecordId}
             loading={loading}
             isCreditCard={isCreditCard}
-            onSelectRecord={(rec) => setSelectedRecordId(rec.id)}
+            onSelectRecord={handleSelectRecord}
             onMarkCleared={handleMarkCleared}
-            onOpenCsvModal={() => setCsvModalOpen(true)}
+            onOpenCsvModal={handleOpenCsvModal}
           />
         </>
       )}
 
-      <CsvUploadModal
-        isOpen={csvModalOpen}
-        onClose={() => setCsvModalOpen(false)}
-        token={token}
-        accountId={account.id}
-        accountName={account.name}
-        accountType={account.type}
-        existingRecords={records}
-        existingCategories={categories}
-        onSuccess={() => {
-          loadRecords();
-          loadCategories();
-        }}
-      />
+      {csvModalOpen && (
+        <CsvUploadModal
+          isOpen={csvModalOpen}
+          onClose={() => setCsvModalOpen(false)}
+          token={token}
+          accountId={account.id}
+          accountName={account.name}
+          accountType={account.type}
+          existingRecords={records}
+          existingCategories={categories}
+          onSuccess={() => {
+            void loadRecords(true);
+            void loadCategories();
+          }}
+        />
+      )}
 
-      <DeleteAccountModal
-        isOpen={deleteModalOpen}
-        onClose={() => setDeleteModalOpen(false)}
-        token={token}
-        account={account}
-        onSuccess={(deletedId) => {
-          setDeleteModalOpen(false);
-          onAccountDeleted?.(deletedId);
-        }}
-      />
+      {deleteModalOpen && (
+        <DeleteAccountModal
+          isOpen={deleteModalOpen}
+          onClose={() => setDeleteModalOpen(false)}
+          token={token}
+          account={account}
+          onSuccess={(deletedId) => {
+            setDeleteModalOpen(false);
+            onAccountDeleted?.(deletedId);
+          }}
+        />
+      )}
 
-      <RecordSearchModal
-        isOpen={searchModalOpen}
-        onClose={() => setSearchModalOpen(false)}
-        token={token}
-        accountId={account.id}
-        accountType={account.type}
-        records={records}
-        categories={categories}
-        onRecordUpdated={(updated) =>
-          setRecords((prev) => prev.map((r) => (r.id === updated.id ? updated : r)))
-        }
-      />
+      {searchModalOpen && (
+        <RecordSearchModal
+          isOpen={searchModalOpen}
+          onClose={() => setSearchModalOpen(false)}
+          token={token}
+          accountId={account.id}
+          accountType={account.type}
+          records={records}
+          categories={categories}
+          onRecordUpdated={(updated) =>
+            updateRecords((prev) => prev.map((r) => (r.id === updated.id ? updated : r)))
+          }
+        />
+      )}
     </div>
   );
 }

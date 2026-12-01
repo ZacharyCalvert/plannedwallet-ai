@@ -23,6 +23,12 @@ import {
 import { formatCurrency } from '../lib/formatters';
 import { buildPerspectiveCategoryRecords } from '../lib/perspectives';
 import { computeAccountEarmarkSummary } from '../lib/earmarks';
+import {
+  accountRecordsKey,
+  peekPerspectiveView,
+  perspectiveViewKey,
+  sessionDataCache,
+} from '../lib/dataCache';
 import { AccountCategoryPieChart } from './AccountCategoryPieChart';
 import { PerspectiveTrendChart } from './perspective/PerspectiveTrendChart';
 import { PerspectiveSettingsPanel } from './perspective/PerspectiveSettingsPanel';
@@ -54,9 +60,11 @@ export function PerspectiveDetail({
   isPinned = false,
   onTogglePin,
 }: PerspectiveDetailProps) {
-  const [view, setView] = useState<PerspectiveView | null>(null);
+  const initialCachedView = peekPerspectiveView(perspectiveId) ?? null;
+  const [view, setView] = useState<PerspectiveView | null>(() => initialCachedView);
   const [accountRecords, setAccountRecords] = useState<AccountRecord[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => !initialCachedView);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
   const [actionError, setActionError] = useState('');
   const [activeTab, setActiveTab] = useState<PerspectiveTab>('trend');
@@ -64,60 +72,110 @@ export function PerspectiveDetail({
   const [deleting, setDeleting] = useState(false);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
 
-  const [editName, setEditName] = useState('');
-  const [editDesc, setEditDesc] = useState('');
-  const [showCategories, setShowCategories] = useState(false);
-  const [showEarmarks, setShowEarmarks] = useState(false);
+  const [editName, setEditName] = useState(() => initialCachedView?.perspective.name ?? '');
+  const [editDesc, setEditDesc] = useState(() => initialCachedView?.perspective.description ?? '');
+  const [showCategories, setShowCategories] = useState(() => initialCachedView?.settings.show_categories ?? false);
+  const [showEarmarks, setShowEarmarks] = useState(() => Boolean(initialCachedView?.settings.show_earmarks));
   const [togglingEarmarks, setTogglingEarmarks] = useState(false);
-  const [trackRuinedDate, setTrackRuinedDate] = useState(false);
-  const [dailySpendStr, setDailySpendStr] = useState('');
+  const [trackRuinedDate, setTrackRuinedDate] = useState(() => initialCachedView?.settings.track_ruined_date ?? false);
+  const [dailySpendStr, setDailySpendStr] = useState(() =>
+    initialCachedView?.settings.custom_daily_spend !== undefined &&
+    initialCachedView?.settings.custom_daily_spend !== null
+      ? String(initialCachedView.settings.custom_daily_spend)
+      : ''
+  );
   const [savingSettings, setSavingSettings] = useState(false);
   const [settingsMsg, setSettingsMsg] = useState('');
   const tokenRef = useRef(token);
   tokenRef.current = token;
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
-  const loadView = async (silent = false) => {
-    if (!silent) {
+  const syncViewState = (data: PerspectiveView) => {
+    setView(data);
+    setEditName(data.perspective.name);
+    setEditDesc(data.perspective.description);
+    setShowCategories(data.settings.show_categories);
+    setShowEarmarks(Boolean(data.settings.show_earmarks));
+    setTrackRuinedDate(data.settings.track_ruined_date);
+    setDailySpendStr(
+      data.settings.custom_daily_spend !== undefined && data.settings.custom_daily_spend !== null
+        ? String(data.settings.custom_daily_spend)
+        : ''
+    );
+  };
+
+  const loadLinkedRecords = async (data: PerspectiveView, activeToken: string, force: boolean) => {
+    if (!data.settings.show_categories) {
+      if (mountedRef.current) setAccountRecords([]);
+      return;
+    }
+    const recordTypes = new Set(['checking', 'savings', 'credit card', 'credit_card']);
+    const recordAccounts = (data.accounts || []).filter((a) =>
+      recordTypes.has((a.type || '').toLowerCase())
+    );
+    const recLists = await Promise.all(
+      recordAccounts.map((a) =>
+        sessionDataCache
+          .fetchSWR(accountRecordsKey(a.id), () => fetchAccountRecords(activeToken, a.id), { force })
+          .catch(() => [] as AccountRecord[])
+      )
+    );
+    if (mountedRef.current) {
+      setAccountRecords(recLists.flat());
+    }
+  };
+
+  const loadView = async (silent = false, force = false) => {
+    const hasCached = Boolean(peekPerspectiveView(perspectiveId));
+    if (force && !silent) {
+      setRefreshing(true);
+    } else if (!silent && !hasCached) {
       setLoading(true);
       setError('');
     }
     const activeToken = tokenRef.current;
     try {
-      const data = await fetchPerspectiveView(activeToken, perspectiveId);
-      setView(data);
-      setEditName(data.perspective.name);
-      setEditDesc(data.perspective.description);
-      setShowCategories(data.settings.show_categories);
-      setShowEarmarks(Boolean(data.settings.show_earmarks));
-      setTrackRuinedDate(data.settings.track_ruined_date);
-      setDailySpendStr(
-        data.settings.custom_daily_spend !== undefined && data.settings.custom_daily_spend !== null
-          ? String(data.settings.custom_daily_spend)
-          : ''
+      const data = await sessionDataCache.fetchSWR(
+        perspectiveViewKey(perspectiveId),
+        () => fetchPerspectiveView(activeToken, perspectiveId),
+        {
+          force,
+          onUpdate: (fresh) => {
+            if (!mountedRef.current) return;
+            syncViewState(fresh);
+            void loadLinkedRecords(fresh, tokenRef.current, false);
+          },
+        }
       );
-
-      if (data.settings.show_categories) {
-        const recordTypes = new Set(['checking', 'savings', 'credit card', 'credit_card']);
-        const recordAccounts = (data.accounts || []).filter((a) =>
-          recordTypes.has((a.type || '').toLowerCase())
-        );
-        const recLists = await Promise.all(
-          recordAccounts.map((a) => fetchAccountRecords(activeToken, a.id).catch(() => []))
-        );
-        setAccountRecords(recLists.flat());
-      } else {
-        setAccountRecords([]);
-      }
+      if (!mountedRef.current) return;
+      syncViewState(data);
+      await loadLinkedRecords(data, activeToken, force);
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Failed to load perspective');
+      if (mountedRef.current) {
+        setError(err instanceof Error ? err.message : 'Failed to load perspective');
+      }
     } finally {
-      setLoading(false);
+      if (mountedRef.current) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
   };
 
   useEffect(() => {
     setDisabledRecurringIds(new Set());
-    loadView();
+    const cached = peekPerspectiveView(perspectiveId);
+    if (cached) {
+      syncViewState(cached);
+      setLoading(false);
+    }
+    void loadView(false, false);
   }, [perspectiveId]);
 
   const linkedAccountIds = useMemo(
@@ -175,7 +233,7 @@ export function PerspectiveDetail({
       } else {
         await linkPerspectiveAccount(token, perspectiveId, accId);
       }
-      await loadView(true);
+      await loadView(true, true);
     } catch (err: unknown) {
       setActionError(err instanceof Error ? err.message : 'Failed to update account link');
     }
@@ -189,7 +247,7 @@ export function PerspectiveDetail({
       } else {
         await linkPerspectiveRecurringTransaction(token, perspectiveId, recId);
       }
-      await loadView(true);
+      await loadView(true, true);
     } catch (err: unknown) {
       setActionError(err instanceof Error ? err.message : 'Failed to update recurring link');
     }
@@ -228,7 +286,7 @@ export function PerspectiveDetail({
       });
       onPerspectiveUpdated(updated);
       setSettingsMsg('Perspective settings saved.');
-      await loadView(true);
+      await loadView(true, true);
     } catch (err: unknown) {
       setSettingsMsg(err instanceof Error ? err.message : 'Failed to save settings.');
     } finally {
@@ -240,6 +298,7 @@ export function PerspectiveDetail({
     setDeleting(true);
     try {
       await deletePerspective(token, perspectiveId);
+      sessionDataCache.invalidate(perspectiveViewKey(perspectiveId));
       onPerspectiveDeleted(perspectiveId);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to delete perspective');
@@ -260,7 +319,7 @@ export function PerspectiveDetail({
         track_ruined_date: view.settings.track_ruined_date,
         custom_daily_spend: view.settings.custom_daily_spend ?? null,
       });
-      await loadView(true);
+      await loadView(true, true);
     } catch (err: unknown) {
       setShowEarmarks(!nextVal);
       setActionError(err instanceof Error ? err.message : 'Failed to toggle earmarks');
@@ -311,6 +370,16 @@ export function PerspectiveDetail({
                 </span>
               )}
             </div>
+            <button
+              type="button"
+              className="btn-secondary btn-sm"
+              onClick={() => void loadView(false, true)}
+              disabled={refreshing}
+              title="Refresh latest perspective data from server"
+              aria-label="Refresh perspective data"
+            >
+              {refreshing ? 'Refreshing...' : 'Refresh'}
+            </button>
             <button
               type="button"
               className="btn-danger-outline btn-sm"
