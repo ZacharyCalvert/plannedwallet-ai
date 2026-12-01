@@ -153,7 +153,7 @@ type Repository interface {
 	ListRecurringTransactionsByUserID(ctx context.Context, userID string) ([]*models.RecurringTransaction, error)
 	UpdateRecurringTransaction(ctx context.Context, rt *models.RecurringTransaction) error
 	DeleteRecurringTransaction(ctx context.Context, userID, recurringID string) error
-	ApplyRecurringTransactionToAccount(ctx context.Context, rt *models.RecurringTransaction, record *models.CheckingRecord) error
+	ApplyRecurringTransactionToAccount(ctx context.Context, rt *models.RecurringTransaction, record *models.CheckingRecord, transferRecord *models.CheckingRecord, transferFlow *models.AccountSnapshotFlow) error
 
 	// Policy Agreement Ledger operations
 	CreatePolicyAgreement(ctx context.Context, agreement *models.PolicyAgreement) error

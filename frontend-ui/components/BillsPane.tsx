@@ -6,6 +6,7 @@ interface BillsPaneProps {
   accounts: Account[];
   categories: Category[];
   applyingId: string | null;
+  allowTransfers?: boolean;
   onCreateBill: (payload: RecurringTransactionRequest) => Promise<void>;
   onUpdateBill: (id: string, payload: RecurringTransactionRequest) => Promise<void>;
   onDeleteBill: (id: string) => Promise<void>;
@@ -17,6 +18,7 @@ export function BillsPane({
   accounts,
   categories,
   applyingId,
+  allowTransfers = false,
   onCreateBill,
   onUpdateBill,
   onDeleteBill,
@@ -29,6 +31,7 @@ export function BillsPane({
       accounts={accounts}
       categories={categories}
       applyingId={applyingId}
+      allowTransfers={allowTransfers}
       onCreate={onCreateBill}
       onUpdate={onUpdateBill}
       onDelete={onDeleteBill}

@@ -58,9 +58,9 @@ This file tracks API contract updates, validation changes, and web UI workflows 
   - Handle `401 TOKEN_REVOKED` by clearing cached session tokens and prompting re-authentication cleanly.
   - Handle `429 RATE_LIMIT_EXCEEDED` with a user-friendly retry notice on login/recovery/password flows.
 
-### 6. Snapshot Account Cash Flows (Money In / Money Out & Net Gain/Loss — Premium)
+### 6. Snapshot & Asset Account Cash Flows (Money In / Money Out & Net Gain/Loss — Premium)
 - **Backend / API Changes**:
-  - Added `account_snapshot_flows` table (`id`, `account_id`, `amount <> 0`, `flow_date`, `description`, `created_at`, `updated_at`) permitting multiple flows per day on `snapshot` accounts.
+  - Added `account_snapshot_flows` table (`id`, `account_id`, `amount <> 0`, `flow_date`, `description`, `created_at`, `updated_at`) permitting multiple flows per day on both `snapshot` and `asset` accounts.
   - Added premium-gated (`subscriber == true`, otherwise `403 PREMIUM_REQUIRED`) CRUD endpoints:
     - `POST /api/v1/accounts/{accountId}/flows` (`amount` positive=money in / negative=money out, `flow_date`, optional `description <= 255` chars; requires `edit`/`admin`).
     - `GET /api/v1/accounts/{accountId}/flows` (optional `start_date`, `end_date`; ordered `flow_date ASC, created_at ASC`; requires `read`).
@@ -73,3 +73,17 @@ This file tracks API contract updates, validation changes, and web UI workflows 
   - Adapt the snapshot header: show **Latest Valuation** + **Total Snapshots** when no flows exist (or non-subscriber), and switch to **Latest Valuation**, **Net Contributed** (`+In / -Out`), and **Net Gain / Loss** (`(Latest Valuation + Total Out) - Total In` and `Net Gain / Total In %`) once flows exist.
   - Enhance the snapshot trend graph with a **Worth vs. Invested** dual-line overlay and a **Net Gain / Loss** chart mode evaluated at each snapshot date using cumulative flows on or before that snapshot date.
   - Update single-account snapshot export so premium users with recorded cash flows receive a ZIP containing both snapshots and cash-flow CSVs (non-subscribers or zero-flow accounts export snapshot CSV only).
+
+### 7. Recurring Transfer Bills (`recurring_transactions.transfer_account_id`)
+- **Backend / API Changes**:
+  - Added nullable `transfer_account_id` (UUID) to `RecurringTransaction`, `RecurringTransactionRequest`, and `RecurringTransactionResponse` (`POST/PUT/GET /api/v1/recurring-transactions*`).
+  - **Validation Rules**:
+    - Allowed on bills (`amount < 0`) only (`400 INVALID_TRANSFER_ACCOUNT` on positive income).
+    - Requires a linked source `account_id` and must differ from `account_id` (`400 INVALID_TRANSFER_ACCOUNT`).
+    - Setting a new or changed `transfer_account_id` (any destination type: `checking`, `savings`, `credit card`, `snapshot`, or `asset`) requires an active premium subscription (`403 PREMIUM_REQUIRED` for basic users). Preserving an existing unchanged `transfer_account_id` on update/Mark Paid or clearing it to `null` remains permitted for lapsed users.
+  - **Atomic Apply (`POST /api/v1/recurring-transactions/{recurringId}/apply`)**:
+    - For active premium subscribers, response includes optional `transfer_record` (`CheckingRecordResponse` with `+abs(amount)` on destination `checking`/`savings`/`credit card`) or `transfer_snapshot_flow` (`AccountSnapshotFlowResponse` with `+abs(amount)` money-in flow on destination `snapshot` or `asset` account), created atomically in the same DB transaction as the source deduction and `last_date_applied` update.
+    - For basic/lapsed users (`subscriber == false`), applying an existing transfer bill still creates the source account deduction (`record`) and updates `last_date_applied`, while skipping the destination transfer leg.
+- **Required Mobile UI Changes**:
+  - Add `transferAccountId: String?` (`transfer_account_id`) to Swift `RecurringTransaction` / `RecurringTransactionRequest` DTOs and preserve it on `"Mark Paid"` / bill edits even when lapsed.
+  - Show the **"Transfer To (Optional)"** picker and `Source → Destination` badge on Bills only when `subscriber == true`.

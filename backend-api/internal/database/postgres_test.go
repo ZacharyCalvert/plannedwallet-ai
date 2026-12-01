@@ -127,6 +127,10 @@ func TestInitSQLEmbedded_RecurringTransactions(t *testing.T) {
 		"ADD CONSTRAINT chk_recurring_reminder_notify_days CHECK (reminder OR notify_days IS NULL)",
 		"earmark BOOLEAN NOT NULL DEFAULT FALSE",
 		"ADD CONSTRAINT chk_recurring_earmark_bill_only CHECK (NOT earmark OR amount < 0)",
+		"transfer_account_id UUID REFERENCES accounts(id) ON DELETE SET NULL",
+		"idx_recurring_transactions_transfer_account_id",
+		"ADD CONSTRAINT chk_recurring_transfer_bill_only CHECK (transfer_account_id IS NULL OR amount < 0)",
+		"ADD CONSTRAINT chk_recurring_transfer_distinct_accounts CHECK (transfer_account_id IS NULL OR transfer_account_id <> account_id)",
 		"idx_recurring_transactions_user_id",
 		"idx_recurring_transactions_account_id",
 		"idx_recurring_transactions_category_id",
@@ -231,6 +235,33 @@ func TestInitSQLEmbedded_AccountSnapshotFlows(t *testing.T) {
 	for _, snippet := range expectedSnippets {
 		if !strings.Contains(initSQL, snippet) {
 			t.Errorf("expected initSQL to contain %q", snippet)
+		}
+	}
+}
+
+func TestInitSQLEmbedded_AlterColumnsBeforeIndexes(t *testing.T) {
+	pairs := []struct {
+		alter string
+		index string
+	}{
+		{
+			alter: "ALTER TABLE checking_records ADD COLUMN IF NOT EXISTS category_id",
+			index: "CREATE INDEX IF NOT EXISTS idx_checking_records_category_id",
+		},
+		{
+			alter: "ALTER TABLE checking_records ADD COLUMN IF NOT EXISTS reconcile_report_id",
+			index: "CREATE INDEX IF NOT EXISTS idx_checking_records_reconcile_report_id",
+		},
+		{
+			alter: "ALTER TABLE recurring_transactions ADD COLUMN IF NOT EXISTS transfer_account_id",
+			index: "CREATE INDEX IF NOT EXISTS idx_recurring_transactions_transfer_account_id",
+		},
+	}
+	for _, pair := range pairs {
+		alterIdx := strings.Index(initSQL, pair.alter)
+		indexIdx := strings.Index(initSQL, pair.index)
+		if alterIdx == -1 || indexIdx == -1 || alterIdx > indexIdx {
+			t.Errorf("expected %q (%d) before %q (%d) for idempotent upgrades on existing databases", pair.alter, alterIdx, pair.index, indexIdx)
 		}
 	}
 }

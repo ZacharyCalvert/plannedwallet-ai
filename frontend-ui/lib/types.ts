@@ -411,6 +411,7 @@ export interface RecurringTransaction {
   id: string;
   user_id: string;
   account_id: string | null;
+  transfer_account_id?: string | null;
   category_id: string | null;
   amount: number;
   last_date_applied: string | null;
@@ -434,6 +435,7 @@ export interface RecurringTransaction {
 
 export interface RecurringTransactionRequest {
   account_id?: string | null;
+  transfer_account_id?: string | null;
   category_id?: string | null;
   amount: number;
   last_date_applied?: string | null;
@@ -457,6 +459,8 @@ export interface RecurringTransactionApplyRequest {
 export interface RecurringTransactionApplyResponse {
   recurring_transaction: RecurringTransaction;
   record: AccountRecord;
+  transfer_record?: AccountRecord;
+  transfer_snapshot_flow?: AccountSnapshotFlow;
 }
 
 export interface PinnedBalanceRef {

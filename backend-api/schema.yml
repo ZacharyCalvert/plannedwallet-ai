@@ -6922,6 +6922,11 @@ components:
           type: string
           format: uuid
           nullable: true
+        transfer_account_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: Optional destination account UUID for recurring transfer bills (premium subscribers only; amount < 0, requires account_id, distinct from account_id). On apply for active subscribers, transactional destinations receive a positive record and snapshot/asset destinations receive a positive money-in cash flow; for lapsed/basic users, the source deduction still applies while the destination leg is skipped.
         category_id:
           type: string
           format: uuid
@@ -7005,6 +7010,11 @@ components:
           type: string
           format: uuid
           nullable: true
+        transfer_account_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: Optional destination account UUID for recurring transfer bills (premium subscribers only; amount < 0, requires account_id, distinct from account_id). On apply for active subscribers, transactional destinations receive a positive record and snapshot/asset destinations receive a positive money-in cash flow; for lapsed/basic users, the source deduction still applies while the destination leg is skipped.
         category_id:
           type: string
           format: uuid
@@ -7092,6 +7102,12 @@ components:
           $ref: '#/components/schemas/RecurringTransactionResponse'
         record:
           $ref: '#/components/schemas/CheckingRecordResponse'
+        transfer_record:
+          $ref: '#/components/schemas/CheckingRecordResponse'
+          description: Positive addition record created on the destination transactional account when transfer_account_id targets checking, savings, or credit card.
+        transfer_snapshot_flow:
+          $ref: '#/components/schemas/AccountSnapshotFlowResponse'
+          description: Positive money-in cash flow created on the destination snapshot account when transfer_account_id targets a snapshot account.
 
 
 

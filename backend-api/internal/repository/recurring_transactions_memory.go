@@ -37,6 +37,7 @@ func cloneRecurringSchedule(src *models.RecurringSchedule) *models.RecurringSche
 func cloneRecurringTransaction(rt *models.RecurringTransaction) *models.RecurringTransaction {
 	copied := *rt
 	copied.AccountID = cloneStringPtr(rt.AccountID)
+	copied.TransferAccountID = cloneStringPtr(rt.TransferAccountID)
 	copied.CategoryID = cloneStringPtr(rt.CategoryID)
 	copied.LastDateApplied = cloneStringPtr(rt.LastDateApplied)
 	copied.Schedule = cloneRecurringSchedule(rt.Schedule)
@@ -114,8 +115,15 @@ func (m *MemoryRepository) DeleteRecurringTransaction(_ context.Context, userID,
 	return nil
 }
 
-// ApplyRecurringTransactionToAccount stores the generated checking record and updates last_date_applied together.
-func (m *MemoryRepository) ApplyRecurringTransactionToAccount(_ context.Context, rt *models.RecurringTransaction, record *models.CheckingRecord) error {
+// ApplyRecurringTransactionToAccount stores the source checking record, any paired destination
+// transfer checking record or snapshot cash flow, and updates last_date_applied atomically.
+func (m *MemoryRepository) ApplyRecurringTransactionToAccount(
+	_ context.Context,
+	rt *models.RecurringTransaction,
+	record *models.CheckingRecord,
+	transferRecord *models.CheckingRecord,
+	transferFlow *models.AccountSnapshotFlow,
+) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
@@ -125,6 +133,14 @@ func (m *MemoryRepository) ApplyRecurringTransactionToAccount(_ context.Context,
 	}
 	copiedRec := *record
 	m.checkingRecords[record.ID] = &copiedRec
+	if transferRecord != nil {
+		copiedTransfer := *transferRecord
+		m.checkingRecords[transferRecord.ID] = &copiedTransfer
+	}
+	if transferFlow != nil {
+		copiedFlow := *transferFlow
+		m.accountSnapshotFlows[transferFlow.ID] = &copiedFlow
+	}
 	m.recurringTransactions[rt.ID] = cloneRecurringTransaction(rt)
 	return nil
 }

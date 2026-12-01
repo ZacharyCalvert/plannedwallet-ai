@@ -48,6 +48,24 @@ func normalizeSnapshotFlowDescription(raw string) (string, error) {
 	return desc, nil
 }
 
+func isCashFlowAccountType(accType string) bool {
+	return accType == "snapshot" || accType == "asset" || accType == "assets"
+}
+
+func (c *Controller) verifyCashFlowAccount(ctx context.Context, userID, accountID string, required models.AccessLevel) (*models.Account, error) {
+	if err := validateUUID(accountID, "accountId"); err != nil {
+		return nil, err
+	}
+	acc, err := c.verifyAccountAccess(ctx, userID, accountID, required)
+	if err != nil {
+		return nil, err
+	}
+	if !isCashFlowAccountType(acc.Type) {
+		return nil, NewAppError(http.StatusBadRequest, "INVALID_ACCOUNT_TYPE", "Cash flow tracking is only supported on snapshot and asset accounts.")
+	}
+	return acc, nil
+}
+
 func (c *Controller) verifyPremiumSnapshotAccount(ctx context.Context, userID, accountID string, required models.AccessLevel) (*models.Account, error) {
 	isSub, err := c.resolveSubscriberStatus(ctx, userID)
 	if err != nil {
@@ -55,9 +73,9 @@ func (c *Controller) verifyPremiumSnapshotAccount(ctx context.Context, userID, a
 		return nil, NewAppError(http.StatusInternalServerError, "INTERNAL_ERROR", "Error verifying subscriber status.")
 	}
 	if !isSub {
-		return nil, NewAppError(http.StatusForbidden, "PREMIUM_REQUIRED", "Snapshot cash flow tracking is available to premium subscribers only.")
+		return nil, NewAppError(http.StatusForbidden, "PREMIUM_REQUIRED", "Cash flow tracking is available to premium subscribers only.")
 	}
-	return c.verifySnapshotAccount(ctx, userID, accountID, required)
+	return c.verifyCashFlowAccount(ctx, userID, accountID, required)
 }
 
 func toAccountSnapshotFlowResponse(f *models.AccountSnapshotFlow) *models.AccountSnapshotFlowResponse {

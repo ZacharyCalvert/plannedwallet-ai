@@ -430,11 +430,23 @@ func (m *MemoryRepository) cascadeDeleteAccountData(id string) {
 		if rt.AccountID != nil && *rt.AccountID == id {
 			rt.AccountID = nil
 			rt.CategoryID = nil
+			rt.TransferAccountID = nil
 			rt.UpdatedAt = now
 		}
 	}
 	m.cascadeDeleteAccountStores(id)
 	m.cascadeDeleteAccountSnapshotFlows(id)
+	m.cascadeUnlinkTransferAccount(id)
+}
+
+func (m *MemoryRepository) cascadeUnlinkTransferAccount(accountID string) {
+	now := time.Now().UTC()
+	for _, rt := range m.recurringTransactions {
+		if rt.TransferAccountID != nil && *rt.TransferAccountID == accountID {
+			rt.TransferAccountID = nil
+			rt.UpdatedAt = now
+		}
+	}
 }
 
 func (m *MemoryRepository) cascadeDeleteAccountSnapshotFlows(accountID string) {

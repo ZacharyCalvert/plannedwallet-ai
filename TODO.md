@@ -1,18 +1,20 @@
 Remaining TODOs:
 - [x] Vendor dropdown on type
+- Pill (premium vs basic)
 - Native app, with mobile exchange for publishing new account records
 - [x] earmark support (monthly?)
 - Budgeting - separate from perspective
 - fun money / daily money based on income expectations (payroll)
+- reminder notice for credit card payments
 
 Premium TODOs:
 - [x] Add save settings for ordering (accounts and daily updates)
 - [x] Add support for show perspective balance at top of viewing window
 - [x] Day reminder (X days ahead of due bill)
-Add Money-in / Money-out features (trending) for asset and snapshot accounts to track growth/change
-earmark (capture bill, mark it against an account over time)
-Add financial records over 365 days old
-Bulk data upload (json/csv)
+- [x] Add Money-in / Money-out features (trending) for asset and snapshot accounts to track growth/change
+- [x] earmark (capture bill, mark it against an account over time)
+- [x] Add financial records over 365 days old
+- [x] Bulk data upload (json/csv)
 over 5 accounts
 over 5 credit cards
 over 10k records on a single account

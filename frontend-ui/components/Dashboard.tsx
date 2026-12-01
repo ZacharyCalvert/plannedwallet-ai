@@ -468,10 +468,18 @@ export function Dashboard({ session, onUserDeleted, openUserTrigger = 0 }: Dashb
       setRecurringTransactions((prev) =>
         prev.map((item) => (item.id === tx.id ? res.recurring_transaction : item))
       );
-      setAccountRefreshVersions((prev) => ({
-        ...prev,
-        [res.record.account_id]: (prev[res.record.account_id] || 0) + 1,
-      }));
+      setAccountRefreshVersions((prev) => {
+        const next = {
+          ...prev,
+          [res.record.account_id]: (prev[res.record.account_id] || 0) + 1,
+        };
+        const destId =
+          res.transfer_record?.account_id || res.transfer_snapshot_flow?.account_id;
+        if (destId) {
+          next[destId] = (next[destId] || 0) + 1;
+        }
+        return next;
+      });
     } catch (err: unknown) {
       setReminderError(
         err instanceof Error ? err.message : 'Failed to apply recurring transaction'
@@ -492,6 +500,7 @@ export function Dashboard({ session, onUserDeleted, openUserTrigger = 0 }: Dashb
       const targetDate = tx.next_due_date || getLocalTodayIso();
       const updated = await updateRecurringTransaction(session.token, tx.id, {
         account_id: tx.account_id,
+        transfer_account_id: tx.transfer_account_id,
         category_id: tx.category_id,
         amount: tx.amount,
         last_date_applied: targetDate,
@@ -670,6 +679,7 @@ export function Dashboard({ session, onUserDeleted, openUserTrigger = 0 }: Dashb
             accounts={accounts}
             categories={categories}
             applyingId={applyingRecurringId}
+            allowTransfers={isSubscriber}
             onCreateBill={handleCreateRecurring}
             onUpdateBill={handleUpdateRecurring}
             onDeleteBill={handleDeleteRecurring}

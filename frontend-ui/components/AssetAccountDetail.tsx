@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Account,
+  AccountSnapshotFlow,
   Asset,
   AssetAccountSummary,
   AssetAccountTrendPoint,
@@ -13,6 +14,7 @@ import {
 } from '../lib/types';
 import { DateInput, displayDateToIso, isoToDisplayDate } from './DateInput';
 import { AssetTrendGraph } from './AssetTrendGraph';
+import { SnapshotCashFlowsTab } from './SnapshotCashFlowsTab';
 import {
   fetchAssetStores,
   createAssetStore,
@@ -25,6 +27,7 @@ import {
   fetchAssetStoreTrend,
   fetchAssetAccountSummary,
   fetchAssetAccountTrend,
+  fetchAccountSnapshotFlows,
   fetchAssets,
   createAsset,
   updateAsset,
@@ -36,6 +39,8 @@ import {
 } from '../lib/api';
 import { DeleteAccountModal } from './DeleteAccountModal';
 import { AccountHeaderInfo } from './AccountHeaderInfo';
+import { isJwtSubscriber } from '../lib/tokenRefresh';
+import { computeWorthFlowSummary } from '../lib/snapshotFlows';
 
 interface AssetAccountDetailProps {
   account: Account;
@@ -49,9 +54,9 @@ interface AssetAccountDetailProps {
   onTogglePin?: () => void;
 }
 
-type AssetTab = 'classes' | 'values' | 'storage' | 'records' | 'trend';
+type AssetTab = 'classes' | 'values' | 'storage' | 'records' | 'flows' | 'trend';
 
-const VALID_ASSET_TABS: readonly AssetTab[] = ['classes', 'values', 'storage', 'records', 'trend'];
+const VALID_ASSET_TABS: readonly AssetTab[] = ['classes', 'values', 'storage', 'records', 'flows', 'trend'];
 
 function isValidAssetTab(tab?: string): tab is AssetTab {
   return Boolean(tab && (VALID_ASSET_TABS as readonly string[]).includes(tab));
@@ -109,9 +114,11 @@ export function AssetAccountDetail({
   isPinned = false,
   onTogglePin,
 }: AssetAccountDetailProps) {
+  const isSubscriber = isJwtSubscriber(token);
   const [stores, setStores] = useState<AssetStore[]>([]);
   const [summary, setSummary] = useState<AssetAccountSummary | null>(null);
   const [trendPoints, setTrendPoints] = useState<AssetAccountTrendPoint[]>([]);
+  const [flows, setFlows] = useState<AccountSnapshotFlow[]>([]);
   const [allAssets, setAllAssets] = useState<Asset[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -209,20 +216,25 @@ export function AssetAccountDetail({
     }
     setError('');
     try {
-      const [storesData, sumData, trendData, catalogData] = await Promise.all([
+      const [storesData, sumData, trendData, catalogData, flowsData] = await Promise.all([
         fetchAssetStores(token, account.id).catch(() => []),
         fetchAssetAccountSummary(token, account.id).catch(() => null),
         fetchAssetAccountTrend(token, account.id).catch(() => []),
         fetchAssets(token).catch(() => []),
+        isSubscriber
+          ? fetchAccountSnapshotFlows(token, account.id).catch(() => [])
+          : Promise.resolve([]),
       ]);
       const safeStores = Array.isArray(storesData) ? storesData : [];
       const safeTrend = Array.isArray(trendData) ? trendData : [];
       const safeCatalog = Array.isArray(catalogData) ? catalogData : [];
+      const safeFlows = Array.isArray(flowsData) ? flowsData : [];
 
       setStores(safeStores);
       setSummary(sumData);
       setTrendPoints(safeTrend);
       setAllAssets(safeCatalog);
+      setFlows(safeFlows);
 
       let anyValFound = false;
       if (safeStores.some((s) => Boolean(s.latest_value_date) || (typeof s.latest_value === 'number' && s.latest_value > 0))) {
@@ -404,6 +416,12 @@ export function AssetAccountDetail({
     return list.reduce((sum, s) => sum + (s.total_value || 0), 0);
   }, [summary, stores]);
 
+  const flowSummary = useMemo(
+    () => computeWorthFlowSummary(totalCalculatedWorth, null, flows),
+    [totalCalculatedWorth, flows]
+  );
+  const showFlowMetrics = isSubscriber && flows.length > 0;
+
   // Selected store object for Tab 4
   const currentSelectedStore = useMemo(() => {
     const list = Array.isArray(stores) ? stores : [];
@@ -449,10 +467,12 @@ export function AssetAccountDetail({
       selectTab('classes', true);
     } else if (!showRecordsTab && activeTab === 'records') {
       selectTab(showStorageTab ? 'storage' : 'classes', true);
+    } else if (!isSubscriber && activeTab === 'flows') {
+      selectTab(showStorageTab ? 'storage' : 'classes', true);
     } else if (!showTrendTab && activeTab === 'trend') {
       selectTab(showRecordsTab ? 'records' : showStorageTab ? 'storage' : 'classes', true);
     }
-  }, [loading, showValuesTab, showStorageTab, showRecordsTab, showTrendTab, activeTab]);
+  }, [loading, isSubscriber, showValuesTab, showStorageTab, showRecordsTab, showTrendTab, activeTab]);
 
   // Handlers for Tab 1: Asset Classes
   const handleCreateAsset = async (e: React.FormEvent) => {
@@ -775,17 +795,61 @@ export function AssetAccountDetail({
           <span className="summary-subtext">Cumulative worth across all storage locations</span>
         </div>
 
-        <div className="asset-summary-card">
-          <span className="summary-label">Storage Locations</span>
-          <span className="summary-value-medium">{(stores || []).length}</span>
-          <span className="summary-subtext">Active holding locations / keys</span>
-        </div>
+        {showFlowMetrics ? (
+          <>
+            <div className="asset-summary-card">
+              <span className="summary-label">Net Contributed</span>
+              <span
+                className={`summary-value-medium ${
+                  flowSummary.netInvested >= 0 ? 'balance-positive' : 'balance-negative'
+                }`}
+              >
+                {formatCurrency(flowSummary.netInvested)}
+              </span>
+              <span className="summary-subtext">
+                +{formatCurrency(flowSummary.totalIn)} in / −{formatCurrency(flowSummary.totalOut)} out
+              </span>
+            </div>
 
-        <div className="asset-summary-card">
-          <span className="summary-label">Catalog Classes</span>
-          <span className="summary-value-medium">{(allAssets || []).length}</span>
-          <span className="summary-subtext">Configured asset classes</span>
-        </div>
+            <div className="asset-summary-card">
+              <span className="summary-label">Net Gain / Loss</span>
+              <span
+                className={`summary-value-medium ${
+                  flowSummary.netGain === null
+                    ? ''
+                    : flowSummary.netGain >= 0
+                    ? 'balance-positive'
+                    : 'balance-negative'
+                }`}
+              >
+                {flowSummary.netGain === null
+                  ? '—'
+                  : `${flowSummary.netGain >= 0 ? '+' : ''}${formatCurrency(flowSummary.netGain)}`}
+              </span>
+              <span className="summary-subtext">
+                {flowSummary.returnPct === null
+                  ? 'No money-in basis'
+                  : flowSummary.totalOut > 0 && flowSummary.totalAccountValue !== null
+                  ? `${flowSummary.returnPct >= 0 ? '+' : ''}${flowSummary.returnPct.toFixed(1)}% (${formatCurrency(flowSummary.totalAccountValue)} total / ${formatCurrency(flowSummary.totalIn)} in)`
+                  : `${flowSummary.returnPct >= 0 ? '+' : ''}${flowSummary.returnPct.toFixed(1)}% on ${formatCurrency(flowSummary.totalIn)} in`}
+              </span>
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="asset-summary-card">
+              <span className="summary-label">Storage Locations</span>
+              <span className="summary-value-medium">{(stores || []).length}</span>
+              <span className="summary-subtext">Active holding locations / keys</span>
+            </div>
+
+            <div className="asset-summary-card">
+              <span className="summary-label">Catalog Classes</span>
+              <span className="summary-value-medium">{(allAssets || []).length}</span>
+              <span className="summary-subtext">Configured asset classes</span>
+            </div>
+          </>
+        )}
       </div>
 
       {/* Tabs Navigation */}
@@ -823,6 +887,16 @@ export function AssetAccountDetail({
               onClick={() => { selectTab('records'); setMessage(''); setError(''); }}
             >
               Quantity Records
+            </button>
+          )}
+          {isSubscriber && (
+            <button
+              type="button"
+              className={`snapshot-tab-button ${activeTab === 'flows' ? 'active' : ''}`}
+              onClick={() => { selectTab('flows'); setMessage(''); setError(''); }}
+            >
+              Cash Flows
+              <span className="tab-count-pill">{flows.length}</span>
             </button>
           )}
           {showTrendTab && (
@@ -1428,12 +1502,30 @@ export function AssetAccountDetail({
           )}
 
           {/* ========================================================================= */}
-          {/* TAB 5: Total Account Value Trend */}
+          {/* TAB 5: Cash Flows (Money In / Money Out — Premium Subscribers) */}
+          {/* ========================================================================= */}
+          {isSubscriber && activeTab === 'flows' && (
+            <div className="asset-tab-content">
+              <div className="card">
+                <SnapshotCashFlowsTab
+                  accountId={account.id}
+                  token={token}
+                  flows={flows}
+                  loading={loading}
+                  onFlowsChange={setFlows}
+                  onError={setError}
+                />
+              </div>
+            </div>
+          )}
+
+          {/* ========================================================================= */}
+          {/* TAB 6: Total Account Value Trend */}
           {/* ========================================================================= */}
           {showTrendTab && activeTab === 'trend' && (
             <div className="asset-tab-content">
               <div className="card">
-                <AssetTrendGraph points={trendPoints} />
+                <AssetTrendGraph points={trendPoints} flows={isSubscriber ? flows : []} />
               </div>
             </div>
           )}

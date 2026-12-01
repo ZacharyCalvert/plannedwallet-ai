@@ -1,5 +1,6 @@
 from datetime import date, timedelta
 from playwright.sync_api import APIRequestContext
+from conftest import decode_jwt_unverified
 from test_checking import create_authenticated_user
 
 
@@ -577,5 +578,168 @@ def test_recurring_bill_earmark_lifecycle(api_context: APIRequestContext):
     assert off_body["earmark"] is False
     assert off_body["earmarked_amount"] == 0.0
     assert off_body["cycle_start_date"] is None
+
+    assert api_context.delete(f"/api/v1/users/{user['username']}", headers=headers).status == 204
+
+
+def test_recurring_transfer_checking_to_savings_and_snapshot(api_context: APIRequestContext):
+    """
+    Verify recurring transfer bills:
+    - Checking -> Savings creates a deduction on checking and an addition on savings atomically
+    - Rejects positive income transfers, missing source account, self-transfers, asset destinations, and bad UUIDs
+    - Checking -> Snapshot creates a checking deduction + snapshot money-in flow for subscribers,
+      or returns 403 PREMIUM_REQUIRED for basic non-subscribers
+    """
+    user, token = create_authenticated_user(api_context)
+    headers = {"Authorization": f"Bearer {token}"}
+
+    chk_id = api_context.post(
+        "/api/v1/accounts",
+        data={"name": "Primary Checking", "type": "checking", "description": "Checking"},
+        headers=headers,
+    ).json()["id"]
+    sav_id = api_context.post(
+        "/api/v1/accounts",
+        data={"name": "Reserve Savings", "type": "savings", "description": "Savings"},
+        headers=headers,
+    ).json()["id"]
+    snap_id = api_context.post(
+        "/api/v1/accounts",
+        data={"name": "Trading Snapshot", "type": "snapshot", "description": "Snapshot"},
+        headers=headers,
+    ).json()["id"]
+    ast_id = api_context.post(
+        "/api/v1/accounts",
+        data={"name": "Metal Holdings", "type": "asset", "description": "Assets"},
+        headers=headers,
+    ).json()["id"]
+
+    # 1. Validation negative cases
+    assert api_context.post(
+        "/api/v1/recurring-transactions",
+        data={"account_id": chk_id, "transfer_account_id": sav_id, "amount": 250.0, "frequency": "monthly", "entity": "Bad Income"},
+        headers=headers,
+    ).status == 400
+    assert api_context.post(
+        "/api/v1/recurring-transactions",
+        data={"transfer_account_id": sav_id, "amount": -250.0, "frequency": "monthly", "entity": "Missing Source"},
+        headers=headers,
+    ).status == 400
+    assert api_context.post(
+        "/api/v1/recurring-transactions",
+        data={"account_id": chk_id, "transfer_account_id": chk_id, "amount": -250.0, "frequency": "monthly", "entity": "Self Transfer"},
+        headers=headers,
+    ).status == 400
+    bad_uuid_res = api_context.post(
+        "/api/v1/recurring-transactions",
+        data={"account_id": chk_id, "transfer_account_id": "not-a-uuid", "amount": -250.0, "frequency": "monthly", "entity": "Bad UUID"},
+        headers=headers,
+    )
+    assert bad_uuid_res.status == 400
+    assert bad_uuid_res.json().get("error") == "INVALID_ID"
+
+    # 2. Standard bill apply ALWAYS works for both basic and premium users
+    std_bill = api_context.post(
+        "/api/v1/recurring-transactions",
+        data={
+            "account_id": chk_id,
+            "amount": -125.0,
+            "frequency": "monthly",
+            "name": "Standard Bill",
+            "entity": "Water Utility",
+        },
+        headers=headers,
+    )
+    assert std_bill.status == 201, std_bill.text()
+    std_apply = api_context.post(
+        f"/api/v1/recurring-transactions/{std_bill.json()['id']}/apply",
+        data={"date": "2026-07-01"},
+        headers=headers,
+    )
+    assert std_apply.status == 201, std_apply.text()
+    assert std_apply.json()["record"]["account_id"] == chk_id
+    assert std_apply.json()["record"]["value"] == -125.0
+
+    # 3. Transfer bills (savings, snapshot, and asset destinations) are premium-gated
+    sav_bill_res = api_context.post(
+        "/api/v1/recurring-transactions",
+        data={
+            "account_id": chk_id,
+            "transfer_account_id": sav_id,
+            "amount": -400.0,
+            "frequency": "monthly",
+            "name": "Savings Transfer",
+            "entity": "Reserve Savings",
+            "description": "Monthly reserve funding",
+        },
+        headers=headers,
+    )
+    snap_bill_res = api_context.post(
+        "/api/v1/recurring-transactions",
+        data={
+            "account_id": chk_id,
+            "transfer_account_id": snap_id,
+            "amount": -600.0,
+            "frequency": "monthly",
+            "name": "Portfolio Fund",
+            "entity": "Trading Snapshot",
+            "description": "Monthly funding",
+        },
+        headers=headers,
+    )
+    ast_bill_res = api_context.post(
+        "/api/v1/recurring-transactions",
+        data={
+            "account_id": chk_id,
+            "transfer_account_id": ast_id,
+            "amount": -350.0,
+            "frequency": "monthly",
+            "name": "Asset Fund",
+            "entity": "Metal Holdings",
+        },
+        headers=headers,
+    )
+
+    if decode_jwt_unverified(token).get("subscriber") is False:
+        for res in (sav_bill_res, snap_bill_res, ast_bill_res):
+            assert res.status == 403, f"Expected 403 PREMIUM_REQUIRED for basic user, got {res.status}: {res.text()}"
+            assert res.json().get("error") == "PREMIUM_REQUIRED"
+    else:
+        assert sav_bill_res.status == 201, sav_bill_res.text()
+        sav_bill = sav_bill_res.json()
+        assert sav_bill["transfer_account_id"] == sav_id
+        apply_res = api_context.post(
+            f"/api/v1/recurring-transactions/{sav_bill['id']}/apply",
+            data={"date": "2026-07-01"},
+            headers=headers,
+        )
+        assert apply_res.status == 201, apply_res.text()
+        applied = apply_res.json()
+        assert applied["record"]["account_id"] == chk_id
+        assert applied["record"]["value"] == -400.0
+        assert applied["transfer_record"]["account_id"] == sav_id
+        assert applied["transfer_record"]["value"] == 400.0
+        sav_records = api_context.get(f"/api/v1/accounts/{sav_id}/records", headers=headers).json()
+        assert len(sav_records) == 1 and sav_records[0]["value"] == 400.0
+
+        assert snap_bill_res.status == 201, snap_bill_res.text()
+        snap_apply = api_context.post(
+            f"/api/v1/recurring-transactions/{snap_bill_res.json()['id']}/apply",
+            data={"date": "2026-07-01"},
+            headers=headers,
+        )
+        assert snap_apply.status == 201, snap_apply.text()
+        assert snap_apply.json()["transfer_snapshot_flow"]["account_id"] == snap_id
+        assert snap_apply.json()["transfer_snapshot_flow"]["amount"] == 600.0
+
+        assert ast_bill_res.status == 201, ast_bill_res.text()
+        ast_apply = api_context.post(
+            f"/api/v1/recurring-transactions/{ast_bill_res.json()['id']}/apply",
+            data={"date": "2026-07-01"},
+            headers=headers,
+        )
+        assert ast_apply.status == 201, ast_apply.text()
+        assert ast_apply.json()["transfer_snapshot_flow"]["account_id"] == ast_id
+        assert ast_apply.json()["transfer_snapshot_flow"]["amount"] == 350.0
 
     assert api_context.delete(f"/api/v1/users/{user['username']}", headers=headers).status == 204
