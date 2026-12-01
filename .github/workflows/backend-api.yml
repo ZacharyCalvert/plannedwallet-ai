@@ -110,7 +110,7 @@ jobs:
           done
           echo "PostgreSQL is ready"
 
-      - name: Start backend-api container
+      - name: Start backend-api container (basic mode)
         run: |
           docker run -d \
             --name backend-api-test \
@@ -123,12 +123,13 @@ jobs:
             -e POSTGRES_DB=plannedwallet \
             -e POSTGRES_SSLMODE=disable \
             -e ENFORCE_POLICY=false \
+            -e SUBSCRIBER_ALWAYS_ON=false \
             -e PW_TERMS=4906a573260b73ad9c9c5b95c7492cca669ce4354e91a7ba4383a955d85bfb80 \
             -e PW_PRIVACY=a731e26873a4229a02f875965c59a4f7b5de6c029b7e24de6907ed5b9aa6a1a7 \
             backend-api:test
           for i in $(seq 1 30); do
             if curl -s -f -H "X-Client-ID: github-action" http://localhost:8080/api/v1/hello >/dev/null 2>&1; then
-              echo "Backend API is ready"
+              echo "Backend API (basic mode) is ready"
               exit 0
             fi
             echo "Waiting for Backend API ($i/30)..."
@@ -145,9 +146,55 @@ jobs:
           cache: 'pip'
           cache-dependency-path: itests/requirements.txt
 
-      - name: Run integration tests
+      - name: Run integration tests (basic user mode)
         run: |
-          make -C itests test TARGET_SERVER=http://localhost:8080
+          SUBSCRIBER_ALWAYS_ON=false make -C itests test-api TARGET_SERVER=http://localhost:8080
+
+      - name: Restart fresh PostgreSQL and backend-api containers (premium mode)
+        run: |
+          docker rm -f backend-api-test postgres-test || true
+          docker run -d \
+            --name postgres-test \
+            --network backend-net \
+            -e POSTGRES_USER=postgres \
+            -e POSTGRES_PASSWORD=postgres \
+            -e POSTGRES_DB=plannedwallet \
+            -p 5432:5432 \
+            postgres:16
+          until docker exec postgres-test pg_isready -U postgres; do
+            echo "Waiting for fresh PostgreSQL..."
+            sleep 1
+          done
+          docker run -d \
+            --name backend-api-test \
+            --network backend-net \
+            -p 8080:8080 \
+            -e POSTGRES_HOST=postgres-test \
+            -e POSTGRES_PORT=5432 \
+            -e POSTGRES_USER=postgres \
+            -e POSTGRES_PASSWORD=postgres \
+            -e POSTGRES_DB=plannedwallet \
+            -e POSTGRES_SSLMODE=disable \
+            -e ENFORCE_POLICY=false \
+            -e SUBSCRIBER_ALWAYS_ON=true \
+            -e PW_TERMS=4906a573260b73ad9c9c5b95c7492cca669ce4354e91a7ba4383a955d85bfb80 \
+            -e PW_PRIVACY=a731e26873a4229a02f875965c59a4f7b5de6c029b7e24de6907ed5b9aa6a1a7 \
+            backend-api:test
+          for i in $(seq 1 30); do
+            if curl -s -f -H "X-Client-ID: github-action" http://localhost:8080/api/v1/hello >/dev/null 2>&1; then
+              echo "Backend API (premium mode) is ready"
+              exit 0
+            fi
+            echo "Waiting for Backend API ($i/30)..."
+            sleep 1
+          done
+          echo "Backend API (premium mode) failed to start within timeout"
+          docker logs backend-api-test
+          exit 1
+
+      - name: Run integration tests (premium subscriber mode)
+        run: |
+          SUBSCRIBER_ALWAYS_ON=true make -C itests test-api TARGET_SERVER=http://localhost:8080
 
       - name: Dump container logs on failure
         if: failure()

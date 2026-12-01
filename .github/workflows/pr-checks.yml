@@ -166,10 +166,10 @@ jobs:
           cache: 'pip'
           cache-dependency-path: itests/requirements.txt
 
-      - name: Start fresh local stack via make refresh
-        run: make refresh
+      - name: Start fresh local stack (basic user mode)
+        run: SUBSCRIBER_ALWAYS_ON=false make refresh
 
-      - name: Wait for local gateway, backend API, and frontend UI
+      - name: Wait for local gateway, backend API, and frontend UI (basic mode)
         run: |
           for i in $(seq 1 60); do
             if curl -s -f -H "X-Client-ID: github-action" http://localhost:8181/api/health >/dev/null 2>&1 \
@@ -185,8 +185,33 @@ jobs:
           docker compose logs
           exit 1
 
-      - name: Run integration tests against local gateway
-        run: make -C itests test TARGET_SERVER=http://localhost:8181
+      - name: Install Playwright Chromium and OS dependencies
+        run: make -C itests install-browsers-ci
+
+      - name: Run integration tests against local gateway (basic user mode)
+        run: SUBSCRIBER_ALWAYS_ON=false make -C itests test TARGET_SERVER=http://localhost:8181
+
+      - name: Start fresh local stack (premium subscriber mode)
+        run: SUBSCRIBER_ALWAYS_ON=true make refresh
+
+      - name: Wait for local gateway, backend API, and frontend UI (premium mode)
+        run: |
+          for i in $(seq 1 60); do
+            if curl -s -f -H "X-Client-ID: github-action" http://localhost:8181/api/health >/dev/null 2>&1 \
+              && curl -s -f http://localhost:8181 | grep -q "Planned Wallet"; then
+              echo "Local gateway stack (premium mode) is ready at http://localhost:8181"
+              exit 0
+            fi
+            echo "Waiting for gateway stack ($i/60)..."
+            sleep 2
+          done
+          echo "Local gateway (premium mode) failed to become ready within timeout"
+          docker compose ps
+          docker compose logs
+          exit 1
+
+      - name: Run integration tests against local gateway (premium subscriber mode)
+        run: SUBSCRIBER_ALWAYS_ON=true make -C itests test TARGET_SERVER=http://localhost:8181
 
       - name: Dump Docker Compose logs on failure
         if: failure()
