@@ -8,6 +8,7 @@ import {
   fetchPerspectiveView,
 } from '../lib/api';
 import { Account, Perspective, PinnedBalanceRef } from '../lib/types';
+import { formatCurrency } from '../lib/formatters';
 
 interface PinnedBalancesBarProps {
   token: string;
@@ -25,15 +26,6 @@ interface ResolvedPinnedBalance {
   name: string;
   typeLabel: string;
   balance: number | null;
-}
-
-function formatCurrency(val: number): string {
-  const isNegative = val < 0;
-  const formatted = new Intl.NumberFormat('en-US', {
-    style: 'currency',
-    currency: 'USD',
-  }).format(Math.abs(val));
-  return isNegative ? `-${formatted}` : formatted;
 }
 
 async function resolveAccountExpectedBalance(token: string, acc: Account): Promise<number> {

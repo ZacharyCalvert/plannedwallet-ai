@@ -21,6 +21,7 @@ import {
 } from '../lib/accountCategories';
 import { chunkItemsForBulkUpload } from '../lib/bulkUpload';
 import { AccountRecord, Category, CreateRecordRequest } from '../lib/types';
+import { formatCurrency } from '../lib/formatters';
 
 interface CsvUploadModalProps {
   isOpen: boolean;
@@ -226,12 +227,6 @@ export default function CsvUploadModal({
 
   const getEffectiveAmount = (row: ParsedCsvRow): number => {
     return signsInverted ? -row.amount : row.amount;
-  };
-
-  const formatCurrency = (val: number): string => {
-    const absVal = Math.abs(val).toFixed(2);
-    const formatted = `$${Number(absVal).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-    return val < 0 ? `-${formatted}` : formatted;
   };
 
   const handleStartImport = async () => {

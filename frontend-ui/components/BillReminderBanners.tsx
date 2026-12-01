@@ -8,6 +8,7 @@ import {
   shouldShowBillReminder,
 } from '../lib/bills';
 import { isoToDisplayDate } from './DateInput';
+import { formatCurrency } from '../lib/formatters';
 
 interface BillReminderBannersProps {
   transactions: RecurringTransaction[];
@@ -17,15 +18,6 @@ interface BillReminderBannersProps {
   onApply: (tx: RecurringTransaction) => void;
   onMarkPaid?: (tx: RecurringTransaction) => void;
   onHide: (id: string) => void;
-}
-
-function formatCurrency(val: number): string {
-  const isNegative = val < 0;
-  const formatted = new Intl.NumberFormat('en-US', {
-    style: 'currency',
-    currency: 'USD',
-  }).format(Math.abs(val));
-  return isNegative ? `-${formatted}` : formatted;
 }
 
 function getDueBadgeText(days: number): string {

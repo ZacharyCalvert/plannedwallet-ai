@@ -16,6 +16,8 @@ import {
 } from '../lib/api';
 import { isJwtSubscriber } from '../lib/tokenRefresh';
 import { computeSnapshotFlowSummary } from '../lib/snapshotFlows';
+import { getAmountColorClass } from '../lib/bills';
+import { formatCurrency, getTodayDateString, parseAmount } from '../lib/formatters';
 
 interface SnapshotAccountDetailProps {
   account: Account;
@@ -35,44 +37,6 @@ function resolveSnapshotTab(tab: string | undefined, isSubscriber: boolean): Sna
   if (tab === 'graph') return 'graph';
   if (tab === 'flows' && isSubscriber) return 'flows';
   return 'snapshots';
-}
-
-function getTodayDateString(): string {
-  const d = new Date();
-  const year = d.getFullYear();
-  const month = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-}
-
-function formatCurrency(val: number): string {
-  const isNegative = val < 0;
-  const abs = Math.abs(val);
-  const formatted = new Intl.NumberFormat('en-US', {
-    style: 'currency',
-    currency: 'USD',
-  }).format(abs);
-  return isNegative ? `-${formatted}` : formatted;
-}
-
-function parseAmount(amtStr: string): number {
-  const clean = amtStr.replace(/,/g, '').trim();
-  if (!/^-?\d*(\.\d+)?$/.test(clean) || clean === '' || clean === '-') {
-    return NaN;
-  }
-  return parseFloat(clean);
-}
-
-function getAmountColorClass(amtStr: string): string {
-  const clean = amtStr.replace(/,/g, '').trim();
-  if (!clean || clean === '-' || clean === '+') {
-    return 'amount-text-zero';
-  }
-  const num = parseFloat(clean);
-  if (isNaN(num) || num === 0) {
-    return 'amount-text-zero';
-  }
-  return num > 0 ? 'amount-text-positive' : 'amount-text-negative';
 }
 
 export function SnapshotAccountDetail({

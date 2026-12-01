@@ -8,6 +8,7 @@ import {
   getUncategorizedRecordsForVendor,
   summarizeUncategorizedVendors,
 } from '../lib/accountCategories';
+import { formatCurrency } from '../lib/formatters';
 
 interface BulkFixCategoriesModalProps {
   isOpen: boolean;
@@ -17,13 +18,6 @@ interface BulkFixCategoriesModalProps {
   records: AccountRecord[];
   categories: Category[];
   onRecordsUpdated: (updatedRecords: AccountRecord[]) => void;
-}
-
-function formatCurrency(val: number): string {
-  return new Intl.NumberFormat('en-US', {
-    style: 'currency',
-    currency: 'USD',
-  }).format(Math.abs(val));
 }
 
 export function BulkFixCategoriesModal({
@@ -192,7 +186,7 @@ export function BulkFixCategoriesModal({
                         <span className="text-muted text-sm">
                           {v.count} {v.count === 1 ? 'record' : 'records'} &bull;{' '}
                           {v.netAmount >= 0 ? '+' : '-'}
-                          {formatCurrency(v.netAmount)}
+                          {formatCurrency(Math.abs(v.netAmount))}
                         </span>
                       </button>
                     );
@@ -213,7 +207,7 @@ export function BulkFixCategoriesModal({
                         <span>{r.description || '—'}</span>
                         <span className={r.value >= 0 ? 'text-success' : 'text-danger'}>
                           {r.value >= 0 ? '+' : '-'}
-                          {formatCurrency(r.value)}
+                          {formatCurrency(Math.abs(r.value))}
                         </span>
                       </li>
                     ))}

@@ -12,6 +12,7 @@ import {
 } from '../lib/splitTransaction';
 import type { AccountRecord, Category } from '../lib/types';
 import { DateInput, isoToDisplayDate } from './DateInput';
+import { formatCurrency } from '../lib/formatters';
 
 interface SplitTransactionModalProps {
   isOpen: boolean;
@@ -30,15 +31,6 @@ interface SplitTransactionModalProps {
   onClose: () => void;
   onSaved: (result: { created: AccountRecord[]; updatedOriginal: AccountRecord }) => void;
   onPartialCreated?: (created: AccountRecord[]) => void;
-}
-
-function formatCurrency(val: number): string {
-  const isNegative = val < 0;
-  const formatted = new Intl.NumberFormat('en-US', {
-    style: 'currency',
-    currency: 'USD',
-  }).format(Math.abs(val));
-  return isNegative ? `-${formatted}` : formatted;
 }
 
 export function SplitTransactionModal({

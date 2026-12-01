@@ -9,6 +9,7 @@ import {
   patchAccountRecord,
 } from '../lib/api';
 import { transitionAndDeleteCategory } from '../lib/accountCategories';
+import { formatCurrency } from '../lib/formatters';
 
 interface DeleteCategoryModalProps {
   isOpen: boolean;
@@ -18,15 +19,6 @@ interface DeleteCategoryModalProps {
   allCategories: Category[];
   associatedRecords: AccountRecord[];
   onDeleted: (deletedCategoryId: string, transitionToCategoryId: string | null) => void;
-}
-
-function formatCurrency(val: number): string {
-  const abs = Math.abs(val);
-  const formatted = new Intl.NumberFormat('en-US', {
-    style: 'currency',
-    currency: 'USD',
-  }).format(abs);
-  return val < 0 ? `-${formatted}` : formatted;
 }
 
 export function DeleteCategoryModal({

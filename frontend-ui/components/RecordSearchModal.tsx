@@ -5,6 +5,7 @@ import { AccountRecord, Category } from '../lib/types';
 import { patchAccountRecord, updateAccountRecord } from '../lib/api';
 import { parseNumericSearchQuery, searchAccountRecords } from '../lib/recordSearch';
 import { getAmountColorClass } from '../lib/bills';
+import { formatCurrency } from '../lib/formatters';
 
 interface RecordSearchModalProps {
   isOpen: boolean;
@@ -24,15 +25,6 @@ interface InlineEditDraft {
   entity: string;
   categoryId: string;
   description: string;
-}
-
-function formatCurrency(val: number): string {
-  const isNegative = val < 0;
-  const formatted = new Intl.NumberFormat('en-US', {
-    style: 'currency',
-    currency: 'USD',
-  }).format(Math.abs(val));
-  return isNegative ? `-${formatted}` : formatted;
 }
 
 export function RecordSearchModal({
