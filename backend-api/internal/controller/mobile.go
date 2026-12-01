@@ -63,7 +63,7 @@ func (c *Controller) persistAndSignMobileToken(ctx context.Context, user *models
 		UserID:     user.ID,
 		DeviceHash: deviceHash,
 		ExpiresAt:  exp,
-		CreatedAt:  time.Now().UTC(),
+		CreatedAt:  c.nowUTC(),
 	}
 	if err := c.repo.CreateMobileToken(ctx, record); err != nil {
 		return nil, NewAppError(http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to persist mobile token.")
@@ -87,7 +87,7 @@ func (c *Controller) ValidateActiveMobileToken(ctx context.Context, tokenID, use
 		}
 		return NewAppError(http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to verify mobile token.")
 	}
-	if mt.UserID != userID || mt.RevokedAt != nil || time.Now().UTC().After(mt.ExpiresAt) {
+	if mt.UserID != userID || mt.RevokedAt != nil || c.nowUTC().After(mt.ExpiresAt) {
 		return NewAppError(http.StatusUnauthorized, "TOKEN_REVOKED", "Mobile token is inactive or has been revoked.")
 	}
 	return nil

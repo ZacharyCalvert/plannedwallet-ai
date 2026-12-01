@@ -213,4 +213,3 @@ func (c *Controller) DeleteAccount(ctx context.Context, userID, accountID string
 	trace.LogInfo(ctx, "Account deleted successfully: %s by user: %s", accountID, userID)
 	return nil
 }
-

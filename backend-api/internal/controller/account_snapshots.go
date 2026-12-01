@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -20,13 +19,11 @@ var (
 )
 
 func validateSnapshotDate(dateStr string) error {
-	if strings.TrimSpace(dateStr) == "" {
-		return NewAppError(http.StatusBadRequest, "MISSING_SNAPSHOT_DATE", "snapshot_date is required.")
-	}
-	if _, err := time.Parse("2006-01-02", dateStr); err != nil {
-		return NewAppError(http.StatusBadRequest, "INVALID_SNAPSHOT_DATE", "snapshot_date must be formatted as YYYY-MM-DD.")
-	}
-	return nil
+	return validateRequiredISODate(
+		dateStr,
+		"MISSING_SNAPSHOT_DATE", "snapshot_date is required.",
+		"INVALID_SNAPSHOT_DATE", "snapshot_date must be formatted as YYYY-MM-DD.",
+	)
 }
 
 func (c *Controller) verifySnapshotAccount(ctx context.Context, userID, accountID string, required models.AccessLevel) (*models.Account, error) {

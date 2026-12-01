@@ -34,13 +34,11 @@ func validateAssetValueRequest(value *float64, valueDate string) error {
 	if value == nil {
 		return NewAppError(http.StatusBadRequest, "MISSING_VALUE", "Asset value is required.")
 	}
-	if valueDate == "" {
-		return NewAppError(http.StatusBadRequest, "MISSING_VALUE_DATE", "Asset value date is required.")
-	}
-	if _, err := time.Parse("2006-01-02", valueDate); err != nil {
-		return NewAppError(http.StatusBadRequest, "INVALID_VALUE_DATE", "Invalid date format, expected YYYY-MM-DD.")
-	}
-	return nil
+	return validateRequiredISODate(
+		valueDate,
+		"MISSING_VALUE_DATE", "Asset value date is required.",
+		"INVALID_VALUE_DATE", "Invalid date format, expected YYYY-MM-DD.",
+	)
 }
 
 func verifyAssetOwnership(asset *models.Asset, userID string) error {

@@ -7,13 +7,13 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/gin-gonic/gin"
 	"github.com/plannedwallet/internal/auth"
 	"github.com/plannedwallet/internal/controller"
 	"github.com/plannedwallet/internal/handlers"
 	"github.com/plannedwallet/internal/models"
 	"github.com/plannedwallet/internal/repository"
 	"github.com/plannedwallet/internal/trace"
-	"github.com/gin-gonic/gin"
 )
 
 func setupSettingsRouter(alwaysOn bool) (*gin.Engine, *controller.Controller, *auth.Service) {

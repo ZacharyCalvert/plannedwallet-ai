@@ -22,15 +22,11 @@ func validateQuantity(q *float64) (float64, error) {
 	return *q, nil
 }
 
-func validateAssetDate(dateStr string) (string, error) {
-	trimmed := strings.TrimSpace(dateStr)
-	if trimmed == "" {
-		return time.Now().UTC().Format("2006-01-02"), nil
-	}
-	if _, err := time.Parse("2006-01-02", trimmed); err != nil {
-		return "", NewAppError(http.StatusBadRequest, "INVALID_DATE_FORMAT", "asset_date must be formatted as YYYY-MM-DD.")
-	}
-	return trimmed, nil
+func (c *Controller) validateAssetDate(dateStr string) (string, error) {
+	return validateDefaultedISODate(
+		dateStr, c.nowUTC(),
+		"INVALID_DATE_FORMAT", "asset_date must be formatted as YYYY-MM-DD.",
+	)
 }
 
 func checkAccessLevel(accessLevel, required models.AccessLevel) bool {
@@ -102,7 +98,7 @@ func (c *Controller) AddAccountAsset(ctx context.Context, userID, accountID stri
 	if err != nil {
 		return nil, err
 	}
-	dateStr, err := validateAssetDate(req.AssetDate)
+	dateStr, err := c.validateAssetDate(req.AssetDate)
 	if err != nil {
 		return nil, err
 	}
@@ -161,7 +157,7 @@ func (c *Controller) GetAccountAsset(ctx context.Context, userID, accountID, ide
 	return nil, NewAppError(http.StatusNotFound, "ACCOUNT_ASSET_NOT_FOUND", "Asset not found in account.")
 }
 
-func applyAssetHoldingUpdate(existing *models.AccountAsset, req models.AccountAssetUpdateRequest) error {
+func (c *Controller) applyAssetHoldingUpdate(existing *models.AccountAsset, req models.AccountAssetUpdateRequest) error {
 	if req.Quantity != nil {
 		qty, err := validateQuantity(req.Quantity)
 		if err != nil {
@@ -170,13 +166,13 @@ func applyAssetHoldingUpdate(existing *models.AccountAsset, req models.AccountAs
 		existing.Quantity = qty
 	}
 	if req.AssetDate != "" {
-		dateStr, err := validateAssetDate(req.AssetDate)
+		dateStr, err := c.validateAssetDate(req.AssetDate)
 		if err != nil {
 			return err
 		}
 		existing.AssetDate = dateStr
 	}
-	existing.UpdatedAt = time.Now().UTC()
+	existing.UpdatedAt = c.nowUTC()
 	return nil
 }
 
@@ -192,7 +188,7 @@ func (c *Controller) UpdateAccountAsset(ctx context.Context, userID, accountID, 
 		}
 		return nil, NewAppError(http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to retrieve account asset.")
 	}
-	if err := applyAssetHoldingUpdate(existing, req); err != nil {
+	if err := c.applyAssetHoldingUpdate(existing, req); err != nil {
 		return nil, err
 	}
 	if err := c.repo.UpdateAccountAsset(ctx, existing); err != nil {

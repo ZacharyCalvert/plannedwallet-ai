@@ -22,15 +22,11 @@ func validateStoreLabel(label string) (string, error) {
 	return trimmed, nil
 }
 
-func validateStoreRecordDate(dateStr string) (string, error) {
-	trimmed := strings.TrimSpace(dateStr)
-	if trimmed == "" {
-		return time.Now().UTC().Format("2006-01-02"), nil
-	}
-	if _, err := time.Parse("2006-01-02", trimmed); err != nil {
-		return "", NewAppError(http.StatusBadRequest, "INVALID_DATE_FORMAT", "record_date must be formatted as YYYY-MM-DD.")
-	}
-	return trimmed, nil
+func (c *Controller) validateStoreRecordDate(dateStr string) (string, error) {
+	return validateDefaultedISODate(
+		dateStr, c.nowUTC(),
+		"INVALID_DATE_FORMAT", "record_date must be formatted as YYYY-MM-DD.",
+	)
 }
 
 func (c *Controller) verifyStoreAccount(ctx context.Context, userID, accountID, storeID string, required models.AccessLevel) (*models.AssetStoreDetail, error) {
@@ -51,7 +47,7 @@ func (c *Controller) maybeCreateInitialRecord(ctx context.Context, storeID strin
 	if qty == nil || *qty <= 0 {
 		return nil
 	}
-	recDate, err := validateStoreRecordDate(dateStr)
+	recDate, err := c.validateStoreRecordDate(dateStr)
 	if err != nil {
 		return err
 	}
@@ -182,7 +178,7 @@ func (c *Controller) CreateAssetStoreRecord(ctx context.Context, userID, account
 	if err != nil {
 		return nil, err
 	}
-	recDate, err := validateStoreRecordDate(req.RecordDate)
+	recDate, err := c.validateStoreRecordDate(req.RecordDate)
 	if err != nil {
 		return nil, err
 	}
@@ -252,7 +248,7 @@ func (c *Controller) UpdateAssetStoreRecord(ctx context.Context, userID, account
 		rec.Quantity = qty
 	}
 	if req.RecordDate != nil && strings.TrimSpace(*req.RecordDate) != "" {
-		dateStr, err := validateStoreRecordDate(*req.RecordDate)
+		dateStr, err := c.validateStoreRecordDate(*req.RecordDate)
 		if err != nil {
 			return nil, err
 		}

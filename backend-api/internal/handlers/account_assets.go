@@ -128,13 +128,7 @@ func (h *Handler) GetAssetAccountTrend(c *gin.Context) {
 		return
 	}
 	accountID := c.Param("accountId")
-	var startDate, endDate *string
-	if s := c.Query("start_date"); s != "" {
-		startDate = &s
-	}
-	if e := c.Query("end_date"); e != "" {
-		endDate = &e
-	}
+	startDate, endDate := parseOptionalDateRange(c)
 
 	res, err := h.ctrl.GetAssetAccountTrend(c.Request.Context(), userID, accountID, startDate, endDate)
 	if err != nil {
