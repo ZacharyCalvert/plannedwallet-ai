@@ -15,6 +15,11 @@ import {
   computeYAxisScale,
   formatRollupXAxisLabel,
 } from '../lib/accountTrend';
+import {
+  formatCurrency,
+  formatDateDisplay,
+  formatYAxisCurrency,
+} from '../lib/formatters';
 
 interface AccountBalanceTrendGraphProps {
   records: AccountRecord[];
@@ -45,35 +50,6 @@ const PAD_TOP = 30;
 const PAD_BOTTOM = 45;
 const PLOT_WIDTH = SVG_WIDTH - PAD_LEFT - PAD_RIGHT;
 const PLOT_HEIGHT = SVG_HEIGHT - PAD_TOP - PAD_BOTTOM;
-
-function formatCurrency(val: number): string {
-  const isNegative = val < 0;
-  const abs = Math.abs(val);
-  const formatted = new Intl.NumberFormat('en-US', {
-    style: 'currency',
-    currency: 'USD',
-  }).format(abs);
-  return isNegative ? `-${formatted}` : formatted;
-}
-
-function formatYAxisCurrency(val: number): string {
-  const clean = val === 0 ? 0 : val;
-  const isNegative = clean < 0;
-  const formatted = new Intl.NumberFormat('en-US', {
-    style: 'currency',
-    currency: 'USD',
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 0,
-  }).format(Math.abs(clean));
-  return isNegative ? `-${formatted}` : formatted;
-}
-
-function formatDateDisplay(isoDate: string): string {
-  if (!isoDate) return '';
-  const [y, m, d] = isoDate.split('-').map((n) => parseInt(n, 10));
-  const dateObj = new Date(y, m - 1, d);
-  return dateObj.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-}
 
 function getAccentColor(accountType: string): string {
   const normalized = (accountType || '').toLowerCase();

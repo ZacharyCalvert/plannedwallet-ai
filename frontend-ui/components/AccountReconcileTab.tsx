@@ -18,6 +18,7 @@ import {
   type ReconcileSortConfig,
   type ReconcileSortKey,
 } from '../lib/accountReconcile';
+import { formatCurrency, getTodayDateString } from '../lib/formatters';
 
 interface AccountReconcileTabProps {
   accountId: string;
@@ -27,24 +28,6 @@ interface AccountReconcileTabProps {
   onRecordUpdated: (updated: AccountRecord) => void;
   onReportCreated: (report: ReconcileReport) => void;
   onReportDeleted: (reportId: string) => void;
-}
-
-function getTodayIso(): string {
-  const d = new Date();
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
-}
-
-function formatCurrency(val: number): string {
-  const isNegative = val < 0;
-  const abs = Math.abs(val);
-  const formatted = new Intl.NumberFormat('en-US', {
-    style: 'currency',
-    currency: 'USD',
-  }).format(abs);
-  return isNegative ? `-${formatted}` : formatted;
 }
 
 export function AccountReconcileTab({
@@ -65,7 +48,7 @@ export function AccountReconcileTab({
 
   // New report form state
   const [reportName, setReportName] = useState('');
-  const [reportDate, setReportDate] = useState(getTodayIso());
+  const [reportDate, setReportDate] = useState(getTodayDateString());
   const [startingStr, setStartingStr] = useState('0.00');
   const [endingStr, setEndingStr] = useState('');
   const [cutoffDate, setCutoffDate] = useState('');

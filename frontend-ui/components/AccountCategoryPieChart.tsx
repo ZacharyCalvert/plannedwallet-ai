@@ -9,6 +9,7 @@ import {
   getPieSliceKey,
   PieChartSlice,
 } from '../lib/accountCategories';
+import { formatCurrency } from '../lib/formatters';
 
 interface AccountCategoryPieChartProps {
   records: AccountRecord[];
@@ -22,13 +23,6 @@ const RANGE_OPTIONS: { value: BalanceRange; label: string }[] = [
   { value: '60d', label: '60 Days' },
   { value: '30d', label: '30 Days' },
 ];
-
-function formatCurrency(val: number): string {
-  return new Intl.NumberFormat('en-US', {
-    style: 'currency',
-    currency: 'USD',
-  }).format(val);
-}
 
 interface ArcSegment {
   slice: PieChartSlice;

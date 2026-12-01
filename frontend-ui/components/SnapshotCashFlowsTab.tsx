@@ -12,6 +12,11 @@ import {
   computeRunningNetInvestedByFlowId,
   sortSnapshotFlows,
 } from '../lib/snapshotFlows';
+import {
+  formatCurrency,
+  getTodayDateString,
+  parsePositiveAmount,
+} from '../lib/formatters';
 
 interface SnapshotCashFlowsTabProps {
   accountId: string;
@@ -23,33 +28,6 @@ interface SnapshotCashFlowsTabProps {
 }
 
 type FlowDirection = 'in' | 'out';
-
-function getTodayDateString(): string {
-  const d = new Date();
-  const year = d.getFullYear();
-  const month = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-}
-
-function formatCurrency(val: number): string {
-  const isNegative = val < 0;
-  const abs = Math.abs(val);
-  const formatted = new Intl.NumberFormat('en-US', {
-    style: 'currency',
-    currency: 'USD',
-  }).format(abs);
-  return isNegative ? `-${formatted}` : formatted;
-}
-
-function parsePositiveAmount(amtStr: string): number {
-  const clean = amtStr.replace(/,/g, '').trim();
-  if (!/^\d*(\.\d+)?$/.test(clean) || clean === '') {
-    return NaN;
-  }
-  const num = parseFloat(clean);
-  return num > 0 ? num : NaN;
-}
 
 export function SnapshotCashFlowsTab({
   accountId,

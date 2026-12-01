@@ -12,12 +12,9 @@ import {
 import {
   MAX_NOTIFY_DAYS,
   MIN_NOTIFY_DAYS,
-  formatBillScheduleLabel,
   formatRecurringIntervalLabel,
   getAmountColorClass,
-  getBillDisplayName,
   getDefaultNotifyDays,
-  getEffectiveNotifyDays,
   isValidBillIntervalInput,
   normalizeNegativeBillAmountInput,
   normalizePositiveBillIntervalInput,
@@ -25,152 +22,15 @@ import {
   parseBillAmount,
   sortBillsForDisplay,
 } from '../lib/bills';
-import { DateInput, isoToDisplayDate } from './DateInput';
-
-type ScheduleMode =
-  | 'none'
-  | 'weekday'
-  | 'day_of_period'
-  | 'nth_weekday'
-  | 'month_day'
-  | 'first_fifteenth'
-  | 'fifteenth_last';
-
-const WEEKDAYS = [
-  'sunday',
-  'monday',
-  'tuesday',
-  'wednesday',
-  'thursday',
-  'friday',
-  'saturday',
-];
-
-const MONTHS = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
-];
-
-interface PaneCopyConfig {
-  title: string;
-  description: string;
-  countLabel: string;
-  countSubtext: string;
-  newTitle: string;
-  editTitle: string;
-  newSubtitle: string;
-  editSubtitle: string;
-  namePlaceholder: string;
-  counterpartyLabel: string;
-  counterpartyPlaceholder: string;
-  lastDateLabel: string;
-  emptyAmountErr: string;
-  signAmountErr: string;
-  missingCounterpartyErr: string;
-  nameTooLongErr: string;
-  saveFailedErr: string;
-  deleteFailedErr: string;
-  deletedNotice: string;
-  addSubmitLabel: string;
-  saveSubmitLabel: string;
-  tableHeading: string;
-  firstColumnHeader: string;
-  emptyTableText: string;
-  addedNotice: (label: string) => string;
-  updatedNotice: (label: string) => string;
-}
-
-const COPY_BY_KIND: Record<'bill' | 'income', PaneCopyConfig> = {
-  bill: {
-    title: 'Bills',
-    description: 'Manage recurring bills, due-date schedules, reminder alerts, and one-click account application',
-    countLabel: 'Active Bills',
-    countSubtext: 'Scheduled & tracked',
-    newTitle: 'New Bill',
-    editTitle: 'Edit Bill',
-    newSubtitle: 'Configure recurring schedule, reminder flag, and optional account link',
-    editSubtitle: 'Update bill amount, cadence, schedule, or linked account',
-    namePlaceholder: 'e.g. Electric',
-    counterpartyLabel: 'Recipient',
-    counterpartyPlaceholder: 'e.g. City Electric Utility',
-    lastDateLabel: 'Last Date Paid',
-    emptyAmountErr: 'Please enter a valid non-zero amount (e.g., -125.00).',
-    signAmountErr: 'Bill amount must be negative (e.g., -125.00).',
-    missingCounterpartyErr: 'Recipient is required.',
-    nameTooLongErr: 'Bill Name must be under 20 characters.',
-    saveFailedErr: 'Failed to save bill.',
-    deleteFailedErr: 'Failed to delete bill.',
-    deletedNotice: 'Bill deleted.',
-    addSubmitLabel: 'Add Bill',
-    saveSubmitLabel: 'Save Bill',
-    tableHeading: 'Configured Bills',
-    firstColumnHeader: 'Bill',
-    emptyTableText: 'No bills configured yet. Use the form above to add your first bill.',
-    addedNotice: (label) => `Added bill "${label}".`,
-    updatedNotice: (label) => `Updated bill "${label}".`,
-  },
-  income: {
-    title: 'Income',
-    description: 'Manage recurring income streams, deposit schedules, reminder alerts, and one-click account application',
-    countLabel: 'Active Income',
-    countSubtext: 'Scheduled & tracked',
-    newTitle: 'New Income',
-    editTitle: 'Edit Income',
-    newSubtitle: 'Configure recurring schedule, reminder flag, and optional account link',
-    editSubtitle: 'Update income amount, cadence, schedule, or linked account',
-    namePlaceholder: 'e.g. Paycheck',
-    counterpartyLabel: 'Source',
-    counterpartyPlaceholder: 'e.g. Employer Payroll',
-    lastDateLabel: 'Last Date Received',
-    emptyAmountErr: 'Please enter a valid non-zero amount (e.g., 2,500.00).',
-    signAmountErr: 'Income amount must be positive (e.g., 2,500.00).',
-    missingCounterpartyErr: 'Source is required.',
-    nameTooLongErr: 'Income Name must be under 20 characters.',
-    saveFailedErr: 'Failed to save income.',
-    deleteFailedErr: 'Failed to delete income.',
-    deletedNotice: 'Income deleted.',
-    addSubmitLabel: 'Add Income',
-    saveSubmitLabel: 'Save Income',
-    tableHeading: 'Configured Income',
-    firstColumnHeader: 'Income',
-    emptyTableText: 'No income configured yet. Use the form above to add your first income entry.',
-    addedNotice: (label) => `Added income "${label}".`,
-    updatedNotice: (label) => `Updated income "${label}".`,
-  },
-};
-
-function isRecordSupportedAccount(acc: Account): boolean {
-  const t = (acc.type || '').toLowerCase();
-  return t === 'checking' || t === 'savings' || t === 'credit card' || t === 'credit_card';
-}
-
-function isCashFlowAccount(acc: Account): boolean {
-  const t = (acc.type || '').toLowerCase();
-  return t === 'snapshot' || t === 'asset' || t === 'assets';
-}
-
-function formatCurrency(val: number): string {
-  const isNegative = val < 0;
-  const formatted = new Intl.NumberFormat('en-US', {
-    style: 'currency',
-    currency: 'USD',
-  }).format(Math.abs(val));
-  return isNegative ? `-${formatted}` : formatted;
-}
-
-function capitalize(s: string): string {
-  return s ? s.charAt(0).toUpperCase() + s.slice(1) : '';
-}
+import { DateInput } from './DateInput';
+import {
+  COPY_BY_KIND,
+  isCashFlowAccount,
+  isRecordSupportedAccount,
+  type ScheduleMode,
+} from './recurring/recurringCopy';
+import { RecurringScheduleRuleFields } from './recurring/RecurringScheduleRuleFields';
+import { RecurringScheduleTable } from './recurring/RecurringScheduleTable';
 
 interface RecurringSchedulePaneProps {
   kind: 'bill' | 'income';
@@ -382,12 +242,7 @@ export function RecurringSchedulePane({
       if (scheduleMode === 'day_of_period') {
         return { type: 'day_of_period', scope: 'month', day: Number(dayStr) };
       }
-      return {
-        type: 'nth_weekday',
-        scope: 'month',
-        nth: Number(nthStr),
-        weekday,
-      };
+      return { type: 'nth_weekday', scope: 'month', nth: Number(nthStr), weekday };
     }
     if (scheduleMode === 'day_of_period') {
       return { type: 'day_of_period', scope: 'year', day: Number(dayStr) };
@@ -438,12 +293,16 @@ export function RecurringSchedulePane({
       const trimmedNotify = notifyDaysStr.trim();
       if (trimmedNotify !== '') {
         if (!/^\d+$/.test(trimmedNotify)) {
-          setFormError(`Notify days must be a whole number between ${MIN_NOTIFY_DAYS} and ${MAX_NOTIFY_DAYS}.`);
+          setFormError(
+            `Notify days must be a whole number between ${MIN_NOTIFY_DAYS} and ${MAX_NOTIFY_DAYS}.`
+          );
           return;
         }
         const parsedNotify = parseInt(trimmedNotify, 10);
         if (parsedNotify < MIN_NOTIFY_DAYS || parsedNotify > MAX_NOTIFY_DAYS) {
-          setFormError(`Notify days must be between ${MIN_NOTIFY_DAYS} and ${MAX_NOTIFY_DAYS} days.`);
+          setFormError(
+            `Notify days must be between ${MIN_NOTIFY_DAYS} and ${MAX_NOTIFY_DAYS} days.`
+          );
           return;
         }
         notifyDaysPayload = parsedNotify;
@@ -554,9 +413,7 @@ export function RecurringSchedulePane({
                   value={amountStr}
                   onChange={(e) => {
                     const val = e.target.value;
-                    if (/^[0-9.,-]*$/.test(val)) {
-                      setAmountStr(val);
-                    }
+                    if (/^[0-9.,-]*$/.test(val)) setAmountStr(val);
                   }}
                   onBlur={normalizeAmountOnBlur}
                   className={`amount-input ${amountColorClass}`}
@@ -618,15 +475,11 @@ export function RecurringSchedulePane({
                 required
                 value={intervalStr}
                 onKeyDown={(e) => {
-                  if (['-', '+', 'e', 'E', '.', ','].includes(e.key)) {
-                    e.preventDefault();
-                  }
+                  if (['-', '+', 'e', 'E', '.', ','].includes(e.key)) e.preventDefault();
                 }}
                 onChange={(e) => {
                   const val = e.target.value;
-                  if (isValidBillIntervalInput(val)) {
-                    setIntervalStr(val);
-                  }
+                  if (isValidBillIntervalInput(val)) setIntervalStr(val);
                 }}
                 onBlur={() => setIntervalStr((prev) => normalizePositiveBillIntervalInput(prev))}
               />
@@ -634,164 +487,26 @@ export function RecurringSchedulePane({
 
             <div className="field-group">
               <label htmlFor={`${kind}-last-date`}>{copy.lastDateLabel}</label>
-              <DateInput
-                id={`${kind}-last-date`}
-                value={lastDate}
-                onChange={setLastDate}
-              />
+              <DateInput id={`${kind}-last-date`} value={lastDate} onChange={setLastDate} />
             </div>
           </div>
 
-          <div className="bill-form-grid mt-3">
-            <div className="field-group">
-              <label htmlFor={`${kind}-schedule-mode`}>Schedule Rule</label>
-              <select
-                id={`${kind}-schedule-mode`}
-                value={scheduleMode}
-                onChange={(e) => setScheduleMode(e.target.value as ScheduleMode)}
-              >
-                {frequency === 'bi-monthly' ? (
-                  <>
-                    <option value="first_fifteenth">1st and 15th of month</option>
-                    <option value="fifteenth_last">15th and last day of month</option>
-                  </>
-                ) : (
-                  <>
-                    <option value="none">None (use frequency + last date)</option>
-                    {frequency === 'weekly' && <option value="weekday">Day of week</option>}
-                    {frequency === 'monthly' && (
-                      <>
-                        <option value="day_of_period">Day of month (e.g. 1st, 15th, 31st)</option>
-                        <option value="nth_weekday">Nth weekday of month</option>
-                      </>
-                    )}
-                    {frequency === 'yearly' && (
-                      <>
-                        <option value="month_day">Specific Month &amp; Day</option>
-                        <option value="day_of_period">Day of year (1–366)</option>
-                        <option value="nth_weekday">Nth weekday of year / month</option>
-                      </>
-                    )}
-                  </>
-                )}
-              </select>
-            </div>
-
-            {scheduleMode === 'weekday' && (
-              <div className="field-group">
-                <label htmlFor={`${kind}-weekday`}>Weekday</label>
-                <select
-                  id={`${kind}-weekday`}
-                  value={weekday}
-                  onChange={(e) => setWeekday(e.target.value)}
-                >
-                  {WEEKDAYS.map((wd) => (
-                    <option key={wd} value={wd}>{capitalize(wd)}</option>
-                  ))}
-                </select>
-              </div>
-            )}
-
-            {scheduleMode === 'day_of_period' && (
-              <div className="field-group">
-                <label htmlFor={`${kind}-day-of-period`}>
-                  {frequency === 'yearly' ? 'Day of Year (1–366)' : 'Day of Month (1–31, 31 = Last)'}
-                </label>
-                <input
-                  id={`${kind}-day-of-period`}
-                  type="number"
-                  min={1}
-                  max={frequency === 'yearly' ? 366 : 31}
-                  required
-                  value={dayStr}
-                  onChange={(e) => setDayStr(e.target.value)}
-                />
-              </div>
-            )}
-
-            {scheduleMode === 'month_day' && (
-              <>
-                <div className="field-group">
-                  <label htmlFor={`${kind}-month`}>Month</label>
-                  <select
-                    id={`${kind}-month`}
-                    value={monthStr}
-                    onChange={(e) => setMonthStr(e.target.value)}
-                  >
-                    {MONTHS.map((mName, idx) => (
-                      <option key={mName} value={String(idx + 1)}>{mName}</option>
-                    ))}
-                  </select>
-                </div>
-                <div className="field-group">
-                  <label htmlFor={`${kind}-month-day`}>Day</label>
-                  <input
-                    id={`${kind}-month-day`}
-                    type="number"
-                    min={1}
-                    max={31}
-                    required
-                    value={dayStr}
-                    onChange={(e) => setDayStr(e.target.value)}
-                  />
-                </div>
-              </>
-            )}
-
-            {scheduleMode === 'nth_weekday' && (
-              <>
-                <div className="field-group">
-                  <label htmlFor={`${kind}-nth`}>Occurrence</label>
-                  <select
-                    id={`${kind}-nth`}
-                    value={nthStr}
-                    onChange={(e) => setNthStr(e.target.value)}
-                  >
-                    <option value="1">1st</option>
-                    <option value="2">2nd</option>
-                    <option value="3">3rd</option>
-                    <option value="4">4th</option>
-                    <option value="5">5th</option>
-                    <option value="-1">Last</option>
-                  </select>
-                </div>
-                <div className="field-group">
-                  <label htmlFor={`${kind}-nth-weekday`}>Weekday</label>
-                  <select
-                    id={`${kind}-nth-weekday`}
-                    value={weekday}
-                    onChange={(e) => setWeekday(e.target.value)}
-                  >
-                    {WEEKDAYS.map((wd) => (
-                      <option key={wd} value={wd}>{capitalize(wd)}</option>
-                    ))}
-                  </select>
-                </div>
-                {frequency === 'yearly' && (
-                  <div className="field-group">
-                    <label htmlFor={`${kind}-yearly-month`}>Specific Month (Optional)</label>
-                    <select
-                      id={`${kind}-yearly-month`}
-                      value={useYearlyNthMonth ? monthStr : ''}
-                      onChange={(e) => {
-                        if (!e.target.value) {
-                          setUseYearlyNthMonth(false);
-                        } else {
-                          setUseYearlyNthMonth(true);
-                          setMonthStr(e.target.value);
-                        }
-                      }}
-                    >
-                      <option value="">Any month in year (1st..53rd)</option>
-                      {MONTHS.map((mName, idx) => (
-                        <option key={mName} value={String(idx + 1)}>{mName}</option>
-                      ))}
-                    </select>
-                  </div>
-                )}
-              </>
-            )}
-          </div>
+          <RecurringScheduleRuleFields
+            kind={kind}
+            frequency={frequency}
+            scheduleMode={scheduleMode}
+            weekday={weekday}
+            nthStr={nthStr}
+            dayStr={dayStr}
+            monthStr={monthStr}
+            useYearlyNthMonth={useYearlyNthMonth}
+            onScheduleModeChange={setScheduleMode}
+            onWeekdayChange={setWeekday}
+            onNthChange={setNthStr}
+            onDayChange={setDayStr}
+            onMonthChange={setMonthStr}
+            onUseYearlyNthMonthChange={setUseYearlyNthMonth}
+          />
 
           <div className="bill-form-grid mt-3">
             <div className="field-group">
@@ -821,9 +536,7 @@ export function RecurringSchedulePane({
 
             {!isIncome && allowTransfers && (
               <div className="field-group">
-                <label htmlFor={`${kind}-transfer-account`}>
-                  Transfer To (Optional)
-                </label>
+                <label htmlFor={`${kind}-transfer-account`}>Transfer To (Optional)</label>
                 <select
                   id={`${kind}-transfer-account`}
                   value={accountId ? transferAccountId : ''}
@@ -833,9 +546,7 @@ export function RecurringSchedulePane({
                     setTransferAccountId(nextDest);
                     if (nextDest && !counterparty.trim()) {
                       const destAcc = accountById.get(nextDest);
-                      if (destAcc) {
-                        setCounterparty(destAcc.name);
-                      }
+                      if (destAcc) setCounterparty(destAcc.name);
                     }
                   }}
                 >
@@ -863,7 +574,8 @@ export function RecurringSchedulePane({
                 <option value="">Uncategorized</option>
                 {categories.map((c) => (
                   <option key={c.id} value={c.id}>
-                    {c.name}{c.is_default ? ' (Default)' : ''}
+                    {c.name}
+                    {c.is_default ? ' (Default)' : ''}
                   </option>
                 ))}
               </select>
@@ -889,11 +601,7 @@ export function RecurringSchedulePane({
                   onChange={(e) => {
                     const checked = e.target.checked;
                     setReminder(checked);
-                    if (checked) {
-                      setNotifyDaysStr(String(getDefaultNotifyDays(frequency)));
-                    } else {
-                      setNotifyDaysStr('');
-                    }
+                    setNotifyDaysStr(checked ? String(getDefaultNotifyDays(frequency)) : '');
                   }}
                 />
                 <span>Reminder alert</span>
@@ -916,15 +624,11 @@ export function RecurringSchedulePane({
                     value={notifyDaysStr}
                     style={{ width: '76px', minWidth: '76px', flex: '0 0 76px' }}
                     onKeyDown={(e) => {
-                      if (['-', '+', 'e', 'E', '.', ','].includes(e.key)) {
-                        e.preventDefault();
-                      }
+                      if (['-', '+', 'e', 'E', '.', ','].includes(e.key)) e.preventDefault();
                     }}
                     onChange={(e) => {
                       const val = e.target.value;
-                      if (val === '' || /^\d+$/.test(val)) {
-                        setNotifyDaysStr(val);
-                      }
+                      if (val === '' || /^\d+$/.test(val)) setNotifyDaysStr(val);
                     }}
                   />
                   <span className="text-sm text-muted" style={{ whiteSpace: 'nowrap' }}>
@@ -966,151 +670,24 @@ export function RecurringSchedulePane({
         </form>
       </section>
 
-      <section className="records-table-section">
-        <div className="section-title-row">
-          <h3>{copy.tableHeading} <span className="records-count-badge">{items.length}</span></h3>
-        </div>
-        <div className="records-table-container">
-          <table className="records-table">
-            <thead>
-              <tr>
-                <th>{copy.firstColumnHeader}</th>
-                <th style={{ textAlign: 'right' }}>Amount</th>
-                <th>Schedule</th>
-                <th>Next Due</th>
-                <th>{copy.lastDateLabel}</th>
-                <th>Account / Category</th>
-                <th>Reminder</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {sortedItems.length === 0 ? (
-                <tr>
-                  <td colSpan={8} className="records-empty">
-                    {copy.emptyTableText}
-                  </td>
-                </tr>
-              ) : (
-                sortedItems.map((item) => {
-                  const isApplying = applyingId === item.id;
-                  const isConfirming = confirmDeleteId === item.id;
-                  const isDeleting = deletingId === item.id;
-                  const accName = item.account_id ? accountNameById.get(item.account_id) : null;
-                  const transferAcc = item.transfer_account_id
-                    ? accountById.get(item.transfer_account_id) || null
-                    : null;
-                  const catName = item.category_id ? categoryNameById.get(item.category_id) : null;
-                  return (
-                    <tr key={item.id} className={editingId === item.id ? 'record-row-selected' : ''}>
-                      <td>
-                        <div className="font-semibold">{getBillDisplayName(item)}</div>
-                        {item.name && item.name.trim() !== '' && (
-                          <div className="text-sm">{item.entity}</div>
-                        )}
-                        {item.description && (
-                          <div className="text-muted text-sm">{item.description}</div>
-                        )}
-                      </td>
-                      <td
-                        className={item.amount < 0 ? 'amount-negative td-amount' : 'amount-positive td-amount'}
-                        style={{ textAlign: 'right' }}
-                      >
-                        {formatCurrency(item.amount)}
-                      </td>
-                      <td>{formatBillScheduleLabel(item)}</td>
-                      <td>
-                        <div className="bill-due-cell">
-                          <span>
-                            {item.next_due_date ? isoToDisplayDate(item.next_due_date) : '—'}
-                          </span>
-                          <span className={`badge-bill-status badge-due-${item.due_status}`}>
-                            {capitalize(item.due_status)}
-                          </span>
-                        </div>
-                      </td>
-                      <td>
-                        {item.last_date_applied ? isoToDisplayDate(item.last_date_applied) : <span className="text-muted">Never</span>}
-                      </td>
-                      <td>
-                        {accName ? (
-                          <div>
-                            <div>{accName}</div>
-                            {allowTransfers && transferAcc && (
-                              <div className="text-sm font-medium" style={{ color: 'var(--primary)' }}>
-                                → {transferAcc.name}
-                                {isCashFlowAccount(transferAcc) ? ' (Money In)' : ''}
-                              </div>
-                            )}
-                            <div className="text-muted text-sm">{catName || 'Uncategorized'}</div>
-                          </div>
-                        ) : (
-                          <span className="text-muted">Unlinked</span>
-                        )}
-                      </td>
-                      <td>
-                        {item.reminder ? `On (${getEffectiveNotifyDays(item)}d)` : 'Off'}
-                        {item.earmark && (
-                          <div className="text-xs text-muted">Earmarked</div>
-                        )}
-                      </td>
-                      <td>
-                        {isConfirming ? (
-                          <div className="delete-confirm-actions">
-                            <button
-                              type="button"
-                              className="btn-secondary btn-sm"
-                              onClick={() => setConfirmDeleteId(null)}
-                              disabled={isDeleting}
-                            >
-                              Cancel
-                            </button>
-                            <button
-                              type="button"
-                              className="btn-danger-outline btn-sm"
-                              onClick={() => handleConfirmDelete(item.id)}
-                              disabled={isDeleting}
-                            >
-                              {isDeleting ? 'Deleting...' : 'Confirm'}
-                            </button>
-                          </div>
-                        ) : (
-                          <div className="bill-row-actions">
-                            {item.account_id && (
-                              <button
-                                type="button"
-                                className="btn-primary btn-sm"
-                                disabled={isApplying}
-                                onClick={() => onApply(item)}
-                              >
-                                {isApplying ? 'Applying...' : 'Apply'}
-                              </button>
-                            )}
-                            <button
-                              type="button"
-                              className="btn-secondary btn-sm"
-                              onClick={() => startEdit(item)}
-                            >
-                              Edit
-                            </button>
-                            <button
-                              type="button"
-                              className="btn-danger-outline btn-sm"
-                              onClick={() => setConfirmDeleteId(item.id)}
-                            >
-                              Delete
-                            </button>
-                          </div>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
-      </section>
+      <RecurringScheduleTable
+        copy={copy}
+        sortedItems={sortedItems}
+        totalCount={items.length}
+        editingId={editingId}
+        applyingId={applyingId}
+        confirmDeleteId={confirmDeleteId}
+        deletingId={deletingId}
+        allowTransfers={allowTransfers}
+        accountById={accountById}
+        accountNameById={accountNameById}
+        categoryNameById={categoryNameById}
+        onApply={onApply}
+        onStartEdit={startEdit}
+        onRequestDelete={setConfirmDeleteId}
+        onCancelDelete={() => setConfirmDeleteId(null)}
+        onConfirmDelete={handleConfirmDelete}
+      />
     </div>
   );
 }

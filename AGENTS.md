@@ -4,9 +4,10 @@
 - **Back-End Development**: Written in Go (Golang) using the Gin web framework and `pq` / `pgx` driver for PostgreSQL.
 - **Front-End Development**: Written in React using Next.js.
 - **Database**: PostgreSQL for persistence, accompanied by a full in-memory repository implementation (`MemoryRepository`) for unit testing without external database dependencies.
-- **Function Constraints**:
+- **Function & File Constraints**:
   - Maximum function length: **40 lines**.
   - Maximum cyclomatic complexity per function: **6**.
+  - Maximum production file length: **500 lines** for backend Go (`internal/**/*.go`) and frontend `lib/**/*.ts`; **650 lines** for React components (`components/**/*.tsx`) (see Section 7 for soft warnings and refactoring triggers).
 - **Observability**: User operations and API interactions log using W3C Trace Context (`traceparent` header). All HTTP requests require the `X-Client-ID` header.
 - **Integration Tests**: Integration tests in `itests` execute against a backend with a completely fresh (wiped) database every time (`make refresh` or removing `./data` before test runs).
 - **No Registered Business / Brand Names**: Avoid adding registered business, financial institution, or trademarked company names in the codebase. This applies to UI placeholders, input labels, descriptions, sample data, mocks, seed fixtures, unit tests, integration tests, OpenAPI contracts, and documentation. Apply preference to generic, descriptive, or fictional names (e.g., "Primary Everyday Checking", "Emergency Reserve Savings", "Day Trading Portfolio", "Brokerage Snapshot", "Supermarket", "Corner Grocery", "Employer Payroll").
@@ -111,7 +112,7 @@ All account endpoints enforce permissions via the `account_access` table:
 ---
 
 ## 6. Guidelines for AI Agents & Developers
-1. **Maintain In-Memory & Postgres Parity**: Every repository method implemented in `postgres.go` must also be implemented in `memory.go` with identical semantics and error types (`ErrNotFound`, `ErrConflict`), ensuring unit tests run fast and independently.
+1. **Maintain In-Memory & Postgres Parity**: Every repository method implemented in `*_postgres.go` must also be implemented in its matching `*_memory.go` file with identical semantics and error types (`ErrNotFound`, `ErrConflict`), ensuring unit tests run fast and independently.
 2. **Strict Function Size & Complexity Limits**:
    - Every function must remain $\le 40$ lines.
    - Cyclomatic complexity must remain $\le 6$.
@@ -141,5 +142,31 @@ All account endpoints enforce permissions via the `account_access` table:
     - Basic users (`subscriber: false`) have core functionality, while premium quality-of-life features (such as the **Today's Numbers** daily updates workflow) are gated behind `subscriber === true` and hidden/disabled when `subscriber` is `false`.
 11. **Track Future Mobile Updates in `MOBILE_UPDATES_NEEDED.md`**:
     - Native iOS development is paused on a separate branch pending developer licensing. Whenever you change backend API contracts, validation rules, payloads, or add/change user-facing web UI workflows in `main`, append or update an entry in `MOBILE_UPDATES_NEEDED.md` describing the API changes, breaking changes, and corresponding mobile UI work required once mobile development resumes.
+
+---
+
+## 7. File Length Limits & Proactive Refactoring Triggers
+
+To keep the codebase readable, testable, and aligned with DRY and SOLID principles, enforce the following file-size limits and proactively pause to propose a refactoring discussion whenever a threshold is crossed:
+
+### Maximum Production File Length Limits
+*(Excludes `*_test.go`, `*.test.ts`, `init.sql`, and `schema.yml`.)*
+- **Backend Go (`backend-api/internal/**/*.go`)**:
+  - **Soft Warning**: **400 lines** — Flag in your response when a change pushes a file past 400 lines and note a natural domain split.
+  - **Hard Cap**: **500 lines** — Do not grow a production `.go` file past 500 lines without proposing and executing a domain/helper split first.
+- **Frontend TypeScript Modules (`frontend-ui/lib/**/*.ts`)**:
+  - **Soft Warning**: **350 lines**
+  - **Hard Cap**: **500 lines** — Split by domain (e.g., `lib/api/*.ts`) and re-export from a barrel if needed.
+- **Frontend React Components (`frontend-ui/components/**/*.tsx`)**:
+  - **Soft Warning**: **450 lines** — Flag when a component accumulates multiple forms, tabs, modals, or inline chart rendering.
+  - **Hard Cap**: **650 lines** — Decompose into focused child components (e.g., `components/<feature>/*Tab.tsx`, `*Form.tsx`, `*Table.tsx`, `*Chart.tsx`) and extract pure calculations into `frontend-ui/lib/*.ts` with unit tests.
+  - *(Legacy files currently between 650–740 lines — e.g., `Dashboard.tsx`, `RecurringSchedulePane.tsx`, `CsvUploadModal.tsx`, `SnapshotAccountDetail.tsx` — must not grow further; any feature work touching them should trigger a quick decomposition first.)*
+
+### DRY & SOLID Refactoring Triggers (Proactively Raise with the User)
+Initiate a short refactoring check-in whenever any of the following occurs:
+1. **Rule of Three (DRY)**: A non-trivial helper, formatter, validation check, query parser, or UI pattern is about to be duplicated a **3rd time** — extract it into a shared module (`frontend-ui/lib/formatters.ts`, `backend-api/internal/controller/validation.go`, `backend-api/internal/handlers/query_helpers.go`, etc.) with unit tests instead of copying it.
+2. **Domain / Sub-Interface Growth (ISP)**: Adding a new backend persistence domain must define a dedicated sub-interface in `internal/repository/repository.go` composed into `Repository`, with matching `<domain>_postgres.go` and `<domain>_memory.go` files.
+3. **Component Responsibility Drift (SRP)**: A React component manages **3+ independent forms/modals/tabs** or mixes **pure math/data transforms (>40 lines)** with JSX — move the pure logic into `frontend-ui/lib/` (unit-tested) and split UI sub-views into child components.
+4. **Hard-to-Test Dependencies (DIP)**: New time-dependent or external-IO backend logic must accept injectable seams (such as `Controller.nowUTC()` via `SetClock`) rather than calling `time.Now()` directly.
 
 
