@@ -156,12 +156,8 @@ func (p *PostgresRepository) DeleteReconcileReport(ctx context.Context, accountI
 	if err != nil {
 		return err
 	}
-	cnt, err := res.RowsAffected()
-	if err != nil {
+	if err := checkRowsAffected(res); err != nil {
 		return err
-	}
-	if cnt == 0 {
-		return ErrNotFound
 	}
 	return tx.Commit()
 }

@@ -73,11 +73,12 @@ func (c *Controller) verifyReconcileAccount(ctx context.Context, userID, account
 }
 
 func validateReconcileRequest(req models.ReconcileReportCreateRequest) error {
-	if strings.TrimSpace(req.ReportDate) == "" {
-		return NewAppError(http.StatusBadRequest, "INVALID_REPORT_DATE", "report_date is required.")
-	}
-	if _, err := time.Parse("2006-01-02", req.ReportDate); err != nil {
-		return NewAppError(http.StatusBadRequest, "INVALID_REPORT_DATE", "report_date must be formatted as YYYY-MM-DD.")
+	if err := validateRequiredISODate(
+		req.ReportDate,
+		"INVALID_REPORT_DATE", "report_date is required.",
+		"INVALID_REPORT_DATE", "report_date must be formatted as YYYY-MM-DD.",
+	); err != nil {
+		return err
 	}
 	if req.StartingBalance == nil || req.EndingBalance == nil {
 		return NewAppError(http.StatusBadRequest, "INVALID_BALANCE", "starting_balance and ending_balance are required.")

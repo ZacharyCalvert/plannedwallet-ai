@@ -21,13 +21,11 @@ var (
 )
 
 func validateSnapshotFlowDate(dateStr string) error {
-	if strings.TrimSpace(dateStr) == "" {
-		return NewAppError(http.StatusBadRequest, "MISSING_FLOW_DATE", "flow_date is required.")
-	}
-	if _, err := time.Parse("2006-01-02", dateStr); err != nil {
-		return NewAppError(http.StatusBadRequest, "INVALID_FLOW_DATE", "flow_date must be formatted as YYYY-MM-DD.")
-	}
-	return nil
+	return validateRequiredISODate(
+		dateStr,
+		"MISSING_FLOW_DATE", "flow_date is required.",
+		"INVALID_FLOW_DATE", "flow_date must be formatted as YYYY-MM-DD.",
+	)
 }
 
 func validateSnapshotFlowAmount(amount *float64) error {

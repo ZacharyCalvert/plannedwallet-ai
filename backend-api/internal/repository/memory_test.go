@@ -745,8 +745,8 @@ func TestMemoryRepo_RecurringTransactionsLifecycleAndCascades(t *testing.T) {
 	rt := &models.RecurringTransaction{
 		ID: "rt-1", UserID: u1, AccountID: &acc.ID, CategoryID: &cat.ID,
 		Amount: -120.50, LastDateApplied: &applied, Frequency: models.RecurringFrequencyMonthly, Interval: 6,
-		Schedule:   &models.RecurringSchedule{Type: models.RecurringScheduleTypeDayOfPeriod, Scope: models.RecurringScheduleScopeMonth, Day: &day},
-		Name:       "Electric", Entity: "Electric Utility", Description: "Monthly power bill", Reminder: true,
+		Schedule: &models.RecurringSchedule{Type: models.RecurringScheduleTypeDayOfPeriod, Scope: models.RecurringScheduleScopeMonth, Day: &day},
+		Name:     "Electric", Entity: "Electric Utility", Description: "Monthly power bill", Reminder: true,
 		NotifyDays: &notifyDays, Earmark: true, CreatedAt: now, UpdatedAt: now,
 	}
 	if err := repo.CreateRecurringTransaction(ctx, rt); err != nil {
@@ -1162,7 +1162,3 @@ func TestMemoryRepo_TokenVersionAndTOTPStepReplay(t *testing.T) {
 		t.Fatalf("expected newer step 101 to succeed: %v", err)
 	}
 }
-
-
-
-

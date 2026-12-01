@@ -19,17 +19,7 @@ import (
 var ErrRecurringTransactionNotFound = NewAppError(http.StatusNotFound, "RECURRING_TRANSACTION_NOT_FOUND", "Recurring transaction not found.")
 
 func parseOptionalDateStr(raw *string, code, msg string) (*string, error) {
-	if raw == nil {
-		return nil, nil
-	}
-	trimmed := strings.TrimSpace(*raw)
-	if trimmed == "" {
-		return nil, nil
-	}
-	if _, err := time.Parse("2006-01-02", trimmed); err != nil {
-		return nil, NewAppError(http.StatusBadRequest, code, msg)
-	}
-	return &trimmed, nil
+	return validateOptionalISODate(raw, code, msg)
 }
 
 func (c *Controller) verifyWritableRecordAccount(ctx context.Context, userID, accountID string) (*models.Account, error) {
@@ -92,24 +82,24 @@ func toRecurringTransactionResponse(rt *models.RecurringTransaction, refNow time
 		AccountID:         rt.AccountID,
 		TransferAccountID: rt.TransferAccountID,
 		CategoryID:        rt.CategoryID,
-		Amount:          rt.Amount,
-		LastDateApplied: rt.LastDateApplied,
-		Frequency:       rt.Frequency,
-		Interval:        rt.Interval,
-		Schedule:        rt.Schedule,
-		Name:            rt.Name,
-		Entity:          rt.Entity,
-		Description:     rt.Description,
-		Reminder:        rt.Reminder,
-		NotifyDays:      rt.NotifyDays,
-		Earmark:         rt.Earmark,
-		CycleStartDate:  cycleStartStr,
-		EarmarkedAmount: earmarkedAmt,
-		NextDueDate:     nextDue,
-		DueStatus:       status,
-		DaysUntilDue:    daysUntil,
-		CreatedAt:       rt.CreatedAt,
-		UpdatedAt:       rt.UpdatedAt,
+		Amount:            rt.Amount,
+		LastDateApplied:   rt.LastDateApplied,
+		Frequency:         rt.Frequency,
+		Interval:          rt.Interval,
+		Schedule:          rt.Schedule,
+		Name:              rt.Name,
+		Entity:            rt.Entity,
+		Description:       rt.Description,
+		Reminder:          rt.Reminder,
+		NotifyDays:        rt.NotifyDays,
+		Earmark:           rt.Earmark,
+		CycleStartDate:    cycleStartStr,
+		EarmarkedAmount:   earmarkedAmt,
+		NextDueDate:       nextDue,
+		DueStatus:         status,
+		DaysUntilDue:      daysUntil,
+		CreatedAt:         rt.CreatedAt,
+		UpdatedAt:         rt.UpdatedAt,
 	}
 }
 
@@ -212,13 +202,13 @@ func (c *Controller) validateAndBuildRecurring(ctx context.Context, userID, id s
 		Interval: interval, Schedule: sched, Name: name, Entity: entity,
 		Description: strings.TrimSpace(req.Description),
 		Reminder:    reminder, NotifyDays: notifyDays, Earmark: earmark,
-		CreatedAt: createdAt, UpdatedAt: time.Now().UTC(),
+		CreatedAt: createdAt, UpdatedAt: c.nowUTC(),
 	}, nil
 }
 
 // CreateRecurringTransaction creates a new recurring transaction owned by userID.
 func (c *Controller) CreateRecurringTransaction(ctx context.Context, userID string, req models.RecurringTransactionRequest) (*models.RecurringTransactionResponse, error) {
-	now := time.Now().UTC()
+	now := c.nowUTC()
 	rt, err := c.validateAndBuildRecurring(ctx, userID, uuid.New().String(), req, now, nil)
 	if err != nil {
 		return nil, err
@@ -239,7 +229,7 @@ func (c *Controller) ListRecurringTransactions(ctx context.Context, userID strin
 	if err != nil {
 		return nil, NewAppError(http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to list recurring transactions.")
 	}
-	now := time.Now().UTC()
+	now := c.nowUTC()
 	res := make([]models.RecurringTransactionResponse, 0, len(items))
 	for _, rt := range items {
 		res = append(res, toRecurringTransactionResponse(rt, now))
@@ -271,7 +261,7 @@ func (c *Controller) GetRecurringTransaction(ctx context.Context, userID, recurr
 		}
 		return nil, NewAppError(http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to retrieve recurring transaction.")
 	}
-	res := toRecurringTransactionResponse(rt, time.Now().UTC())
+	res := toRecurringTransactionResponse(rt, c.nowUTC())
 	return &res, nil
 }
 
@@ -295,7 +285,7 @@ func (c *Controller) UpdateRecurringTransaction(ctx context.Context, userID, rec
 		return nil, NewAppError(http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to update recurring transaction.")
 	}
 	trace.LogInfo(ctx, "Updated recurring transaction %s for user %s", recurringID, userID)
-	res := toRecurringTransactionResponse(updated, time.Now().UTC())
+	res := toRecurringTransactionResponse(updated, c.nowUTC())
 	return &res, nil
 }
 
@@ -392,7 +382,7 @@ func (c *Controller) ApplyRecurringTransactionToAccount(ctx context.Context, use
 	if err != nil {
 		return nil, err
 	}
-	now := time.Now().UTC()
+	now := c.nowUTC()
 	applyDate, dateCleared, err := parseRecurringApplyDates(req, now)
 	if err != nil {
 		return nil, err

@@ -1544,5 +1544,3 @@ func TestPerspectivesAPI_ViewIncludesAssetTrend(t *testing.T) {
 		t.Fatalf("expected CurrentTotalValue 2000 and matching final trend point, got total=%.2f trend=%+v", view.CurrentTotalValue, view.Trend)
 	}
 }
-
-

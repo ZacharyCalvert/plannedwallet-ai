@@ -139,14 +139,7 @@ func (p *PostgresRepository) UpdateRecurringTransaction(ctx context.Context, rt 
 	if err != nil {
 		return err
 	}
-	cnt, err := res.RowsAffected()
-	if err != nil {
-		return err
-	}
-	if cnt == 0 {
-		return ErrNotFound
-	}
-	return nil
+	return checkRowsAffected(res)
 }
 
 // DeleteRecurringTransaction deletes a user-owned recurring transaction row.
@@ -155,14 +148,7 @@ func (p *PostgresRepository) DeleteRecurringTransaction(ctx context.Context, use
 	if err != nil {
 		return err
 	}
-	cnt, err := res.RowsAffected()
-	if err != nil {
-		return err
-	}
-	if cnt == 0 {
-		return ErrNotFound
-	}
-	return nil
+	return checkRowsAffected(res)
 }
 
 func insertCheckingRecordTx(ctx context.Context, tx *sql.Tx, rec *models.CheckingRecord) error {
@@ -212,14 +198,7 @@ func updateRecurringAppliedTx(ctx context.Context, tx *sql.Tx, rt *models.Recurr
 	if err != nil {
 		return err
 	}
-	cnt, err := res.RowsAffected()
-	if err != nil {
-		return err
-	}
-	if cnt == 0 {
-		return ErrNotFound
-	}
-	return nil
+	return checkRowsAffected(res)
 }
 
 // ApplyRecurringTransactionToAccount inserts the source checking record, any paired destination

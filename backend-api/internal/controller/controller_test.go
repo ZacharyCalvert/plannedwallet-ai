@@ -1457,5 +1457,3 @@ func TestAssetStoreLabelReuse_Controller(t *testing.T) {
 	})
 	assertAppErrorStatus(t, errUpdateDup, http.StatusConflict)
 }
-
-

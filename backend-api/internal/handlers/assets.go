@@ -138,13 +138,7 @@ func (h *Handler) ListAssetValues(c *gin.Context) {
 	}
 	assetID := c.Param("assetId")
 
-	var startDatePtr, endDatePtr *string
-	if s := c.Query("start_date"); s != "" {
-		startDatePtr = &s
-	}
-	if e := c.Query("end_date"); e != "" {
-		endDatePtr = &e
-	}
+	startDatePtr, endDatePtr := parseOptionalDateRange(c)
 
 	res, err := h.ctrl.ListAssetValues(c.Request.Context(), userID, assetID, startDatePtr, endDatePtr)
 	if err != nil {

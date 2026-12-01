@@ -103,12 +103,8 @@ func (p *PostgresRepository) CompleteAccountRecovery(ctx context.Context, userID
 	if err != nil {
 		return err
 	}
-	rows, err := res.RowsAffected()
-	if err != nil {
+	if err := checkRowsAffectedOr(res, ErrConflict); err != nil {
 		return err
-	}
-	if rows == 0 {
-		return ErrConflict
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE users SET password_hash = $1, totp_secret = $2, token_version = token_version + 1, last_totp_step = 0 WHERE id = $3`, newPasswordHash, newTOTPSecret, userID); err != nil {
 		return err
