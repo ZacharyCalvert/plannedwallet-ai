@@ -831,3 +831,108 @@ def test_password_change_negative_cases_preserve_password(api_context: APIReques
     assert orig_login.status == 200, f"Original password should remain valid, got {orig_login.text()}"
     cleanup_hdr = {"Authorization": f"Bearer {orig_login.json()['access_token']}"}
     assert api_context.delete(f"/api/v1/users/{user['username']}", headers=cleanup_hdr).status == 204
+
+
+def test_session_downgrade_token_exchange(api_context: APIRequestContext):
+    """Test: Parameterized downgrade token exchange forces basic session with no upgrade path until re-login."""
+    user = generate_user_data(prefix="downgrade")
+    create_res = api_context.post("/api/v1/users", data=user)
+    assert create_res.status == 201, f"Create user failed: {create_res.text()}"
+    totp_secret = create_res.json()["totp_secret"]
+
+    def login() -> str:
+        res = api_context.post(
+            f"/api/v1/users/{user['username']}/token",
+            data={"password": user["password"], "totp_code": compute_totp_code(totp_secret)},
+        )
+        assert res.status == 200, f"Login failed: {res.text()}"
+        return res.json()["access_token"]
+
+    initial_token = login()
+    initial_hdr = {"Authorization": f"Bearer {initial_token}"}
+    initial_claims = decode_jwt_unverified(initial_token)
+    expected_sub = os.getenv("SUBSCRIBER_ALWAYS_ON", "false").lower() == "true"
+    assert initial_claims.get("subscriber") is expected_sub
+
+    # Create a snapshot account to verify premium /flows enforcement
+    snap_res = api_context.post(
+        "/api/v1/accounts",
+        data={"name": "Brokerage Valuation", "type": "snapshot", "description": "Portfolio snapshot"},
+        headers=initial_hdr,
+    )
+    assert snap_res.status == 201, f"Create snapshot failed: {snap_res.text()}"
+    snap_id = snap_res.json()["id"]
+
+    # Reject invalid query parameter and unknown JSON field
+    bad_q = api_context.post(
+        f"/api/v1/users/{user['username']}/token/refresh?downgrade=notabool",
+        headers=initial_hdr,
+    )
+    assert bad_q.status == 400, f"Expected 400 on invalid query param, got {bad_q.status}"
+
+    bad_body = api_context.post(
+        f"/api/v1/users/{user['username']}/token/refresh",
+        headers=initial_hdr,
+        data={"upgrade": True},
+    )
+    assert bad_body.status == 400, f"Expected 400 on unknown JSON field, got {bad_body.status}"
+
+    # Downgrade current session via JSON parameter {"downgrade": true}
+    dg_res = api_context.post(
+        f"/api/v1/users/{user['username']}/token/refresh",
+        headers=initial_hdr,
+        data={"downgrade": True},
+    )
+    assert dg_res.status == 200, f"Downgrade refresh failed: {dg_res.text()}"
+    dg_token = dg_res.json()["access_token"]
+    dg_hdr = {"Authorization": f"Bearer {dg_token}"}
+    assert decode_jwt_unverified(dg_token).get("subscriber") is False
+
+    # Subsequent refreshes (no body and {"downgrade": false}) must stay subscriber=false (no upgrade path)
+    refresh_empty = api_context.post(
+        f"/api/v1/users/{user['username']}/token/refresh",
+        headers=dg_hdr,
+    )
+    assert refresh_empty.status == 200, f"Empty refresh after downgrade failed: {refresh_empty.text()}"
+    assert decode_jwt_unverified(refresh_empty.json()["access_token"]).get("subscriber") is False
+
+    refresh_false = api_context.post(
+        f"/api/v1/users/{user['username']}/token/refresh",
+        headers=dg_hdr,
+        data={"downgrade": False},
+    )
+    assert refresh_false.status == 200, f"downgrade=false refresh failed: {refresh_false.text()}"
+    assert decode_jwt_unverified(refresh_false.json()["access_token"]).get("subscriber") is False
+
+    # Premium endpoints reject the downgraded session with 403 PREMIUM_REQUIRED (even under SUBSCRIBER_ALWAYS_ON=true)
+    settings_res = api_context.get(
+        f"/api/v1/users/{user['username']}/settings",
+        headers=dg_hdr,
+    )
+    assert settings_res.status == 403, f"Expected 403 on settings with downgraded token, got {settings_res.status}"
+    assert settings_res.json().get("error") == "PREMIUM_REQUIRED"
+
+    flows_res = api_context.get(
+        f"/api/v1/accounts/{snap_id}/flows",
+        headers=dg_hdr,
+    )
+    assert flows_res.status == 403, f"Expected 403 on flows with downgraded token, got {flows_res.status}"
+    assert flows_res.json().get("error") == "PREMIUM_REQUIRED"
+
+    # Standard non-premium account read continues to succeed normally
+    acc_list = api_context.get("/api/v1/accounts", headers=dg_hdr)
+    assert acc_list.status == 200, f"Expected 200 listing accounts on basic session, got {acc_list.status}"
+
+    # Re-authenticating with password + TOTP restores expected subscriber tier
+    relogin_token = login()
+    assert decode_jwt_unverified(relogin_token).get("subscriber") is expected_sub
+    relogin_hdr = {"Authorization": f"Bearer {relogin_token}"}
+    if expected_sub:
+        restored_settings = api_context.get(
+            f"/api/v1/users/{user['username']}/settings",
+            headers=relogin_hdr,
+        )
+        assert restored_settings.status == 200, f"Expected 200 on settings after re-login, got {restored_settings.status}"
+
+    # Cleanup
+    assert api_context.delete(f"/api/v1/users/{user['username']}", headers=relogin_hdr).status == 204

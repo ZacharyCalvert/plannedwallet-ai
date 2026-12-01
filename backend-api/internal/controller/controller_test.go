@@ -246,6 +246,68 @@ func TestRefreshToken_ValidAndForbiddenCases(t *testing.T) {
 	assertAppErrorStatus(t, err, http.StatusNotFound)
 }
 
+func TestRefreshToken_DowngradeAndNoUpgradePath(t *testing.T) {
+	ctrl, repo := setupController()
+	ctrl.SetSubscriberAlwaysOn(true)
+	ctx := context.Background()
+	authSvc := auth.NewService("test-secret-123456", 900)
+
+	userRes, err := ctrl.RegisterUser(ctx, models.UserRegistrationRequest{
+		Username: "downgrade_user", Email: "downgrade@example.com", Password: "ValidPassword123!",
+	})
+	if err != nil {
+		t.Fatalf("register failed: %v", err)
+	}
+	_ = repo.CreateSubscription(ctx, &models.Subscription{
+		ID: "sub-dg-1", UserID: userRes.ID, PaidDate: "2026-01-01", SubscriberEnds: "2099-12-31",
+	})
+	snapAcc, err := ctrl.CreateAccount(ctx, userRes.ID, models.AccountCreationRequest{
+		Name: "Brokerage Snapshot", Type: "snapshot", Description: "Valuation tracker",
+	})
+	if err != nil {
+		t.Fatalf("create snapshot account failed: %v", err)
+	}
+
+	// Downgrade refresh forces subscriber=false even with active subscription and subscriberAlwaysOn=true
+	premCtx := auth.WithSessionSubscriber(ctx, true)
+	downgraded, err := ctrl.RefreshToken(premCtx, userRes.ID, "downgrade_user", true)
+	if err != nil {
+		t.Fatalf("downgrade refresh failed: %v", err)
+	}
+	dgClaims, err := authSvc.ValidateToken(downgraded.AccessToken)
+	if err != nil || dgClaims.Subscriber {
+		t.Fatalf("expected subscriber=false after downgrade, got %+v err=%v", dgClaims, err)
+	}
+
+	// Subsequent refreshes using the downgraded session context stay subscriber=false (no upgrade path)
+	downgradedCtx := auth.WithSessionSubscriber(ctx, false)
+	again, err := ctrl.RefreshToken(downgradedCtx, userRes.ID, "downgrade_user")
+	if err != nil {
+		t.Fatalf("subsequent refresh failed: %v", err)
+	}
+	againClaims, err := authSvc.ValidateToken(again.AccessToken)
+	if err != nil || againClaims.Subscriber {
+		t.Fatalf("expected subsequent refresh to remain subscriber=false, got %+v err=%v", againClaims, err)
+	}
+
+	// Premium-gated endpoints reject downgraded session with 403 PREMIUM_REQUIRED
+	_, err = ctrl.GetUserSettings(downgradedCtx, userRes.ID, "downgrade_user")
+	assertAppErrorStatus(t, err, http.StatusForbidden)
+	_, err = ctrl.ListAccountSnapshotFlows(downgradedCtx, userRes.ID, snapAcc.ID, nil, nil)
+	assertAppErrorStatus(t, err, http.StatusForbidden)
+
+	// Fresh password + TOTP login restores subscriber=true
+	code, _ := auth.GenerateCode(userRes.TOTPSecret, time.Now().Unix()/30)
+	relogin, err := ctrl.ExchangePasswordForToken(ctx, "downgrade_user", "ValidPassword123!", code)
+	if err != nil {
+		t.Fatalf("re-login failed: %v", err)
+	}
+	reloginClaims, err := authSvc.ValidateToken(relogin.AccessToken)
+	if err != nil || !reloginClaims.Subscriber {
+		t.Fatalf("expected re-login to restore subscriber=true, got %+v err=%v", reloginClaims, err)
+	}
+}
+
 func TestAccountAndCheckingRecordWorkflow(t *testing.T) {
 	ctrl, _ := setupController()
 	ctx := context.Background()

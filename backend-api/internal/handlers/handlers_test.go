@@ -315,6 +315,172 @@ func TestRefreshTokenEndpoint(t *testing.T) {
 	}
 }
 
+func TestRefreshTokenDowngradeEndpoint(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	r.Use(trace.Middleware())
+	r.Use(cors.Middleware())
+	r.Use(gin.Recovery())
+
+	repo := repository.NewMemoryRepository()
+	captcha.SetCustomStore(captcha.NewRepoStore(repo))
+	authService := auth.NewService("test-secret-key-12345", auth.DefaultExpirationSeconds)
+	ctrl := controller.NewController(repo, authService)
+	ctrl.SetSubscriberAlwaysOn(true)
+	h := handlers.NewHandler(ctrl, authService)
+	h.RegisterRoutes(r)
+
+	// Register and sign in as premium user
+	regBody, _ := json.Marshal(models.UserRegistrationRequest{
+		Username: "prem_dg", Email: "prem_dg@example.com", Password: "Password123!",
+	})
+	wReg := httptest.NewRecorder()
+	reqReg := newTestRequest(http.MethodPost, "/api/v1/users", bytes.NewReader(regBody))
+	reqReg.Header.Set("Content-Type", "application/json")
+	r.ServeHTTP(wReg, reqReg)
+	var regRes models.UserResponse
+	_ = json.Unmarshal(wReg.Body.Bytes(), &regRes)
+
+	login := func() string {
+		code, _ := auth.GenerateCode(regRes.TOTPSecret, time.Now().Unix()/30)
+		tokBody, _ := json.Marshal(models.TokenExchangeRequest{Password: "Password123!", TOTPCode: code})
+		w := httptest.NewRecorder()
+		req := newTestRequest(http.MethodPost, "/api/v1/users/prem_dg/token", bytes.NewReader(tokBody))
+		req.Header.Set("Content-Type", "application/json")
+		r.ServeHTTP(w, req)
+		if w.Code != http.StatusOK {
+			t.Fatalf("login failed %d: %s", w.Code, w.Body.String())
+		}
+		var tr models.TokenResponse
+		_ = json.Unmarshal(w.Body.Bytes(), &tr)
+		return tr.AccessToken
+	}
+
+	premToken := login()
+	claims, _ := authService.ValidateToken(premToken)
+	if !claims.Subscriber {
+		t.Fatalf("expected initial login token to have subscriber=true")
+	}
+
+	// Create a snapshot account while premium
+	accBody, _ := json.Marshal(models.AccountCreationRequest{
+		Name:        "Portfolio Snapshot",
+		Type:        "snapshot",
+		Description: "Portfolio valuation tracker",
+	})
+	wAcc := httptest.NewRecorder()
+	reqAcc := newTestRequest(http.MethodPost, "/api/v1/accounts", bytes.NewReader(accBody))
+	reqAcc.Header.Set("Content-Type", "application/json")
+	reqAcc.Header.Set("Authorization", "Bearer "+premToken)
+	r.ServeHTTP(wAcc, reqAcc)
+	if wAcc.Code != http.StatusCreated {
+		t.Fatalf("expected 201 creating snapshot account, got %d: %s", wAcc.Code, wAcc.Body.String())
+	}
+	var snapAcc models.AccountResponse
+	_ = json.Unmarshal(wAcc.Body.Bytes(), &snapAcc)
+
+	// Invalid query param and unknown JSON field are rejected with 400
+	wBadQ := httptest.NewRecorder()
+	reqBadQ := newTestRequest(http.MethodPost, "/api/v1/users/prem_dg/token/refresh?downgrade=notabool", nil)
+	reqBadQ.Header.Set("Authorization", "Bearer "+premToken)
+	r.ServeHTTP(wBadQ, reqBadQ)
+	if wBadQ.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for invalid downgrade query param, got %d", wBadQ.Code)
+	}
+
+	wBadBody := httptest.NewRecorder()
+	reqBadBody := newTestRequest(http.MethodPost, "/api/v1/users/prem_dg/token/refresh", strings.NewReader(`{"upgrade":true}`))
+	reqBadBody.Header.Set("Content-Type", "application/json")
+	reqBadBody.Header.Set("Authorization", "Bearer "+premToken)
+	r.ServeHTTP(wBadBody, reqBadBody)
+	if wBadBody.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for unknown refresh field, got %d", wBadBody.Code)
+	}
+
+	// Downgrade via JSON body {"downgrade": true}
+	wDG := httptest.NewRecorder()
+	reqDG := newTestRequest(http.MethodPost, "/api/v1/users/prem_dg/token/refresh", strings.NewReader(`{"downgrade":true}`))
+	reqDG.Header.Set("Content-Type", "application/json")
+	reqDG.Header.Set("Authorization", "Bearer "+premToken)
+	r.ServeHTTP(wDG, reqDG)
+	if wDG.Code != http.StatusOK {
+		t.Fatalf("expected 200 on downgrade refresh, got %d: %s", wDG.Code, wDG.Body.String())
+	}
+	var dgRes models.TokenResponse
+	_ = json.Unmarshal(wDG.Body.Bytes(), &dgRes)
+	dgClaims, _ := authService.ValidateToken(dgRes.AccessToken)
+	if dgClaims.Subscriber {
+		t.Fatalf("expected downgraded JWT to have subscriber=false")
+	}
+
+	// Subsequent refresh (empty body and {"downgrade":false}) stays subscriber=false
+	for _, body := range []string{"", `{"downgrade":false}`} {
+		var rdr io.Reader
+		if body != "" {
+			rdr = strings.NewReader(body)
+		}
+		wNext := httptest.NewRecorder()
+		reqNext := newTestRequest(http.MethodPost, "/api/v1/users/prem_dg/token/refresh", rdr)
+		if body != "" {
+			reqNext.Header.Set("Content-Type", "application/json")
+		}
+		reqNext.Header.Set("Authorization", "Bearer "+dgRes.AccessToken)
+		r.ServeHTTP(wNext, reqNext)
+		if wNext.Code != http.StatusOK {
+			t.Fatalf("expected 200 on subsequent refresh (%s), got %d", body, wNext.Code)
+		}
+		var nextRes models.TokenResponse
+		_ = json.Unmarshal(wNext.Body.Bytes(), &nextRes)
+		nextClaims, _ := authService.ValidateToken(nextRes.AccessToken)
+		if nextClaims.Subscriber {
+			t.Fatalf("expected subsequent refresh (%s) to preserve subscriber=false", body)
+		}
+	}
+
+	// Premium-only endpoints reject downgraded token with 403 PREMIUM_REQUIRED
+	for _, path := range []string{
+		"/api/v1/users/prem_dg/settings",
+		fmt.Sprintf("/api/v1/accounts/%s/flows", snapAcc.ID),
+	} {
+		wForb := httptest.NewRecorder()
+		reqForb := newTestRequest(http.MethodGet, path, nil)
+		reqForb.Header.Set("Authorization", "Bearer "+dgRes.AccessToken)
+		r.ServeHTTP(wForb, reqForb)
+		if wForb.Code != http.StatusForbidden || !strings.Contains(wForb.Body.String(), "PREMIUM_REQUIRED") {
+			t.Fatalf("expected 403 PREMIUM_REQUIRED on %s with downgraded token, got %d: %s", path, wForb.Code, wForb.Body.String())
+		}
+	}
+
+	// Query parameter ?downgrade=true also downgrades a fresh premium session
+	wQueryDG := httptest.NewRecorder()
+	reqQueryDG := newTestRequest(http.MethodPost, "/api/v1/users/prem_dg/token/refresh?downgrade=true", nil)
+	reqQueryDG.Header.Set("Authorization", "Bearer "+premToken)
+	r.ServeHTTP(wQueryDG, reqQueryDG)
+	if wQueryDG.Code != http.StatusOK {
+		t.Fatalf("expected 200 on query downgrade refresh, got %d", wQueryDG.Code)
+	}
+	var qRes models.TokenResponse
+	_ = json.Unmarshal(wQueryDG.Body.Bytes(), &qRes)
+	qClaims, _ := authService.ValidateToken(qRes.AccessToken)
+	if qClaims.Subscriber {
+		t.Fatalf("expected ?downgrade=true JWT to have subscriber=false")
+	}
+
+	// Fresh re-login restores subscriber=true and premium endpoint access
+	reloginTok := login()
+	reloginClaims, _ := authService.ValidateToken(reloginTok)
+	if !reloginClaims.Subscriber {
+		t.Fatalf("expected re-login JWT to restore subscriber=true")
+	}
+	wSet := httptest.NewRecorder()
+	reqSet := newTestRequest(http.MethodGet, "/api/v1/users/prem_dg/settings", nil)
+	reqSet.Header.Set("Authorization", "Bearer "+reloginTok)
+	r.ServeHTTP(wSet, reqSet)
+	if wSet.Code != http.StatusOK {
+		t.Fatalf("expected 200 on settings after re-login, got %d: %s", wSet.Code, wSet.Body.String())
+	}
+}
+
 func TestAccountCreation(t *testing.T) {
 	r, _ := setupTestRouter()
 	token := registerAndGetToken(t, r, "testuser1", "testuser1@example.com", "Password123!")

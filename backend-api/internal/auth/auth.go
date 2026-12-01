@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"context"
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/hex"
@@ -188,6 +189,24 @@ func (s *Service) extractBearerClaims(c *gin.Context) (*Claims, bool) {
 	return claims, true
 }
 
+type contextKey int
+
+const sessionSubscriberContextKey contextKey = iota
+
+// WithSessionSubscriber stores the authenticated JWT's subscriber claim in ctx.
+func WithSessionSubscriber(ctx context.Context, subscriber bool) context.Context {
+	return context.WithValue(ctx, sessionSubscriberContextKey, subscriber)
+}
+
+// SessionSubscriberFromContext returns the JWT's subscriber claim when present in ctx.
+func SessionSubscriberFromContext(ctx context.Context) (bool, bool) {
+	if ctx == nil {
+		return false, false
+	}
+	val, ok := ctx.Value(sessionSubscriberContextKey).(bool)
+	return val, ok
+}
+
 func setContextClaims(c *gin.Context, claims *Claims) {
 	c.Set("userID", claims.UserID)
 	c.Set("username", claims.Username)
@@ -196,6 +215,7 @@ func setContextClaims(c *gin.Context, claims *Claims) {
 	c.Set("tokenVersion", claims.TokenVersion)
 	c.Set("tokenID", claims.ID)
 	c.Set("tokenLimitation", claims.Limitation)
+	c.Request = c.Request.WithContext(WithSessionSubscriber(c.Request.Context(), claims.Subscriber))
 }
 
 // Middleware enforces full-scope Bearer JWT authentication and rejects limited tokens (e.g., mobile tokens).

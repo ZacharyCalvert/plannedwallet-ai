@@ -59,6 +59,12 @@ type TokenExchangeRequest struct {
 	TOTPCode string `json:"totp_code" binding:"required"`
 }
 
+// TokenRefreshRequest holds optional parameters for exchanging an active JWT for a new JWT.
+// Setting Downgrade to true issues a basic (subscriber=false) session token with no in-session upgrade path.
+type TokenRefreshRequest struct {
+	Downgrade bool `json:"downgrade,omitempty"`
+}
+
 // TokenResponse contains the issued JWT access token.
 type TokenResponse struct {
 	AccessToken string `json:"access_token"`

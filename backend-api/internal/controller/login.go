@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/plannedwallet/internal/auth"
 	"github.com/plannedwallet/internal/models"
 	"github.com/plannedwallet/internal/repository"
 	"github.com/plannedwallet/internal/trace"
@@ -39,14 +40,24 @@ func (c *Controller) authenticateUser(ctx context.Context, username, password, t
 }
 
 func (c *Controller) resolveSubscriberStatus(ctx context.Context, userID string) (bool, error) {
+	if sessionSub, ok := auth.SessionSubscriberFromContext(ctx); ok && !sessionSub {
+		return false, nil
+	}
 	if c.subscriberAlwaysOn {
 		return true, nil
 	}
 	return c.repo.IsUserSubscriber(ctx, userID)
 }
 
-func (c *Controller) issueTokenForUser(ctx context.Context, user *models.User, action string) (*models.TokenResponse, error) {
-	isSubscriber, err := c.resolveSubscriberStatus(ctx, user.ID)
+func (c *Controller) resolveTokenSubscriber(ctx context.Context, userID string, forceDowngrade bool) (bool, error) {
+	if forceDowngrade {
+		return false, nil
+	}
+	return c.resolveSubscriberStatus(ctx, userID)
+}
+
+func (c *Controller) issueTokenForUser(ctx context.Context, user *models.User, action string, forceDowngrade bool) (*models.TokenResponse, error) {
+	isSubscriber, err := c.resolveTokenSubscriber(ctx, user.ID, forceDowngrade)
 	if err != nil {
 		trace.LogError(ctx, err, "Error checking subscriber status for: %s", user.Username)
 		return nil, NewAppError(http.StatusInternalServerError, "INTERNAL_ERROR", "Error checking subscriber status.")
@@ -75,7 +86,7 @@ func (c *Controller) ExchangePasswordForToken(ctx context.Context, username, pas
 	if err != nil {
 		return nil, err
 	}
-	return c.issueTokenForUser(ctx, user, "Token exchange")
+	return c.issueTokenForUser(ctx, user, "Token exchange", false)
 }
 
 func (c *Controller) verifyAuthenticatedTargetUser(ctx context.Context, userID, targetUsername, forbiddenMsg string) (*models.User, error) {
@@ -97,10 +108,16 @@ func (c *Controller) verifyAuthenticatedTargetUser(ctx context.Context, userID, 
 }
 
 // RefreshToken exchanges an existing valid JWT for a freshly signed JWT for the same user.
-func (c *Controller) RefreshToken(ctx context.Context, userID, targetUsername string) (*models.TokenResponse, error) {
+// Passing downgrade=true forces subscriber=false on the new token with no in-session upgrade path.
+func (c *Controller) RefreshToken(ctx context.Context, userID, targetUsername string, downgrade ...bool) (*models.TokenResponse, error) {
 	user, err := c.verifyAuthenticatedTargetUser(ctx, userID, targetUsername, "Cannot refresh token for another user.")
 	if err != nil {
 		return nil, err
 	}
-	return c.issueTokenForUser(ctx, user, "Token refresh")
+	forceDowngrade := len(downgrade) > 0 && downgrade[0]
+	action := "Token refresh"
+	if forceDowngrade {
+		action = "Token downgrade refresh"
+	}
+	return c.issueTokenForUser(ctx, user, action, forceDowngrade)
 }

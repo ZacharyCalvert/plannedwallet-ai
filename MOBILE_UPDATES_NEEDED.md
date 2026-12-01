@@ -87,3 +87,12 @@ This file tracks API contract updates, validation changes, and web UI workflows 
 - **Required Mobile UI Changes**:
   - Add `transferAccountId: String?` (`transfer_account_id`) to Swift `RecurringTransaction` / `RecurringTransactionRequest` DTOs and preserve it on `"Mark Paid"` / bill edits even when lapsed.
   - Show the **"Transfer To (Optional)"** picker and `Source → Destination` badge on Bills only when `subscriber == true`.
+
+### 8. Session Downgrade Token Exchange & Tier Pill Indicator
+- **Backend / API Changes (`POST /api/v1/users/{username}/token/refresh`)**:
+  - Extended `POST /api/v1/users/{username}/token/refresh` with an optional downgrade parameter (`?downgrade=true` query param or JSON body `{"downgrade": true}`; unknown JSON fields are rejected with `400 BAD_REQUEST`).
+  - Issuing a downgraded JWT sets `subscriber: false` for the rest of the session. There is **no in-session upgrade path**: subsequent token refreshes preserve `subscriber: false`, and all premium-gated endpoints (`/users/{username}/settings`, `/accounts/{accountId}/flows*`, recurring transfers) return `403 PREMIUM_REQUIRED` until the user signs out and re-authenticates with password + TOTP.
+- **Required Mobile UI Changes**:
+  - Display a session tier pill (**Premium** gold / **Basic** green) near the signed-in username indicator.
+  - On the Account Settings screen (alongside Change Password), show a **"Hide Premium Features"** action only when JWT `subscriber == true`, with a confirmation alert explaining that downgrading hides premium features for the current session and requires signing out and signing back in to reclaim premium features.
+  - On confirmation, call `POST /api/v1/users/{username}/token/refresh` with `{"downgrade": true}`, replace the active session JWT, and immediately hide premium-only UI elements.

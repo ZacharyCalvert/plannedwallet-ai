@@ -45,17 +45,26 @@ export async function loginUser(
 
 export async function refreshToken(
   username: string,
-  token: string
+  token: string,
+  options?: { downgrade?: boolean }
 ): Promise<string> {
   const data = await apiRequest<{ access_token: string }>(
     `/api/v1/users/${encodeURIComponent(username)}/token/refresh`,
     {
       method: 'POST',
       token,
+      body: options?.downgrade ? { downgrade: true } : undefined,
       fallbackError: 'Failed to refresh access token',
     }
   );
   return data.access_token;
+}
+
+export async function downgradeSessionToBasic(
+  username: string,
+  token: string
+): Promise<string> {
+  return refreshToken(username, token, { downgrade: true });
 }
 
 export async function fetchUserProfile(
