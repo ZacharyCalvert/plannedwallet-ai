@@ -127,16 +127,11 @@ export function AccountRecordForm({
   };
 
   useEffect(() => {
-    if (focusTrigger > 0 || localFocusCounter > 0) {
-      focusAmountInput();
-      const raf = requestAnimationFrame(focusAmountInput);
-      const timer = setTimeout(focusAmountInput, 60);
-      return () => {
-        cancelAnimationFrame(raf);
-        clearTimeout(timer);
-      };
-    }
-  }, [focusTrigger, localFocusCounter]);
+    const raf = requestAnimationFrame(focusAmountInput);
+    return () => {
+      cancelAnimationFrame(raf);
+    };
+  }, [accountId, focusTrigger, localFocusCounter]);
 
   const amountColorClass = getAmountColorClass(amount);
   const parsedEntryAmount = parseAmount(amount);

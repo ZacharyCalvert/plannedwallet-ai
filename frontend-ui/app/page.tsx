@@ -14,6 +14,7 @@ import {
   subscribeMaintenanceWarning,
 } from '../lib/maintenance';
 import { subscribePolicyRequired } from '../lib/policyAgreement';
+import { clearSessionCache, invalidateCashFlows } from '../lib/dataCache';
 import { Banner } from '../components/Banner';
 import { AuthCenter } from '../components/AuthCenter';
 import { Dashboard } from '../components/Dashboard';
@@ -111,6 +112,7 @@ function AppShell() {
     if (remainingMs === null) return;
 
     const expireSession = () => {
+      clearSessionCache();
       setSession(null);
       setSessionNotice('Your session expired after 15 minutes of inactivity. Please sign in again.');
     };
@@ -127,6 +129,7 @@ function AppShell() {
   }, [session]);
 
   const handleAuthSuccess = (username: string, token: string) => {
+    clearSessionCache();
     setSessionNotice('');
     setPolicyRequired(!isJwtTermsApproved(token));
     setSession({ username, token });
@@ -138,16 +141,21 @@ function AppShell() {
   };
 
   const handleSessionTokenChange = (nextToken: string) => {
+    if (!isJwtSubscriber(nextToken)) {
+      invalidateCashFlows();
+    }
     setSession((prev) => (prev ? { ...prev, token: nextToken } : prev));
   };
 
   const handleSignOut = () => {
+    clearSessionCache();
     setSessionNotice('');
     setPolicyRequired(false);
     setSession(null);
   };
 
   const handleUserDeleted = () => {
+    clearSessionCache();
     setSessionNotice('Your user account and all associated records have been permanently deleted.');
     setPolicyRequired(false);
     setSession(null);

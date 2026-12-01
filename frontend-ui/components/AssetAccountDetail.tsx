@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Account,
   AccountSnapshotFlow,
@@ -9,6 +9,19 @@ import {
   AssetAccountTrendPoint,
   AssetStore,
 } from '../lib/types';
+import {
+  AssetAccountCacheBundle,
+  accountFlowsKey,
+  assetBundleKey,
+  assetsCatalogKey,
+  invalidateAccountData,
+  invalidateAllAssetAccounts,
+  invalidateAllPerspectives,
+  peekAccountFlows,
+  peekAssetBundle,
+  peekAssetsCatalog,
+  sessionDataCache,
+} from '../lib/dataCache';
 import { AssetTrendGraph } from './AssetTrendGraph';
 import { SnapshotCashFlowsTab } from './SnapshotCashFlowsTab';
 import { formatCurrency } from '../lib/formatters';
@@ -68,12 +81,16 @@ export function AssetAccountDetail({
   onTogglePin,
 }: AssetAccountDetailProps) {
   const isSubscriber = isJwtSubscriber(token);
-  const [stores, setStores] = useState<AssetStore[]>([]);
-  const [summary, setSummary] = useState<AssetAccountSummary | null>(null);
-  const [trendPoints, setTrendPoints] = useState<AssetAccountTrendPoint[]>([]);
-  const [flows, setFlows] = useState<AccountSnapshotFlow[]>([]);
-  const [allAssets, setAllAssets] = useState<Asset[]>([]);
-  const [loading, setLoading] = useState(true);
+  const initialBundle = peekAssetBundle(account.id);
+  const initialCatalog = peekAssetsCatalog();
+  const initialFlows = isSubscriber ? peekAccountFlows(account.id) : undefined;
+  const [stores, setStores] = useState<AssetStore[]>(() => initialBundle?.stores ?? []);
+  const [summary, setSummary] = useState<AssetAccountSummary | null>(() => initialBundle?.summary ?? null);
+  const [trendPoints, setTrendPoints] = useState<AssetAccountTrendPoint[]>(() => initialBundle?.trendPoints ?? []);
+  const [flows, setFlows] = useState<AccountSnapshotFlow[]>(() => initialFlows ?? []);
+  const [allAssets, setAllAssets] = useState<Asset[]>(() => initialCatalog ?? []);
+  const [loading, setLoading] = useState(() => !initialBundle);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
@@ -82,10 +99,25 @@ export function AssetAccountDetail({
     isValidAssetTab(urlTab) ? urlTab : 'classes'
   );
   const [initialTabSet, setInitialTabSet] = useState(() => isValidAssetTab(urlTab));
-  const [hasAnyAssetValue, setHasAnyAssetValue] = useState(false);
+  const [hasAnyAssetValue, setHasAnyAssetValue] = useState(() => initialBundle?.hasAnyAssetValue ?? false);
   const [hasAnyQuantityRecord, setHasAnyQuantityRecord] = useState(false);
-  const [selectedAssetForValues, setSelectedAssetForValues] = useState('');
-  const [selectedStoreIdForRecords, setSelectedStoreIdForRecords] = useState('');
+  const [selectedAssetForValues, setSelectedAssetForValues] = useState(() => initialCatalog?.[0]?.id ?? '');
+  const [selectedStoreIdForRecords, setSelectedStoreIdForRecords] = useState(() => initialBundle?.stores?.[0]?.id ?? '');
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  const updateFlows = (updater: (prev: AccountSnapshotFlow[]) => AccountSnapshotFlow[]) => {
+    setFlows((prev) => {
+      const next = updater(prev);
+      sessionDataCache.set(accountFlowsKey(account.id), next);
+      return next;
+    });
+  };
 
   const selectTab = (nextTab: AssetTab, replace = false) => {
     setActiveTab(nextTab);
@@ -99,63 +131,130 @@ export function AssetAccountDetail({
     }
   }, [urlTab]);
 
-  const loadData = async (silent = false) => {
-    if (!silent) setLoading(true);
+  const applyLoadedState = (
+    bundle: AssetAccountCacheBundle,
+    safeCatalog: Asset[],
+    safeFlows: AccountSnapshotFlow[]
+  ) => {
+    if (!mountedRef.current) return;
+    setStores(bundle.stores);
+    setSummary(bundle.summary);
+    setTrendPoints(bundle.trendPoints);
+    setHasAnyAssetValue(bundle.hasAnyAssetValue);
+    setAllAssets(safeCatalog);
+    setFlows(safeFlows);
+
+    if (bundle.stores.length > 0 && !selectedStoreIdForRecords) {
+      setSelectedStoreIdForRecords(bundle.stores[0].id);
+    }
+    if (safeCatalog.length > 0 && !selectedAssetForValues) {
+      setSelectedAssetForValues(safeCatalog[0].id);
+    }
+    if (!initialTabSet) {
+      const defaultTab: AssetTab =
+        bundle.stores.length > 0 || safeCatalog.length > 0 ? 'storage' : 'classes';
+      selectTab(defaultTab, true);
+      setInitialTabSet(true);
+    }
+  };
+
+  const fetchFreshAssetBundle = async (safeCatalog: Asset[]): Promise<AssetAccountCacheBundle> => {
+    const [storesData, sumData, trendData] = await Promise.all([
+      fetchAssetStores(token, account.id).catch(() => []),
+      fetchAssetAccountSummary(token, account.id).catch(() => null),
+      fetchAssetAccountTrend(token, account.id).catch(() => []),
+    ]);
+    const safeStores = Array.isArray(storesData) ? storesData : [];
+    const safeTrend = Array.isArray(trendData) ? trendData : [];
+    let anyValFound = safeStores.some(
+      (s) => Boolean(s.latest_value_date) || (typeof s.latest_value === 'number' && s.latest_value > 0)
+    );
+    if (!anyValFound && safeCatalog.length > 0) {
+      const valChecks = await Promise.all(
+        safeCatalog.map((a) => fetchAssetValues(token, a.id).catch(() => []))
+      );
+      anyValFound = valChecks.some((history) => Array.isArray(history) && history.length > 0);
+    }
+    return { stores: safeStores, summary: sumData, trendPoints: safeTrend, hasAnyAssetValue: anyValFound };
+  };
+
+  const loadData = async (silent = false, force = false) => {
+    const hasCached = Boolean(peekAssetBundle(account.id));
+    if (force && !silent) {
+      setRefreshing(true);
+    } else if (!silent && !hasCached) {
+      setLoading(true);
+    }
     setError('');
     try {
-      const [storesData, sumData, trendData, catalogData, flowsData] = await Promise.all([
-        fetchAssetStores(token, account.id).catch(() => []),
-        fetchAssetAccountSummary(token, account.id).catch(() => null),
-        fetchAssetAccountTrend(token, account.id).catch(() => []),
-        fetchAssets(token).catch(() => []),
-        isSubscriber
-          ? fetchAccountSnapshotFlows(token, account.id).catch(() => [])
-          : Promise.resolve([]),
-      ]);
-      const safeStores = Array.isArray(storesData) ? storesData : [];
-      const safeTrend = Array.isArray(trendData) ? trendData : [];
-      const safeCatalog = Array.isArray(catalogData) ? catalogData : [];
-      const safeFlows = Array.isArray(flowsData) ? flowsData : [];
-
-      setStores(safeStores);
-      setSummary(sumData);
-      setTrendPoints(safeTrend);
-      setAllAssets(safeCatalog);
-      setFlows(safeFlows);
-
-      let anyValFound = safeStores.some(
-        (s) => Boolean(s.latest_value_date) || (typeof s.latest_value === 'number' && s.latest_value > 0)
+      const safeCatalog = await sessionDataCache.fetchSWR(
+        assetsCatalogKey(),
+        () => fetchAssets(token).then((d) => (Array.isArray(d) ? d : [])),
+        {
+          force,
+          onUpdate: (fresh) => {
+            if (mountedRef.current) setAllAssets(fresh);
+          },
+        }
       );
-      if (!anyValFound && safeCatalog.length > 0) {
-        const valChecks = await Promise.all(
-          safeCatalog.map((a) => fetchAssetValues(token, a.id).catch(() => []))
-        );
-        anyValFound = valChecks.some((history) => Array.isArray(history) && history.length > 0);
-      }
-      setHasAnyAssetValue(anyValFound);
-
-      if (safeStores.length > 0 && !selectedStoreIdForRecords) {
-        setSelectedStoreIdForRecords(safeStores[0].id);
-      }
-      if (safeCatalog.length > 0 && !selectedAssetForValues) {
-        setSelectedAssetForValues(safeCatalog[0].id);
-      }
-      if (!initialTabSet) {
-        const defaultTab: AssetTab =
-          safeStores.length > 0 || safeCatalog.length > 0 ? 'storage' : 'classes';
-        selectTab(defaultTab, true);
-        setInitialTabSet(true);
+      const [bundle, safeFlows] = await Promise.all([
+        sessionDataCache.fetchSWR(
+          assetBundleKey(account.id),
+          () => fetchFreshAssetBundle(safeCatalog),
+          {
+            force,
+            onUpdate: (fresh) => {
+              if (!mountedRef.current) return;
+              setStores(fresh.stores);
+              setSummary(fresh.summary);
+              setTrendPoints(fresh.trendPoints);
+              setHasAnyAssetValue(fresh.hasAnyAssetValue);
+            },
+          }
+        ),
+        isSubscriber
+          ? sessionDataCache.fetchSWR(
+              accountFlowsKey(account.id),
+              () => fetchAccountSnapshotFlows(token, account.id).then((d) => (Array.isArray(d) ? d : [])),
+              {
+                force,
+                onUpdate: (fresh) => {
+                  if (mountedRef.current) setFlows(fresh);
+                },
+              }
+            )
+          : Promise.resolve<AccountSnapshotFlow[]>([]),
+      ]);
+      applyLoadedState(bundle, safeCatalog, safeFlows);
+      if (force) {
+        invalidateAllPerspectives();
       }
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Failed to load asset account details.');
+      if (mountedRef.current) {
+        setError(err instanceof Error ? err.message : 'Failed to load asset account details.');
+      }
     } finally {
-      setLoading(false);
+      if (mountedRef.current) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
   };
 
   useEffect(() => {
-    loadData();
-  }, [account.id]);
+    const allFresh =
+      sessionDataCache.isFresh(assetsCatalogKey()) &&
+      sessionDataCache.isFresh(assetBundleKey(account.id)) &&
+      (!isSubscriber || sessionDataCache.isFresh(accountFlowsKey(account.id)));
+    if (!allFresh) {
+      void loadData(false, false);
+    } else if (!initialTabSet) {
+      const defaultTab: AssetTab =
+        stores.length > 0 || allAssets.length > 0 ? 'storage' : 'classes';
+      setActiveTab(defaultTab);
+      setInitialTabSet(true);
+    }
+  }, [account.id, isSubscriber]);
 
   const totalCalculatedWorth = useMemo(() => {
     if (summary && typeof summary.total_value === 'number') {
@@ -224,6 +323,8 @@ export function AssetAccountDetail({
           badgeClassName="badge-asset"
           onAccountUpdated={onAccountUpdated}
           onDeleteClick={() => setDeleteModalOpen(true)}
+          onRefreshClick={() => void loadData(false, true)}
+          refreshing={refreshing}
           showPinToggle={showPinToggle}
           isPinned={isPinned}
           onTogglePin={onTogglePin}
@@ -365,7 +466,10 @@ export function AssetAccountDetail({
             <AssetClassesTab
               token={token}
               allAssets={allAssets}
-              onRefresh={() => loadData(true)}
+              onRefresh={() => {
+                invalidateAllAssetAccounts();
+                return loadData(true, true);
+              }}
               onMessage={setMessage}
               onError={setError}
               onManageValues={(assetId) => {
@@ -381,7 +485,10 @@ export function AssetAccountDetail({
               allAssets={allAssets}
               selectedAssetId={selectedAssetForValues}
               onSelectAsset={setSelectedAssetForValues}
-              onRefresh={() => loadData(true)}
+              onRefresh={() => {
+                invalidateAllAssetAccounts();
+                return loadData(true, true);
+              }}
               onMessage={setMessage}
               onHasValuationChange={setHasAnyAssetValue}
             />
@@ -393,7 +500,10 @@ export function AssetAccountDetail({
               accountId={account.id}
               stores={stores}
               allAssets={allAssets}
-              onRefresh={() => loadData(true)}
+              onRefresh={() => {
+                invalidateAccountData(account.id);
+                return loadData(true, true);
+              }}
               onMessage={setMessage}
               onError={setError}
               onStoreCreated={setSelectedStoreIdForRecords}
@@ -412,7 +522,10 @@ export function AssetAccountDetail({
               selectedStoreId={selectedStoreIdForRecords}
               onSelectStore={setSelectedStoreIdForRecords}
               onGoToStorage={() => selectTab('storage')}
-              onRefresh={() => loadData(true)}
+              onRefresh={() => {
+                invalidateAccountData(account.id);
+                return loadData(true, true);
+              }}
               onMessage={setMessage}
               onHasRecordChange={setHasAnyQuantityRecord}
             />
@@ -426,7 +539,7 @@ export function AssetAccountDetail({
                   token={token}
                   flows={flows}
                   loading={loading}
-                  onFlowsChange={setFlows}
+                  onFlowsChange={updateFlows}
                   onError={setError}
                 />
               </div>

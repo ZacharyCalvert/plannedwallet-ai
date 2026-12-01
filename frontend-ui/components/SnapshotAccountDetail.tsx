@@ -5,8 +5,17 @@ import { Account, AccountSnapshot, AccountSnapshotFlow } from '../lib/types';
 import { DateInput, displayDateToIso } from './DateInput';
 import { SnapshotTrendGraph } from './SnapshotTrendGraph';
 import { SnapshotCashFlowsTab } from './SnapshotCashFlowsTab';
+import { SnapshotHistoryTable } from './SnapshotHistoryTable';
 import { DeleteAccountModal } from './DeleteAccountModal';
 import { AccountHeaderInfo } from './AccountHeaderInfo';
+import {
+  accountFlowsKey,
+  accountSnapshotsKey,
+  invalidateAllPerspectives,
+  peekAccountFlows,
+  peekAccountSnapshots,
+  sessionDataCache,
+} from '../lib/dataCache';
 import {
   fetchAccountSnapshots,
   createAccountSnapshot,
@@ -51,22 +60,49 @@ export function SnapshotAccountDetail({
   onTogglePin,
 }: SnapshotAccountDetailProps) {
   const isSubscriber = isJwtSubscriber(token);
-  const [snapshots, setSnapshots] = useState<AccountSnapshot[]>([]);
-  const [flows, setFlows] = useState<AccountSnapshotFlow[]>([]);
-  const [loading, setLoading] = useState(true);
+  const initialCachedSnapshots = peekAccountSnapshots(account.id);
+  const initialCachedFlows = isSubscriber ? peekAccountFlows(account.id) : undefined;
+  const [snapshots, setSnapshots] = useState<AccountSnapshot[]>(() => initialCachedSnapshots ?? []);
+  const [flows, setFlows] = useState<AccountSnapshotFlow[]>(() => initialCachedFlows ?? []);
+  const [loading, setLoading] = useState(() => initialCachedSnapshots === undefined);
   const [flowsLoading, setFlowsLoading] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
   const [formError, setFormError] = useState('');
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  const updateSnapshots = (updater: (prev: AccountSnapshot[]) => AccountSnapshot[]) => {
+    setSnapshots((prev) => {
+      const next = updater(prev);
+      sessionDataCache.set(accountSnapshotsKey(account.id), next);
+      invalidateAllPerspectives();
+      return next;
+    });
+  };
+
+  const updateFlows = (updater: (prev: AccountSnapshotFlow[]) => AccountSnapshotFlow[]) => {
+    setFlows((prev) => {
+      const next = updater(prev);
+      sessionDataCache.set(accountFlowsKey(account.id), next);
+      return next;
+    });
+  };
   const [activeTab, setActiveTab] = useState<SnapshotTab>(() =>
     resolveSnapshotTab(urlTab, isSubscriber)
   );
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
 
   useEffect(() => {
-    const resolved = resolveSnapshotTab(urlTab, isSubscriber);
-    setActiveTab(resolved);
-    if (!urlTab) {
-      onTabChange?.(resolved, true);
+    if (urlTab) {
+      setActiveTab(resolveSnapshotTab(urlTab, isSubscriber));
+    } else if (!isSubscriber) {
+      setActiveTab((prev) => (prev === 'flows' ? 'snapshots' : prev));
     }
   }, [urlTab, isSubscriber]);
 
@@ -110,41 +146,82 @@ export function SnapshotAccountDetail({
     }
   }, [activeTab]);
 
-  // Load snapshots (and cash flows for premium subscribers) for this account
-  const loadSnapshots = async () => {
-    setLoading(true);
+  // Load snapshots (and cash flows for premium subscribers) for this account via SWR cache
+  const loadSnapshots = async (force = false) => {
+    const key = accountSnapshotsKey(account.id);
+    const hasCached = peekAccountSnapshots(account.id) !== undefined;
+    if (!force && !hasCached) setLoading(true);
     setError('');
     try {
-      const data = await fetchAccountSnapshots(token, account.id);
-      setSnapshots(data);
+      const data = await sessionDataCache.fetchSWR(
+        key,
+        () => fetchAccountSnapshots(token, account.id),
+        {
+          force,
+          onUpdate: (fresh) => {
+            if (mountedRef.current) setSnapshots(fresh);
+          },
+        }
+      );
+      if (mountedRef.current) setSnapshots(data);
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Failed to load account snapshots');
+      if (mountedRef.current) {
+        setError(err instanceof Error ? err.message : 'Failed to load account snapshots');
+      }
     } finally {
-      setLoading(false);
+      if (mountedRef.current) setLoading(false);
     }
   };
 
-  const loadFlows = async () => {
+  const loadFlows = async (force = false) => {
     if (!isSubscriber) {
       setFlows([]);
       return;
     }
-    setFlowsLoading(true);
+    const key = accountFlowsKey(account.id);
+    const hasCached = peekAccountFlows(account.id) !== undefined;
+    if (!force && !hasCached) setFlowsLoading(true);
     try {
-      const data = await fetchAccountSnapshotFlows(token, account.id);
-      setFlows(data);
+      const data = await sessionDataCache.fetchSWR(
+        key,
+        () => fetchAccountSnapshotFlows(token, account.id),
+        {
+          force,
+          onUpdate: (fresh) => {
+            if (mountedRef.current) setFlows(fresh);
+          },
+        }
+      );
+      if (mountedRef.current) setFlows(data);
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Failed to load cash flows');
+      if (mountedRef.current) {
+        setError(err instanceof Error ? err.message : 'Failed to load cash flows');
+      }
     } finally {
-      setFlowsLoading(false);
+      if (mountedRef.current) setFlowsLoading(false);
+    }
+  };
+
+  const handleManualRefresh = async () => {
+    setRefreshing(true);
+    try {
+      await Promise.all([loadSnapshots(true), loadFlows(true)]);
+      invalidateAllPerspectives();
+    } finally {
+      if (mountedRef.current) setRefreshing(false);
     }
   };
 
   useEffect(() => {
-    loadSnapshots();
-    loadFlows();
+    if (!sessionDataCache.isFresh(accountSnapshotsKey(account.id))) {
+      void loadSnapshots(false);
+    }
+    if (!isSubscriber) {
+      setFlows([]);
+    } else if (!sessionDataCache.isFresh(accountFlowsKey(account.id))) {
+      void loadFlows(false);
+    }
     handleCancelEdit();
-    setFocusCounter((c) => c + 1);
   }, [account.id, isSubscriber]);
 
   const flowSummary = useMemo(
@@ -234,7 +311,7 @@ export function SnapshotAccountDetail({
           value: num,
           snapshot_date: dateToUse,
         });
-        setSnapshots((prev) =>
+        updateSnapshots((prev) =>
           prev.map((s) => (s.id === selectedSnapshotId ? updated : s))
         );
         handleCancelEdit();
@@ -243,7 +320,7 @@ export function SnapshotAccountDetail({
           value: num,
           snapshot_date: dateToUse,
         });
-        setSnapshots((prev) => [...prev, created]);
+        updateSnapshots((prev) => [...prev, created]);
         handleCancelEdit();
       }
       setFocusCounter((c) => c + 1);
@@ -263,7 +340,7 @@ export function SnapshotAccountDetail({
 
     try {
       await deleteAccountSnapshot(token, account.id, snapshotId);
-      setSnapshots((prev) => prev.filter((s) => s.id !== snapshotId));
+      updateSnapshots((prev) => prev.filter((s) => s.id !== snapshotId));
       if (selectedSnapshotId === snapshotId) {
         handleCancelEdit();
       }
@@ -284,6 +361,8 @@ export function SnapshotAccountDetail({
           badgeClassName="badge-snapshot"
           onAccountUpdated={onAccountUpdated}
           onDeleteClick={() => setDeleteModalOpen(true)}
+          onRefreshClick={() => void handleManualRefresh()}
+          refreshing={refreshing}
           showPinToggle={showPinToggle}
           isPinned={isPinned}
           onTogglePin={onTogglePin}
@@ -523,124 +602,15 @@ export function SnapshotAccountDetail({
             </form>
           </section>
 
-          {/* Existing Snapshots Table */}
-          <section className="existing-records-section">
-            <div className="section-title-row">
-              <h3>Snapshot History</h3>
-              <span className="records-count-badge">
-                {snapshots.length} snapshot{snapshots.length === 1 ? '' : 's'}
-              </span>
-            </div>
-
-            {loading ? (
-              <div className="records-loading">Loading snapshots...</div>
-            ) : (
-              <div className="records-table-container">
-                <table className="records-table">
-                  <thead>
-                    <tr>
-                      <th className="th-sent">Date</th>
-                      <th className="th-amount">Valuation</th>
-                      <th className="th-balance">Change from Prior</th>
-                      <th className="th-description">Recorded At</th>
-                      <th className="th-action">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {displaySnapshots.length === 0 ? (
-                      <tr>
-                        <td colSpan={5} className="records-empty">
-                          No snapshots recorded yet. Use the form above to record your first valuation.
-                        </td>
-                      </tr>
-                    ) : (
-                      displaySnapshots.map((snap) => {
-                        const isSelected = selectedSnapshotId === snap.id;
-                        const diff = diffMap.get(snap.id);
-                        const isPositiveDiff = diff !== null && diff !== undefined && diff > 0;
-                        const isNegativeDiff = diff !== null && diff !== undefined && diff < 0;
-
-                        return (
-                          <tr
-                            key={snap.id}
-                            className={`record-row ${isSelected ? 'record-row-selected' : ''}`}
-                            onClick={() => handleSelectForEdit(snap)}
-                          >
-                            <td className="td-sent">
-                              <span className="snapshot-date-badge">
-                                {snap.snapshot_date}
-                              </span>
-                            </td>
-                            <td className="td-amount">
-                              <span
-                                className={`amount-badge ${
-                                  snap.value >= 0 ? 'amount-positive' : 'amount-negative'
-                                }`}
-                              >
-                                {formatCurrency(snap.value)}
-                              </span>
-                            </td>
-                            <td className="td-balance">
-                              {diff === null || diff === undefined ? (
-                                <span className="balance-zero">— (First entry)</span>
-                              ) : (
-                                <span
-                                  className={`balance-cell ${
-                                    isPositiveDiff
-                                      ? 'balance-positive'
-                                      : isNegativeDiff
-                                      ? 'balance-negative'
-                                      : 'balance-zero'
-                                  }`}
-                                >
-                                  {isPositiveDiff ? '+' : ''}
-                                  {formatCurrency(diff)}
-                                </span>
-                              )}
-                            </td>
-                            <td className="td-description">
-                              <span className="snapshot-timestamp">
-                                {new Date(snap.created_at).toLocaleString('en-US', {
-                                  month: 'short',
-                                  day: 'numeric',
-                                  year: 'numeric',
-                                  hour: '2-digit',
-                                  minute: '2-digit',
-                                })}
-                              </span>
-                            </td>
-                            <td className="td-action">
-                              <div className="snapshot-action-buttons">
-                                <button
-                                  type="button"
-                                  className="btn-edit-snapshot"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    handleSelectForEdit(snap);
-                                  }}
-                                  title="Edit valuation"
-                                >
-                                  Edit
-                                </button>
-                                <button
-                                  type="button"
-                                  className="btn-delete-snapshot"
-                                  onClick={(e) => handleDelete(e, snap.id)}
-                                  title="Delete snapshot"
-                                >
-                                  Delete
-                                </button>
-                              </div>
-                            </td>
-                          </tr>
-                        );
-                      })
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </section>
+          <SnapshotHistoryTable
+            snapshots={snapshots}
+            displaySnapshots={displaySnapshots}
+            diffMap={diffMap}
+            selectedSnapshotId={selectedSnapshotId}
+            loading={loading}
+            onSelectForEdit={handleSelectForEdit}
+            onDelete={handleDelete}
+          />
         </div>
       )}
 
@@ -651,7 +621,7 @@ export function SnapshotAccountDetail({
           token={token}
           flows={flows}
           loading={flowsLoading}
-          onFlowsChange={setFlows}
+          onFlowsChange={updateFlows}
           onError={setError}
         />
       )}

@@ -29,6 +29,13 @@ import { DailyUpdateItem, sortDailyUpdateItems } from '../lib/dailyUpdates';
 import { loadPendingDailyUpdates } from '../lib/dailyUpdatesApi';
 import { isJwtSubscriber } from '../lib/tokenRefresh';
 import { applyAccountOrder, isPinnedBalance, togglePinnedBalance } from '../lib/userSettings';
+import {
+  CACHE_PREFIX,
+  invalidateAccountData,
+  invalidateAllAssetAccounts,
+  invalidateAllPerspectives,
+  sessionDataCache,
+} from '../lib/dataCache';
 import { getMobileHeaderTitle, MOBILE_MEDIA_QUERY } from '../lib/mobileLayout';
 import { AccountsPane } from './AccountsPane';
 import { AccountRouteView } from './AccountRouteView';
@@ -315,6 +322,7 @@ export function Dashboard({
   };
 
   const handleAccountDeleted = (deletedId: string) => {
+    invalidateAccountData(deletedId);
     const remaining = accounts.filter((a) => a.id !== deletedId);
     setAccounts(remaining);
     setRecurringTransactions((prev) =>
@@ -328,6 +336,7 @@ export function Dashboard({
   const handleCreateRecurring = async (payload: RecurringTransactionRequest) => {
     const created = await createRecurringTransaction(session.token, payload);
     setRecurringTransactions((prev) => [...prev, created]);
+    invalidateAllPerspectives();
     if (created.amount < 0) {
       setBillsActivated(true);
     } else {
@@ -338,11 +347,13 @@ export function Dashboard({
   const handleUpdateRecurring = async (id: string, payload: RecurringTransactionRequest) => {
     const updated = await updateRecurringTransaction(session.token, id, payload);
     setRecurringTransactions((prev) => prev.map((tx) => (tx.id === id ? updated : tx)));
+    invalidateAllPerspectives();
   };
 
   const handleDeleteRecurring = async (id: string) => {
     await deleteRecurringTransaction(session.token, id);
     setRecurringTransactions((prev) => prev.filter((tx) => tx.id !== id));
+    invalidateAllPerspectives();
   };
 
   const handleApplyRecurring = async (tx: RecurringTransaction) => {
@@ -356,13 +367,17 @@ export function Dashboard({
       setRecurringTransactions((prev) =>
         prev.map((item) => (item.id === tx.id ? res.recurring_transaction : item))
       );
+      const destId =
+        res.transfer_record?.account_id || res.transfer_snapshot_flow?.account_id;
+      invalidateAccountData(res.record.account_id);
+      if (destId) {
+        invalidateAccountData(destId);
+      }
       setAccountRefreshVersions((prev) => {
         const next = {
           ...prev,
           [res.record.account_id]: (prev[res.record.account_id] || 0) + 1,
         };
-        const destId =
-          res.transfer_record?.account_id || res.transfer_snapshot_flow?.account_id;
         if (destId) {
           next[destId] = (next[destId] || 0) + 1;
         }
@@ -619,6 +634,8 @@ export function Dashboard({
         canReorder={isSubscriber}
         onReorder={(nextDailyOrder) => handlePatchSettings({ daily_update_order: nextDailyOrder })}
         onSaved={() => {
+          sessionDataCache.invalidatePrefix(CACHE_PREFIX.SNAPSHOTS);
+          invalidateAllAssetAccounts();
           setDailyUpdatesRefreshVersion((v) => v + 1);
         }}
       />
