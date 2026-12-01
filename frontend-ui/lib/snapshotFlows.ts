@@ -49,8 +49,14 @@ export function sortAccountSnapshots(snapshots: AccountSnapshot[]): AccountSnaps
   });
 }
 
-export function computeSnapshotFlowSummary(
-  snapshots: AccountSnapshot[],
+export interface WorthDatePoint {
+  date: string;
+  value: number;
+}
+
+export function computeWorthFlowSummary(
+  latestValuation: number | null,
+  latestValuationDate: string | null,
   flows: AccountSnapshotFlow[]
 ): SnapshotFlowSummary {
   let totalIn = 0;
@@ -63,10 +69,6 @@ export function computeSnapshotFlowSummary(
     }
   }
   const netInvested = totalIn - totalOut;
-  const sortedSnaps = sortAccountSnapshots(snapshots);
-  const latest = sortedSnaps.length > 0 ? sortedSnaps[sortedSnaps.length - 1] : null;
-  const latestValuation = latest ? latest.value : null;
-  const latestValuationDate = latest ? latest.snapshot_date : null;
   const totalAccountValue = latestValuation !== null ? latestValuation + totalOut : null;
   const netGain = totalAccountValue !== null ? totalAccountValue - totalIn : null;
   const returnPct = netGain !== null && totalIn > 0 ? (netGain / totalIn) * 100 : null;
@@ -83,6 +85,19 @@ export function computeSnapshotFlowSummary(
   };
 }
 
+export function computeSnapshotFlowSummary(
+  snapshots: AccountSnapshot[],
+  flows: AccountSnapshotFlow[]
+): SnapshotFlowSummary {
+  const sortedSnaps = sortAccountSnapshots(snapshots);
+  const latest = sortedSnaps.length > 0 ? sortedSnaps[sortedSnaps.length - 1] : null;
+  return computeWorthFlowSummary(
+    latest ? latest.value : null,
+    latest ? latest.snapshot_date : null,
+    flows
+  );
+}
+
 export function computeRunningNetInvestedByFlowId(
   flows: AccountSnapshotFlow[]
 ): Map<string, number> {
@@ -97,24 +112,24 @@ export function computeRunningNetInvestedByFlowId(
 }
 
 /**
- * Evaluates Account Worth, Cumulative Net Invested, and Net Gain/Loss at each snapshot date
- * using all cash flows with flow_date <= snapshot_date.
+ * Evaluates Account Worth, Cumulative Net Invested, and Net Gain/Loss at each dated worth point
+ * using all cash flows with flow_date <= point.date.
  */
-export function buildSnapshotPerformanceSeries(
-  snapshots: AccountSnapshot[],
+export function buildWorthPerformanceSeries(
+  worthPoints: WorthDatePoint[],
   flows: AccountSnapshotFlow[],
   rollupPeriod: RollupPeriod = 'daily'
 ): SnapshotPerformancePoint[] {
-  const sortedSnaps = sortAccountSnapshots(snapshots);
-  if (sortedSnaps.length === 0) return [];
+  const sortedPoints = [...worthPoints].sort((a, b) => a.date.localeCompare(b.date));
+  if (sortedPoints.length === 0) return [];
   const sortedFlows = sortSnapshotFlows(flows);
 
   let flowIdx = 0;
   let cumIn = 0;
   let cumOut = 0;
 
-  const dailyPoints: SnapshotPerformancePoint[] = sortedSnaps.map((snap) => {
-    while (flowIdx < sortedFlows.length && sortedFlows[flowIdx].flow_date <= snap.snapshot_date) {
+  const dailyPoints: SnapshotPerformancePoint[] = sortedPoints.map((pt) => {
+    while (flowIdx < sortedFlows.length && sortedFlows[flowIdx].flow_date <= pt.date) {
       const amt = sortedFlows[flowIdx].amount;
       if (amt > 0) {
         cumIn += amt;
@@ -124,12 +139,12 @@ export function buildSnapshotPerformanceSeries(
       flowIdx += 1;
     }
     const netInvested = cumIn - cumOut;
-    const totalAccountValue = snap.value + cumOut;
+    const totalAccountValue = pt.value + cumOut;
     const gainLoss = totalAccountValue - cumIn;
     const returnPct = cumIn > 0 ? (gainLoss / cumIn) * 100 : null;
     return {
-      date: snap.snapshot_date,
-      worth: snap.value,
+      date: pt.date,
+      worth: pt.value,
       totalIn: cumIn,
       totalOut: cumOut,
       netInvested,
@@ -137,7 +152,7 @@ export function buildSnapshotPerformanceSeries(
       gainLoss,
       returnPct,
       sampleCount: 1,
-      periodLabel: snap.snapshot_date,
+      periodLabel: pt.date,
     };
   });
 
@@ -170,4 +185,21 @@ export function buildSnapshotPerformanceSeries(
       periodLabel: w.periodLabel,
     };
   });
+}
+
+/**
+ * Evaluates Account Worth, Cumulative Net Invested, and Net Gain/Loss at each snapshot date
+ * using all cash flows with flow_date <= snapshot_date.
+ */
+export function buildSnapshotPerformanceSeries(
+  snapshots: AccountSnapshot[],
+  flows: AccountSnapshotFlow[],
+  rollupPeriod: RollupPeriod = 'daily'
+): SnapshotPerformancePoint[] {
+  const sortedSnaps = sortAccountSnapshots(snapshots);
+  return buildWorthPerformanceSeries(
+    sortedSnaps.map((s) => ({ date: s.snapshot_date, value: s.value })),
+    flows,
+    rollupPeriod
+  );
 }

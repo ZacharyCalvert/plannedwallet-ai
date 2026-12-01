@@ -154,6 +154,11 @@ function isRecordSupportedAccount(acc: Account): boolean {
   return t === 'checking' || t === 'savings' || t === 'credit card' || t === 'credit_card';
 }
 
+function isCashFlowAccount(acc: Account): boolean {
+  const t = (acc.type || '').toLowerCase();
+  return t === 'snapshot' || t === 'asset' || t === 'assets';
+}
+
 function formatCurrency(val: number): string {
   const isNegative = val < 0;
   const formatted = new Intl.NumberFormat('en-US', {
@@ -173,6 +178,7 @@ interface RecurringSchedulePaneProps {
   accounts: Account[];
   categories: Category[];
   applyingId: string | null;
+  allowTransfers?: boolean;
   onCreate: (payload: RecurringTransactionRequest) => Promise<void>;
   onUpdate: (id: string, payload: RecurringTransactionRequest) => Promise<void>;
   onDelete: (id: string) => Promise<void>;
@@ -185,6 +191,7 @@ export function RecurringSchedulePane({
   accounts,
   categories,
   applyingId,
+  allowTransfers = false,
   onCreate,
   onUpdate,
   onDelete,
@@ -210,6 +217,7 @@ export function RecurringSchedulePane({
   );
   const [earmark, setEarmark] = useState(false);
   const [accountId, setAccountId] = useState('');
+  const [transferAccountId, setTransferAccountId] = useState('');
   const [categoryId, setCategoryId] = useState('');
 
   const [scheduleMode, setScheduleMode] = useState<ScheduleMode>('none');
@@ -227,6 +235,23 @@ export function RecurringSchedulePane({
     () => accounts.filter(isRecordSupportedAccount),
     [accounts]
   );
+
+  const transferDestinationAccounts = useMemo(
+    () =>
+      allowTransfers
+        ? accounts.filter((acc) => {
+            if (acc.id === accountId) return false;
+            return isRecordSupportedAccount(acc) || isCashFlowAccount(acc);
+          })
+        : [],
+    [accounts, accountId, allowTransfers]
+  );
+
+  const accountById = useMemo(() => {
+    const map = new Map<string, Account>();
+    for (const a of accounts) map.set(a.id, a);
+    return map;
+  }, [accounts]);
 
   const accountNameById = useMemo(() => {
     const map = new Map<string, string>();
@@ -256,6 +281,7 @@ export function RecurringSchedulePane({
     setNotifyDaysStr(String(getDefaultNotifyDays('monthly')));
     setEarmark(false);
     setAccountId('');
+    setTransferAccountId('');
     setCategoryId('');
     setScheduleMode('none');
     setWeekday('monday');
@@ -318,6 +344,7 @@ export function RecurringSchedulePane({
     );
     setEarmark(!isIncome && Boolean(item.earmark));
     setAccountId(item.account_id || '');
+    setTransferAccountId(!isIncome ? item.transfer_account_id || '' : '');
     setCategoryId(item.category_id || '');
     setFormError('');
     setNotice('');
@@ -425,6 +452,10 @@ export function RecurringSchedulePane({
 
     const payload: RecurringTransactionRequest = {
       account_id: accountId || null,
+      transfer_account_id:
+        !isIncome && accountId && transferAccountId && transferAccountId !== accountId
+          ? transferAccountId
+          : null,
       category_id: accountId && categoryId ? categoryId : null,
       amount: parsedAmt,
       last_date_applied: lastDate.trim() || null,
@@ -771,7 +802,12 @@ export function RecurringSchedulePane({
                 onChange={(e) => {
                   const nextAcc = e.target.value;
                   setAccountId(nextAcc);
-                  if (!nextAcc) setCategoryId('');
+                  if (!nextAcc) {
+                    setCategoryId('');
+                    setTransferAccountId('');
+                  } else if (nextAcc === transferAccountId) {
+                    setTransferAccountId('');
+                  }
                 }}
               >
                 <option value="">Unlinked</option>
@@ -782,6 +818,39 @@ export function RecurringSchedulePane({
                 ))}
               </select>
             </div>
+
+            {!isIncome && allowTransfers && (
+              <div className="field-group">
+                <label htmlFor={`${kind}-transfer-account`}>
+                  Transfer To (Optional)
+                </label>
+                <select
+                  id={`${kind}-transfer-account`}
+                  value={accountId ? transferAccountId : ''}
+                  disabled={!accountId}
+                  onChange={(e) => {
+                    const nextDest = e.target.value;
+                    setTransferAccountId(nextDest);
+                    if (nextDest && !counterparty.trim()) {
+                      const destAcc = accountById.get(nextDest);
+                      if (destAcc) {
+                        setCounterparty(destAcc.name);
+                      }
+                    }
+                  }}
+                >
+                  <option value="">None (Standard bill)</option>
+                  {transferDestinationAccounts.map((acc) => {
+                    const isFlow = isCashFlowAccount(acc);
+                    return (
+                      <option key={acc.id} value={acc.id}>
+                        {acc.name} ({isFlow ? `${acc.type} — Money In` : acc.type})
+                      </option>
+                    );
+                  })}
+                </select>
+              </div>
+            )}
 
             <div className="field-group">
               <label htmlFor={`${kind}-category`}>Category (Requires Account)</label>
@@ -837,7 +906,6 @@ export function RecurringSchedulePane({
                   Notify days in advance (1–{MAX_NOTIFY_DAYS})
                 </label>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                  <span className="text-sm text-muted">Notify</span>
                   <input
                     id={`${kind}-notify-days`}
                     type="number"
@@ -846,7 +914,7 @@ export function RecurringSchedulePane({
                     step={1}
                     placeholder={String(getDefaultNotifyDays(frequency))}
                     value={notifyDaysStr}
-                    style={{ width: '84px' }}
+                    style={{ width: '76px', minWidth: '76px', flex: '0 0 76px' }}
                     onKeyDown={(e) => {
                       if (['-', '+', 'e', 'E', '.', ','].includes(e.key)) {
                         e.preventDefault();
@@ -859,7 +927,9 @@ export function RecurringSchedulePane({
                       }
                     }}
                   />
-                  <span className="text-sm text-muted">days in advance</span>
+                  <span className="text-sm text-muted" style={{ whiteSpace: 'nowrap' }}>
+                    days
+                  </span>
                 </div>
               </div>
             )}
@@ -927,6 +997,9 @@ export function RecurringSchedulePane({
                   const isConfirming = confirmDeleteId === item.id;
                   const isDeleting = deletingId === item.id;
                   const accName = item.account_id ? accountNameById.get(item.account_id) : null;
+                  const transferAcc = item.transfer_account_id
+                    ? accountById.get(item.transfer_account_id) || null
+                    : null;
                   const catName = item.category_id ? categoryNameById.get(item.category_id) : null;
                   return (
                     <tr key={item.id} className={editingId === item.id ? 'record-row-selected' : ''}>
@@ -963,6 +1036,12 @@ export function RecurringSchedulePane({
                         {accName ? (
                           <div>
                             <div>{accName}</div>
+                            {allowTransfers && transferAcc && (
+                              <div className="text-sm font-medium" style={{ color: 'var(--primary)' }}>
+                                → {transferAcc.name}
+                                {isCashFlowAccount(transferAcc) ? ' (Money In)' : ''}
+                              </div>
+                            )}
                             <div className="text-muted text-sm">{catName || 'Uncategorized'}</div>
                           </div>
                         ) : (

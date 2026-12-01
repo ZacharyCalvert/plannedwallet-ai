@@ -185,7 +185,7 @@ export function SnapshotCashFlowsTab({
           <span className="section-subtitle">
             {selectedFlowId
               ? 'Update contribution or withdrawal details'
-              : 'Track money moved into or out of this snapshot account to measure net gain/loss'}
+              : 'Track money moved into or out of this account to measure net gain/loss'}
           </span>
         </div>
 

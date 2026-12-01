@@ -104,6 +104,20 @@ func TestAccountSnapshotFlows_CRUDAndValidation(t *testing.T) {
 	})
 	assertAppErrorStatus(t, err, http.StatusBadRequest)
 
+	// Asset account is also supported for money-in / money-out cash flows
+	astAcc, err := ctrl.CreateAccount(ctx, owner.ID, models.AccountCreationRequest{
+		Name: "Digital Asset Portfolio", Type: "asset", Description: "Multi-asset holdings",
+	})
+	if err != nil {
+		t.Fatalf("CreateAccount asset failed: %v", err)
+	}
+	astFlow, err := ctrl.CreateAccountSnapshotFlow(ctx, owner.ID, astAcc.ID, models.AccountSnapshotFlowCreateRequest{
+		Amount: &inAmt, FlowDate: "2026-01-12", Description: "Asset funding",
+	})
+	if err != nil || astFlow.Amount != 10000.0 || astFlow.AccountID != astAcc.ID {
+		t.Fatalf("expected cash flow on asset account to succeed, got %+v (%v)", astFlow, err)
+	}
+
 	// Create two flows on the same date + one withdrawal
 	f1, err := ctrl.CreateAccountSnapshotFlow(ctx, owner.ID, acc.ID, models.AccountSnapshotFlowCreateRequest{
 		Amount: &inAmt, FlowDate: "2026-01-10", Description: "  First deposit  ",

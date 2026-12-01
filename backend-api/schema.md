@@ -144,7 +144,7 @@ Stores manual point-in-time valuations for `snapshot` accounts.
 - **Index**: `idx_account_snapshots_account_date (account_id, snapshot_date ASC)`
 
 ### 1.10.1 `account_snapshot_flows`
-Stores money-in (positive) and money-out (negative) cash flows for `snapshot` accounts so premium users can track net contributions and total gain/loss over time. Multiple cash flows are permitted on the same date.
+Stores money-in (positive) and money-out (negative) cash flows for `snapshot` and `asset` accounts so premium users can track net contributions and total gain/loss over time. Multiple cash flows are permitted on the same date.
 - `id` (UUID, Primary Key)
 - `account_id` (UUID, Not Null, FK -> `accounts(id)` ON DELETE CASCADE)
 - `amount` (DOUBLE PRECISION, Not Null, `CHECK (amount <> 0)`) - Positive for money in, negative for money out
@@ -258,6 +258,7 @@ Unified user-scoped schedule ledger for recurring bills (`amount < 0`) and incom
 - `id` (UUID, Primary Key)
 - `user_id` (UUID, Not Null, FK -> `users(id)` ON DELETE CASCADE)
 - `account_id` (UUID, Nullable, FK -> `accounts(id)` ON DELETE SET NULL)
+- `transfer_account_id` (UUID, Nullable, FK -> `accounts(id)` ON DELETE SET NULL, `CHECK (transfer_account_id IS NULL OR amount < 0)`, `CHECK (transfer_account_id IS NULL OR transfer_account_id <> account_id)`) - Optional destination account for transfer bills (`checking`, `savings`, `credit card`, `snapshot`, or `asset`; premium subscribers only — skipped gracefully on apply if lapsed to basic)
 - `category_id` (UUID, Nullable, FK -> `categories(id)` ON DELETE SET NULL)
 - `amount` (DOUBLE PRECISION, Not Null, `CHECK (amount <> 0)`)
 - `last_date_applied` (DATE, Nullable)
@@ -272,7 +273,7 @@ Unified user-scoped schedule ledger for recurring bills (`amount < 0`) and incom
 - `earmark` (BOOLEAN, Not Null, Default `FALSE`, `CHECK (NOT earmark OR amount < 0)`) - Enables current-cycle balance earmarking for bills (`amount < 0`) only
 - `created_at` (TIMESTAMPTZ, Not Null, Default NOW())
 - `updated_at` (TIMESTAMPTZ, Not Null, Default NOW())
-- **Indexes**: `idx_recurring_transactions_user_id`, `idx_recurring_transactions_account_id`, `idx_recurring_transactions_category_id`
+- **Indexes**: `idx_recurring_transactions_user_id`, `idx_recurring_transactions_account_id`, `idx_recurring_transactions_transfer_account_id`, `idx_recurring_transactions_category_id`
 
 ---
 
@@ -408,7 +409,7 @@ All HTTP requests require the `X-Client-ID` header. Protected endpoints require 
 - `GET /api/v1/recurring-transactions/{recurringId}`: Get recurring transaction details.
 - `PUT /api/v1/recurring-transactions/{recurringId}`: Update a recurring transaction.
 - `DELETE /api/v1/recurring-transactions/{recurringId}`: Delete a recurring transaction.
-- `POST /api/v1/recurring-transactions/{recurringId}/apply`: Creates a transaction record in the target checking/savings/credit card account and updates `recurring_transactions.last_date_applied`.
+- `POST /api/v1/recurring-transactions/{recurringId}/apply`: Atomically creates a transaction record in the target checking/savings/credit card account, creates the paired destination addition record (`transfer_record` for checking/savings/credit card) or money-in cash flow (`transfer_snapshot_flow` for snapshot accounts, premium subscribers only) when `transfer_account_id` is set, and updates `recurring_transactions.last_date_applied`.
 
 ### 3.12 Mobile Widget (`/api/v1/mobile/*`)
 - Requires `X-Mobile-Identifier` header bound via SHA-256 (`device_hash` claim) on a 6-month JWT carrying `limitation: "mobile"`. Mobile-limited JWTs are rejected (`403 TOKEN_SCOPE_LIMITED`) on standard `/api/v1/*` routes, and password changes or account recovery automatically revoke active mobile tokens.

@@ -74,24 +74,28 @@ function downloadZipEntries(entries: ZipEntry[], filename: string): void {
   triggerBrowserDownload(new Blob([zipBytes], { type: 'application/zip' }), filename);
 }
 
+function isCashFlowAccountType(normalizedType: string): boolean {
+  return normalizedType === 'snapshot' || normalizedType === 'asset' || normalizedType === 'assets';
+}
+
 /**
  * Downloads a single account's entered data.
- * For snapshot accounts owned/viewed by a premium subscriber with recorded cash flows,
- * delivers a ZIP containing both snapshots and cash flows CSVs; otherwise delivers CSV only.
+ * For snapshot and asset accounts owned/viewed by a premium subscriber with recorded cash flows,
+ * delivers a ZIP containing both the primary CSV and cash flows CSV; otherwise delivers CSV only.
  */
 export async function downloadAccountCsv(token: string, account: Account): Promise<void> {
   const normalizedType = (account.type || '').toLowerCase();
-  if (normalizedType === 'snapshot' && isJwtSubscriber(token)) {
-    const [snapshots, flows] = await Promise.all([
-      fetchAccountSnapshots(token, account.id),
+  if (isCashFlowAccountType(normalizedType) && isJwtSubscriber(token)) {
+    const [primaryCsv, flows] = await Promise.all([
+      exportAccountCsvContent(token, account),
       fetchAccountSnapshotFlows(token, account.id),
     ]);
-    const snapshotsCsv = formatSnapshotsCsv(snapshots);
     if (flows.length > 0) {
       const stem = sanitizeExportFilename(account.name);
+      const primarySuffix = normalizedType === 'snapshot' ? 'snapshots' : 'assets';
       downloadZipEntries(
         [
-          { filename: `${stem}_snapshots.csv`, data: snapshotsCsv },
+          { filename: `${stem}_${primarySuffix}.csv`, data: primaryCsv },
           { filename: `${stem}_cash_flows.csv`, data: formatSnapshotFlowsCsv(flows) },
         ],
         buildAccountZipFilename(account)
@@ -99,7 +103,7 @@ export async function downloadAccountCsv(token: string, account: Account): Promi
       return;
     }
     triggerBrowserDownload(
-      new Blob([snapshotsCsv], { type: 'text/csv;charset=utf-8' }),
+      new Blob([primaryCsv], { type: 'text/csv;charset=utf-8' }),
       buildAccountCsvFilename(account)
     );
     return;
@@ -111,8 +115,8 @@ export async function downloadAccountCsv(token: string, account: Account): Promi
 }
 
 /**
- * Downloads a ZIP archive containing CSV files for all accounts (including snapshot cash flows
- * when the user is a premium subscriber and a snapshot account has cash flows recorded).
+ * Downloads a ZIP archive containing CSV files for all accounts (including snapshot/asset cash flows
+ * when the user is a premium subscriber and an account has cash flows recorded).
  */
 export async function downloadAllAccountsZip(
   token: string,
@@ -124,13 +128,13 @@ export async function downloadAllAccountsZip(
   const entryGroups = await Promise.all(
     accounts.map(async (account): Promise<ZipEntry[]> => {
       const normalizedType = (account.type || '').toLowerCase();
-      if (normalizedType === 'snapshot' && subscriber) {
-        const [snapshots, flows] = await Promise.all([
-          fetchAccountSnapshots(token, account.id),
+      if (isCashFlowAccountType(normalizedType) && subscriber) {
+        const [primaryCsv, flows] = await Promise.all([
+          exportAccountCsvContent(token, account, categories),
           fetchAccountSnapshotFlows(token, account.id),
         ]);
         const group: ZipEntry[] = [
-          { filename: buildAccountCsvFilename(account, usedNames), data: formatSnapshotsCsv(snapshots) },
+          { filename: buildAccountCsvFilename(account, usedNames), data: primaryCsv },
         ];
         if (flows.length > 0) {
           group.push({

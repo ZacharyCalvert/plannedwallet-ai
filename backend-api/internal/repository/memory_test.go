@@ -775,7 +775,7 @@ func TestMemoryRepo_RecurringTransactionsLifecycleAndCascades(t *testing.T) {
 		DateSent: newApplied, Entity: afterCat.Entity, Description: afterCat.Description,
 		CreatedAt: now, UpdatedAt: now,
 	}
-	if err := repo.ApplyRecurringTransactionToAccount(ctx, afterCat, rec); err != nil {
+	if err := repo.ApplyRecurringTransactionToAccount(ctx, afterCat, rec, nil, nil); err != nil {
 		t.Fatalf("ApplyRecurringTransactionToAccount failed: %v", err)
 	}
 	storedRec, err := repo.GetCheckingRecordByID(ctx, acc.ID, rec.ID)

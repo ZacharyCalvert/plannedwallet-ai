@@ -87,10 +87,11 @@ func toRecurringTransactionResponse(rt *models.RecurringTransaction, refNow time
 	}
 	earmarkedAmt := ComputeEarmarkAmountOnDate(rt, refNow, refNow)
 	return models.RecurringTransactionResponse{
-		ID:              rt.ID,
-		UserID:          rt.UserID,
-		AccountID:       rt.AccountID,
-		CategoryID:      rt.CategoryID,
+		ID:                rt.ID,
+		UserID:            rt.UserID,
+		AccountID:         rt.AccountID,
+		TransferAccountID: rt.TransferAccountID,
+		CategoryID:        rt.CategoryID,
 		Amount:          rt.Amount,
 		LastDateApplied: rt.LastDateApplied,
 		Frequency:       rt.Frequency,
@@ -184,7 +185,7 @@ func validateRecurringFlags(req models.RecurringTransactionRequest) (bool, *int,
 	return reminder, notifyDays, earmark, nil
 }
 
-func (c *Controller) validateAndBuildRecurring(ctx context.Context, userID, id string, req models.RecurringTransactionRequest, createdAt time.Time) (*models.RecurringTransaction, error) {
+func (c *Controller) validateAndBuildRecurring(ctx context.Context, userID, id string, req models.RecurringTransactionRequest, createdAt time.Time, existingTransferAccID *string) (*models.RecurringTransaction, error) {
 	name, entity, err := validateRecurringIdentity(req)
 	if err != nil {
 		return nil, err
@@ -201,8 +202,12 @@ func (c *Controller) validateAndBuildRecurring(ctx context.Context, userID, id s
 	if err != nil {
 		return nil, err
 	}
+	transferAccID, err := c.resolveRecurringTransferAccount(ctx, userID, *req.Amount, accID, req.TransferAccountID, existingTransferAccID)
+	if err != nil {
+		return nil, err
+	}
 	return &models.RecurringTransaction{
-		ID: id, UserID: userID, AccountID: accID, CategoryID: catID,
+		ID: id, UserID: userID, AccountID: accID, TransferAccountID: transferAccID, CategoryID: catID,
 		Amount: *req.Amount, LastDateApplied: lastApplied, Frequency: freq,
 		Interval: interval, Schedule: sched, Name: name, Entity: entity,
 		Description: strings.TrimSpace(req.Description),
@@ -214,7 +219,7 @@ func (c *Controller) validateAndBuildRecurring(ctx context.Context, userID, id s
 // CreateRecurringTransaction creates a new recurring transaction owned by userID.
 func (c *Controller) CreateRecurringTransaction(ctx context.Context, userID string, req models.RecurringTransactionRequest) (*models.RecurringTransactionResponse, error) {
 	now := time.Now().UTC()
-	rt, err := c.validateAndBuildRecurring(ctx, userID, uuid.New().String(), req, now)
+	rt, err := c.validateAndBuildRecurring(ctx, userID, uuid.New().String(), req, now, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -279,7 +284,7 @@ func (c *Controller) UpdateRecurringTransaction(ctx context.Context, userID, rec
 		}
 		return nil, NewAppError(http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to retrieve recurring transaction.")
 	}
-	updated, err := c.validateAndBuildRecurring(ctx, userID, recurringID, req, existing.CreatedAt)
+	updated, err := c.validateAndBuildRecurring(ctx, userID, recurringID, req, existing.CreatedAt, existing.TransferAccountID)
 	if err != nil {
 		return nil, err
 	}
@@ -340,20 +345,51 @@ func parseRecurringApplyDates(req models.RecurringTransactionApplyRequest, now t
 	return applyDate, dateCleared, nil
 }
 
-// ApplyRecurringTransactionToAccount creates a checking record on the target account and updates last_date_applied.
-func (c *Controller) ApplyRecurringTransactionToAccount(ctx context.Context, userID, recurringID string, req models.RecurringTransactionApplyRequest) (*models.RecurringTransactionApplyResponse, error) {
+func buildApplyRecurringResponse(
+	rt *models.RecurringTransaction,
+	rec *models.CheckingRecord,
+	transferRec *models.CheckingRecord,
+	transferFlow *models.AccountSnapshotFlow,
+	now time.Time,
+) *models.RecurringTransactionApplyResponse {
+	res := &models.RecurringTransactionApplyResponse{
+		RecurringTransaction: toRecurringTransactionResponse(rt, now),
+		Record:               toCheckingRecordResponse(rec),
+	}
+	if transferRec != nil {
+		tr := toCheckingRecordResponse(transferRec)
+		res.TransferRecord = &tr
+	}
+	if transferFlow != nil {
+		res.TransferSnapshotFlow = toAccountSnapshotFlowResponse(transferFlow)
+	}
+	return res
+}
+
+func (c *Controller) loadRecurringForApply(ctx context.Context, userID, recurringID string, req models.RecurringTransactionApplyRequest) (*models.RecurringTransaction, *models.Account, *string, error) {
 	rt, err := c.repo.GetRecurringTransactionByID(ctx, userID, recurringID)
 	if err != nil {
 		if errors.Is(err, repository.ErrNotFound) {
-			return nil, ErrRecurringTransactionNotFound
+			return nil, nil, nil, ErrRecurringTransactionNotFound
 		}
-		return nil, NewAppError(http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to retrieve recurring transaction.")
+		return nil, nil, nil, NewAppError(http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to retrieve recurring transaction.")
 	}
 	targetAccID, catID, err := resolveRecurringApplyTarget(rt, req.AccountID)
 	if err != nil {
-		return nil, err
+		return nil, nil, nil, err
 	}
-	if _, err := c.verifyWritableRecordAccount(ctx, userID, targetAccID); err != nil {
+	sourceAcc, err := c.verifyWritableRecordAccount(ctx, userID, targetAccID)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	return rt, sourceAcc, catID, nil
+}
+
+// ApplyRecurringTransactionToAccount creates a checking record on the target account (plus any paired
+// destination transfer checking record or snapshot cash flow) and updates last_date_applied atomically.
+func (c *Controller) ApplyRecurringTransactionToAccount(ctx context.Context, userID, recurringID string, req models.RecurringTransactionApplyRequest) (*models.RecurringTransactionApplyResponse, error) {
+	rt, sourceAcc, catID, err := c.loadRecurringForApply(ctx, userID, recurringID, req)
+	if err != nil {
 		return nil, err
 	}
 	now := time.Now().UTC()
@@ -361,16 +397,20 @@ func (c *Controller) ApplyRecurringTransactionToAccount(ctx context.Context, use
 	if err != nil {
 		return nil, err
 	}
+	transferRec, transferFlow, err := c.buildRecurringTransferLeg(ctx, userID, rt, sourceAcc, applyDate, dateCleared, now)
+	if err != nil {
+		return nil, err
+	}
 	rec := &models.CheckingRecord{
-		ID: uuid.New().String(), AccountID: targetAccID, CategoryID: catID,
+		ID: uuid.New().String(), AccountID: sourceAcc.ID, CategoryID: catID,
 		Value: rt.Amount, DateSent: applyDate, DateCleared: dateCleared,
 		Entity: rt.Entity, Description: rt.Description, CreatedAt: now, UpdatedAt: now,
 	}
 	rt.LastDateApplied = &applyDate
 	rt.UpdatedAt = now
-	if err := c.repo.ApplyRecurringTransactionToAccount(ctx, rt, rec); err != nil {
+	if err := c.repo.ApplyRecurringTransactionToAccount(ctx, rt, rec, transferRec, transferFlow); err != nil {
 		return nil, NewAppError(http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to apply recurring transaction to account.")
 	}
-	trace.LogInfo(ctx, "Applied recurring transaction %s to account %s as record %s", rt.ID, targetAccID, rec.ID)
-	return &models.RecurringTransactionApplyResponse{RecurringTransaction: toRecurringTransactionResponse(rt, now), Record: toCheckingRecordResponse(rec)}, nil
+	trace.LogInfo(ctx, "Applied recurring transaction %s to account %s as record %s", rt.ID, sourceAcc.ID, rec.ID)
+	return buildApplyRecurringResponse(rt, rec, transferRec, transferFlow, now), nil
 }

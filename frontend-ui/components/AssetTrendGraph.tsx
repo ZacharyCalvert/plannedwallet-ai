@@ -1,11 +1,15 @@
 'use client';
 
 import { useState, useMemo } from 'react';
-import { AssetAccountTrendPoint } from '../lib/types';
+import { AccountSnapshotFlow, AssetAccountTrendPoint } from '../lib/types';
+import { buildWorthPerformanceSeries } from '../lib/snapshotFlows';
 
 interface AssetTrendGraphProps {
   points: AssetAccountTrendPoint[];
+  flows?: AccountSnapshotFlow[];
 }
+
+type ChartMode = 'worth_vs_invested' | 'gain_loss';
 
 function formatCurrency(val: number): string {
   const isNegative = val < 0;
@@ -28,17 +32,19 @@ function formatDateDisplay(isoDate: string): string {
   return dateObj.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
-export function AssetTrendGraph({ points }: AssetTrendGraphProps) {
+export function AssetTrendGraph({ points, flows = [] }: AssetTrendGraphProps) {
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
   const [rangeFilter, setRangeFilter] = useState<'all' | '30d' | '90d' | '1y'>('all');
+  const [chartMode, setChartMode] = useState<ChartMode>('worth_vs_invested');
 
-  // Sort points chronologically
+  const hasFlows = flows.length > 0;
+  const effectiveMode: ChartMode = hasFlows ? chartMode : 'worth_vs_invested';
+
   const sorted = useMemo(() => {
     const list = Array.isArray(points) ? points : [];
     return [...list].sort((a, b) => a.date.localeCompare(b.date));
   }, [points]);
 
-  // Apply range filter
   const filtered = useMemo(() => {
     if (rangeFilter === 'all' || sorted.length === 0) return sorted;
     const latestDate = new Date(sorted[sorted.length - 1].date);
@@ -54,32 +60,34 @@ export function AssetTrendGraph({ points }: AssetTrendGraphProps) {
     return result.length > 0 ? result : sorted;
   }, [sorted, rangeFilter]);
 
-  // Metrics
-  const metrics = useMemo(() => {
-    if (filtered.length === 0) return null;
-    const first = filtered[0];
-    const latest = filtered[filtered.length - 1];
-    const change = latest.total_value - first.total_value;
-    const pctChange = first.total_value !== 0 ? (change / Math.abs(first.total_value)) * 100 : 0;
+  const series = useMemo(
+    () =>
+      buildWorthPerformanceSeries(
+        filtered.map((p) => ({ date: p.date, value: p.total_value })),
+        flows,
+        'daily'
+      ),
+    [filtered, flows]
+  );
 
-    let minVal = filtered[0].total_value;
-    let maxVal = filtered[0].total_value;
-    for (const s of filtered) {
-      if (s.total_value < minVal) minVal = s.total_value;
-      if (s.total_value > maxVal) maxVal = s.total_value;
+  const metrics = useMemo(() => {
+    if (series.length === 0) return null;
+    const first = series[0];
+    const latest = series[series.length - 1];
+    const change = latest.worth - first.worth;
+    const pctChange = first.worth !== 0 ? (change / Math.abs(first.worth)) * 100 : 0;
+
+    let minVal = effectiveMode === 'gain_loss' ? series[0].gainLoss : series[0].worth;
+    let maxVal = minVal;
+    for (const s of series) {
+      const v = effectiveMode === 'gain_loss' ? s.gainLoss : s.worth;
+      if (v < minVal) minVal = v;
+      if (v > maxVal) maxVal = v;
     }
 
-    return {
-      first,
-      latest,
-      change,
-      pctChange,
-      minVal,
-      maxVal,
-    };
-  }, [filtered]);
+    return { first, latest, change, pctChange, minVal, maxVal };
+  }, [series, effectiveMode]);
 
-  // SVG dimensions & plotting math
   const svgWidth = 840;
   const svgHeight = 340;
   const padLeft = 85;
@@ -90,13 +98,26 @@ export function AssetTrendGraph({ points }: AssetTrendGraphProps) {
   const plotHeight = svgHeight - padTop - padBottom;
 
   const chartData = useMemo(() => {
-    if (filtered.length === 0) return null;
+    if (series.length === 0) return null;
 
-    let minVal = filtered[0].total_value;
-    let maxVal = filtered[0].total_value;
-    for (const s of filtered) {
-      if (s.total_value < minVal) minVal = s.total_value;
-      if (s.total_value > maxVal) maxVal = s.total_value;
+    let minVal = effectiveMode === 'gain_loss' ? series[0].gainLoss : series[0].worth;
+    let maxVal = minVal;
+    for (const s of series) {
+      if (effectiveMode === 'gain_loss') {
+        if (s.gainLoss < minVal) minVal = s.gainLoss;
+        if (s.gainLoss > maxVal) maxVal = s.gainLoss;
+      } else {
+        if (s.worth < minVal) minVal = s.worth;
+        if (s.worth > maxVal) maxVal = s.worth;
+        if (hasFlows) {
+          if (s.netInvested < minVal) minVal = s.netInvested;
+          if (s.netInvested > maxVal) maxVal = s.netInvested;
+        }
+      }
+    }
+    if (effectiveMode === 'gain_loss') {
+      if (minVal > 0) minVal = 0;
+      if (maxVal < 0) maxVal = 0;
     }
 
     let yMin = minVal;
@@ -111,131 +132,288 @@ export function AssetTrendGraph({ points }: AssetTrendGraphProps) {
     }
 
     const yRange = yMax - yMin;
+    const toY = (val: number) => padTop + plotHeight - ((val - yMin) / (yRange || 1)) * plotHeight;
 
-    const firstTime = new Date(filtered[0].date).getTime();
-    const lastTime = new Date(filtered[filtered.length - 1].date).getTime();
+    const firstTime = new Date(series[0].date).getTime();
+    const lastTime = new Date(series[series.length - 1].date).getTime();
     const timeSpan = lastTime - firstTime;
 
-    const pts = filtered.map((s, idx) => {
+    const pts = series.map((s, idx) => {
       let x = padLeft;
-      if (filtered.length === 1) {
+      if (series.length === 1) {
         x = padLeft + plotWidth / 2;
       } else if (timeSpan > 0) {
         const t = new Date(s.date).getTime();
         x = padLeft + ((t - firstTime) / timeSpan) * plotWidth;
       } else {
-        x = padLeft + (idx / (filtered.length - 1)) * plotWidth;
+        x = padLeft + (idx / (series.length - 1)) * plotWidth;
       }
-
-      const yNorm = (s.total_value - yMin) / (yRange || 1);
-      const y = padTop + plotHeight - yNorm * plotHeight;
-
-      return { x, y, point: s, index: idx };
+      const primaryVal = effectiveMode === 'gain_loss' ? s.gainLoss : s.worth;
+      return {
+        x,
+        y: toY(primaryVal),
+        investedY: toY(s.netInvested),
+        point: s,
+        index: idx,
+      };
     });
 
-    // Build SVG path
-    const linePath = pts.reduce((acc, pt, i) => {
-      return `${acc} ${i === 0 ? 'M' : 'L'} ${pt.x.toFixed(1)} ${pt.y.toFixed(1)}`;
-    }, '');
+    const linePath = pts.reduce(
+      (acc, pt, i) => `${acc} ${i === 0 ? 'M' : 'L'} ${pt.x.toFixed(1)} ${pt.y.toFixed(1)}`,
+      ''
+    );
 
-    // Build SVG area fill path
+    const investedPath =
+      hasFlows && effectiveMode === 'worth_vs_invested'
+        ? pts.reduce(
+            (acc, pt, i) =>
+              `${acc} ${i === 0 ? 'M' : 'L'} ${pt.x.toFixed(1)} ${pt.investedY.toFixed(1)}`,
+            ''
+          )
+        : '';
+
     const firstPt = pts[0];
     const lastPt = pts[pts.length - 1];
-    const baselineY = padTop + plotHeight;
-    const areaPath = `${linePath} L ${lastPt.x.toFixed(1)} ${baselineY} L ${firstPt.x.toFixed(1)} ${baselineY} Z`;
+    const zeroY = yMin <= 0 && yMax >= 0 ? toY(0) : null;
+    const baselineY =
+      effectiveMode === 'gain_loss' && zeroY !== null ? zeroY : padTop + plotHeight;
+    const areaPath = `${linePath} L ${lastPt.x.toFixed(1)} ${baselineY.toFixed(1)} L ${firstPt.x.toFixed(1)} ${baselineY.toFixed(1)} Z`;
 
-    // 4 Y grid lines
     const gridLines = [0, 0.333, 0.666, 1].map((ratio) => {
       const val = yMin + ratio * yRange;
       const y = padTop + plotHeight - ratio * plotHeight;
       return { y, val };
     });
 
-    return { points: pts, linePath, areaPath, gridLines, yMin, yMax };
-  }, [filtered, padLeft, padRight, padTop, padBottom, plotWidth, plotHeight]);
+    const latestGain = series[series.length - 1].gainLoss;
+    const strokeColor =
+      effectiveMode === 'gain_loss' ? (latestGain >= 0 ? '#10b981' : '#ef4444') : '#0284c7';
+
+    return { points: pts, linePath, investedPath, areaPath, gridLines, zeroY, strokeColor };
+  }, [series, effectiveMode, hasFlows, padLeft, padRight, padTop, padBottom, plotWidth, plotHeight]);
 
   const activePoint = hoveredIndex !== null && chartData ? chartData.points[hoveredIndex] : null;
+  const gradientId =
+    effectiveMode === 'gain_loss'
+      ? chartData && chartData.strokeColor === '#ef4444'
+        ? 'assetLossGradient'
+        : 'assetGainGradient'
+      : 'assetTrendGradient';
 
   return (
     <div className="trend-graph-section">
       {/* Header and Filter Buttons */}
       <div className="graph-controls-row">
         <div>
-          <h3 className="graph-title">Portfolio Valuation Trend</h3>
+          <h3 className="graph-title">
+            {effectiveMode === 'gain_loss'
+              ? 'Net Gain / Loss Over Time'
+              : hasFlows
+              ? 'Portfolio Worth vs. Net Invested'
+              : 'Portfolio Valuation Trend'}
+          </h3>
           <p className="graph-subtitle">
-            Timeline of account worth calculated from asset quantities and valuations over time
+            {effectiveMode === 'gain_loss'
+              ? 'Cumulative gain or loss evaluated at each portfolio valuation date (including withdrawals)'
+              : hasFlows
+              ? 'Portfolio valuation compared against cumulative net cash contributed'
+              : 'Timeline of account worth calculated from asset quantities and valuations over time'}
           </p>
         </div>
-        <div className="graph-range-pills">
-          <button
-            type="button"
-            className={`pill-btn ${rangeFilter === 'all' ? 'active' : ''}`}
-            onClick={() => setRangeFilter('all')}
-          >
-            All Time
-          </button>
-          <button
-            type="button"
-            className={`pill-btn ${rangeFilter === '1y' ? 'active' : ''}`}
-            onClick={() => setRangeFilter('1y')}
-          >
-            1 Year
-          </button>
-          <button
-            type="button"
-            className={`pill-btn ${rangeFilter === '90d' ? 'active' : ''}`}
-            onClick={() => setRangeFilter('90d')}
-          >
-            90 Days
-          </button>
-          <button
-            type="button"
-            className={`pill-btn ${rangeFilter === '30d' ? 'active' : ''}`}
-            onClick={() => setRangeFilter('30d')}
-          >
-            30 Days
-          </button>
+        <div className="graph-pills-cluster">
+          {hasFlows && (
+            <div className="graph-range-pills" role="group" aria-label="Chart view mode">
+              <button
+                type="button"
+                className={`pill-btn ${effectiveMode === 'worth_vs_invested' ? 'active' : ''}`}
+                onClick={() => {
+                  setHoveredIndex(null);
+                  setChartMode('worth_vs_invested');
+                }}
+              >
+                Worth vs. Invested
+              </button>
+              <button
+                type="button"
+                className={`pill-btn ${effectiveMode === 'gain_loss' ? 'active' : ''}`}
+                onClick={() => {
+                  setHoveredIndex(null);
+                  setChartMode('gain_loss');
+                }}
+              >
+                Net Gain / Loss
+              </button>
+            </div>
+          )}
+
+          <div className="graph-range-pills">
+            <button
+              type="button"
+              className={`pill-btn ${rangeFilter === 'all' ? 'active' : ''}`}
+              onClick={() => {
+                setHoveredIndex(null);
+                setRangeFilter('all');
+              }}
+            >
+              All Time
+            </button>
+            <button
+              type="button"
+              className={`pill-btn ${rangeFilter === '1y' ? 'active' : ''}`}
+              onClick={() => {
+                setHoveredIndex(null);
+                setRangeFilter('1y');
+              }}
+            >
+              1 Year
+            </button>
+            <button
+              type="button"
+              className={`pill-btn ${rangeFilter === '90d' ? 'active' : ''}`}
+              onClick={() => {
+                setHoveredIndex(null);
+                setRangeFilter('90d');
+              }}
+            >
+              90 Days
+            </button>
+            <button
+              type="button"
+              className={`pill-btn ${rangeFilter === '30d' ? 'active' : ''}`}
+              onClick={() => {
+                setHoveredIndex(null);
+                setRangeFilter('30d');
+              }}
+            >
+              30 Days
+            </button>
+          </div>
         </div>
       </div>
 
       {/* Metric Tiles */}
       {metrics && (
         <div className="graph-metrics-grid">
-          <div className="metric-tile">
-            <span className="metric-label">Starting Portfolio Value</span>
-            <span className="metric-val">{formatCurrency(metrics.first.total_value)}</span>
-            <span className="metric-sub">{metrics.first.date}</span>
-          </div>
+          {hasFlows ? (
+            <>
+              <div className="metric-tile">
+                <span className="metric-label">Current Portfolio Value</span>
+                <span className="metric-val">{formatCurrency(metrics.latest.worth)}</span>
+                <span className="metric-sub">{metrics.latest.date}</span>
+              </div>
 
-          <div className="metric-tile">
-            <span className="metric-label">Current Portfolio Value</span>
-            <span className="metric-val">{formatCurrency(metrics.latest.total_value)}</span>
-            <span className="metric-sub">{metrics.latest.date}</span>
-          </div>
+              <div className="metric-tile">
+                <span className="metric-label">Net Contributed</span>
+                <span className="metric-val">{formatCurrency(metrics.latest.netInvested)}</span>
+                <span className="metric-sub">
+                  +{formatCurrency(metrics.latest.totalIn)} in / −{formatCurrency(metrics.latest.totalOut)} out
+                </span>
+              </div>
 
-          <div className="metric-tile">
-            <span className="metric-label">Net Value Change</span>
-            <span
-              className={`metric-val ${
-                metrics.change >= 0 ? 'text-positive' : 'text-negative'
-              }`}
-            >
-              {metrics.change >= 0 ? '+' : ''}
-              {formatCurrency(metrics.change)}
-            </span>
-            <span className="metric-sub">
-              {metrics.pctChange >= 0 ? '+' : ''}
-              {metrics.pctChange.toFixed(2)}% over period
-            </span>
-          </div>
+              <div className="metric-tile">
+                <span className="metric-label">Net Gain / Loss</span>
+                <span
+                  className={`metric-val ${
+                    metrics.latest.gainLoss >= 0 ? 'text-positive' : 'text-negative'
+                  }`}
+                >
+                  {metrics.latest.gainLoss >= 0 ? '+' : ''}
+                  {formatCurrency(metrics.latest.gainLoss)}
+                </span>
+                <span className="metric-sub">
+                  {metrics.latest.returnPct !== null
+                    ? `${metrics.latest.returnPct >= 0 ? '+' : ''}${metrics.latest.returnPct.toFixed(2)}% on ${formatCurrency(metrics.latest.totalIn)} in`
+                    : 'No money-in basis'}
+                </span>
+              </div>
 
-          <div className="metric-tile">
-            <span className="metric-label">Valuation Range</span>
-            <span className="metric-val">
-              {formatCurrency(metrics.minVal)} - {formatCurrency(metrics.maxVal)}
-            </span>
-            <span className="metric-sub">{filtered.length} timeline points</span>
-          </div>
+              <div className="metric-tile">
+                <span className="metric-label">
+                  {effectiveMode === 'gain_loss' ? 'Gain/Loss Range' : 'Valuation Range'}
+                </span>
+                <span className="metric-val">
+                  {formatCurrency(metrics.minVal)} - {formatCurrency(metrics.maxVal)}
+                </span>
+                <span className="metric-sub">{series.length} timeline points</span>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="metric-tile">
+                <span className="metric-label">Starting Portfolio Value</span>
+                <span className="metric-val">{formatCurrency(metrics.first.worth)}</span>
+                <span className="metric-sub">{metrics.first.date}</span>
+              </div>
+
+              <div className="metric-tile">
+                <span className="metric-label">Current Portfolio Value</span>
+                <span className="metric-val">{formatCurrency(metrics.latest.worth)}</span>
+                <span className="metric-sub">{metrics.latest.date}</span>
+              </div>
+
+              <div className="metric-tile">
+                <span className="metric-label">Net Value Change</span>
+                <span
+                  className={`metric-val ${
+                    metrics.change >= 0 ? 'text-positive' : 'text-negative'
+                  }`}
+                >
+                  {metrics.change >= 0 ? '+' : ''}
+                  {formatCurrency(metrics.change)}
+                </span>
+                <span className="metric-sub">
+                  {metrics.pctChange >= 0 ? '+' : ''}
+                  {metrics.pctChange.toFixed(2)}% over period
+                </span>
+              </div>
+
+              <div className="metric-tile">
+                <span className="metric-label">Valuation Range</span>
+                <span className="metric-val">
+                  {formatCurrency(metrics.minVal)} - {formatCurrency(metrics.maxVal)}
+                </span>
+                <span className="metric-sub">{series.length} timeline points</span>
+              </div>
+            </>
+          )}
+        </div>
+      )}
+
+      {/* Legend when Cash Flows overlay is active */}
+      {hasFlows && series.length >= 2 && (
+        <div className="snapshot-chart-legend">
+          {effectiveMode === 'worth_vs_invested' ? (
+            <>
+              <span className="legend-item">
+                <span className="legend-swatch" style={{ borderTopColor: '#0284c7' }} />
+                Portfolio Worth
+              </span>
+              <span className="legend-item">
+                <span
+                  className="legend-swatch"
+                  style={{ borderTopColor: '#7c3aed', borderTopStyle: 'dashed' }}
+                />
+                Net Invested
+              </span>
+            </>
+          ) : (
+            <>
+              <span className="legend-item">
+                <span
+                  className={`legend-swatch ${
+                    chartData && chartData.strokeColor === '#ef4444'
+                      ? 'legend-swatch-loss'
+                      : 'legend-swatch-gain'
+                  }`}
+                />
+                Net Gain / Loss
+              </span>
+              <span className="legend-item">
+                <span className="legend-swatch legend-swatch-zero" />
+                Break-Even ($0)
+              </span>
+            </>
+          )}
         </div>
       )}
 
@@ -248,11 +426,15 @@ export function AssetTrendGraph({ points }: AssetTrendGraphProps) {
             Add asset holdings and asset valuations across dates to generate a continuous valuation trend.
           </p>
         </div>
-      ) : sorted.length === 1 ? (
+      ) : series.length === 1 ? (
         <div className="graph-single-card">
           <div className="graph-single-callout">
-            <span className="single-val">{formatCurrency(sorted[0].total_value)}</span>
-            <span className="single-date">Recorded on {formatDateDisplay(sorted[0].date)}</span>
+            <span className="single-val">
+              {effectiveMode === 'gain_loss'
+                ? `${series[0].gainLoss >= 0 ? '+' : ''}${formatCurrency(series[0].gainLoss)}`
+                : formatCurrency(series[0].worth)}
+            </span>
+            <span className="single-date">Recorded on {formatDateDisplay(series[0].date)}</span>
           </div>
           <p className="single-subtext">
             Record holdings or valuations across multiple dates to view your continuous trend line.
@@ -263,7 +445,7 @@ export function AssetTrendGraph({ points }: AssetTrendGraphProps) {
           {/* Floating Tooltip */}
           {activePoint && (
             <div
-              className={`graph-floating-tooltip ${activePoint.y < 95 ? 'tooltip-below' : ''}`}
+              className={`graph-floating-tooltip ${activePoint.y < 110 ? 'tooltip-below' : ''}`}
               style={{
                 left: `${(activePoint.x / svgWidth) * 100}%`,
                 top: `${(activePoint.y / svgHeight) * 100}%`,
@@ -272,18 +454,49 @@ export function AssetTrendGraph({ points }: AssetTrendGraphProps) {
               <div className="tooltip-date">
                 {formatDateDisplay(activePoint.point.date)}
               </div>
-              <div className="tooltip-value">
-                {formatCurrency(activePoint.point.total_value)}
-              </div>
-              {activePoint.index > 0 && (
-                <div className="tooltip-diff">
-                  {(() => {
-                    const prev = chartData.points[activePoint.index - 1].point;
-                    const diff = activePoint.point.total_value - prev.total_value;
-                    const sign = diff >= 0 ? '+' : '';
-                    return `${sign}${formatCurrency(diff)} from ${prev.date}`;
-                  })()}
-                </div>
+              {effectiveMode === 'gain_loss' ? (
+                <>
+                  <div className="tooltip-value">
+                    {activePoint.point.gainLoss >= 0 ? '+' : ''}
+                    {formatCurrency(activePoint.point.gainLoss)}
+                    {activePoint.point.returnPct !== null
+                      ? ` (${activePoint.point.returnPct >= 0 ? '+' : ''}${activePoint.point.returnPct.toFixed(1)}%)`
+                      : ''}
+                  </div>
+                  <div className="tooltip-diff">
+                    Worth: {formatCurrency(activePoint.point.worth)} · Invested:{' '}
+                    {formatCurrency(activePoint.point.netInvested)}
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="tooltip-value">{formatCurrency(activePoint.point.worth)}</div>
+                  {hasFlows ? (
+                    <>
+                      <div className="tooltip-diff">
+                        Net Invested: {formatCurrency(activePoint.point.netInvested)}
+                      </div>
+                      <div className="tooltip-diff">
+                        Gain/Loss: {activePoint.point.gainLoss >= 0 ? '+' : ''}
+                        {formatCurrency(activePoint.point.gainLoss)}
+                        {activePoint.point.returnPct !== null
+                          ? ` (${activePoint.point.returnPct >= 0 ? '+' : ''}${activePoint.point.returnPct.toFixed(1)}%)`
+                          : ''}
+                      </div>
+                    </>
+                  ) : (
+                    activePoint.index > 0 && (
+                      <div className="tooltip-diff">
+                        {(() => {
+                          const prev = chartData.points[activePoint.index - 1].point;
+                          const diff = activePoint.point.worth - prev.worth;
+                          const sign = diff >= 0 ? '+' : '';
+                          return `${sign}${formatCurrency(diff)} from ${prev.date}`;
+                        })()}
+                      </div>
+                    )
+                  )}
+                </>
               )}
             </div>
           )}
@@ -297,6 +510,14 @@ export function AssetTrendGraph({ points }: AssetTrendGraphProps) {
               <linearGradient id="assetTrendGradient" x1="0" y1="0" x2="0" y2="1">
                 <stop offset="0%" stopColor="#0284c7" stopOpacity="0.28" />
                 <stop offset="100%" stopColor="#0284c7" stopOpacity="0.01" />
+              </linearGradient>
+              <linearGradient id="assetGainGradient" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#10b981" stopOpacity="0.25" />
+                <stop offset="100%" stopColor="#10b981" stopOpacity="0.02" />
+              </linearGradient>
+              <linearGradient id="assetLossGradient" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#ef4444" stopOpacity="0.04" />
+                <stop offset="100%" stopColor="#ef4444" stopOpacity="0.24" />
               </linearGradient>
             </defs>
 
@@ -325,14 +546,40 @@ export function AssetTrendGraph({ points }: AssetTrendGraphProps) {
               </g>
             ))}
 
+            {/* Zero Reference Line in Gain/Loss mode */}
+            {effectiveMode === 'gain_loss' && chartData.zeroY !== null && (
+              <line
+                x1={padLeft}
+                y1={chartData.zeroY}
+                x2={svgWidth - padRight}
+                y2={chartData.zeroY}
+                stroke="#64748b"
+                strokeWidth="1.5"
+                strokeDasharray="6 4"
+              />
+            )}
+
             {/* Gradient Area Fill */}
-            <path d={chartData.areaPath} fill="url(#assetTrendGradient)" />
+            <path d={chartData.areaPath} fill={`url(#${gradientId})`} />
+
+            {/* Dashed Net Invested Overlay Line */}
+            {chartData.investedPath && (
+              <path
+                d={chartData.investedPath}
+                fill="none"
+                stroke="#7c3aed"
+                strokeWidth="2.5"
+                strokeDasharray="6 5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            )}
 
             {/* Main Trend Polyline */}
             <path
               d={chartData.linePath}
               fill="none"
-              stroke="#0284c7"
+              stroke={chartData.strokeColor}
               strokeWidth="3.5"
               strokeLinecap="round"
               strokeLinejoin="round"
@@ -348,7 +595,6 @@ export function AssetTrendGraph({ points }: AssetTrendGraphProps) {
                   onMouseEnter={() => setHoveredIndex(pt.index)}
                   onMouseLeave={() => setHoveredIndex(null)}
                 >
-                  {/* Invisible larger target for smooth hovering */}
                   <circle
                     cx={pt.x}
                     cy={pt.y}
@@ -358,13 +604,23 @@ export function AssetTrendGraph({ points }: AssetTrendGraphProps) {
                     pointerEvents="all"
                     className="point-hit-target"
                   />
-                  {/* Visible point circle */}
+                  {hasFlows && effectiveMode === 'worth_vs_invested' && isHovered && (
+                    <circle
+                      cx={pt.x}
+                      cy={pt.investedY}
+                      r={5}
+                      fill="#7c3aed"
+                      stroke="#ffffff"
+                      strokeWidth={2}
+                      pointerEvents="none"
+                    />
+                  )}
                   <circle
                     cx={pt.x}
                     cy={pt.y}
                     r={isHovered ? 7 : 4.5}
-                    fill={isHovered ? '#0284c7' : '#ffffff'}
-                    stroke="#0284c7"
+                    fill={isHovered ? chartData.strokeColor : '#ffffff'}
+                    stroke={chartData.strokeColor}
                     strokeWidth={isHovered ? 3 : 2}
                     pointerEvents="none"
                     className="point-circle"

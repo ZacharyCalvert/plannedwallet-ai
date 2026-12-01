@@ -308,7 +308,13 @@ CREATE INDEX IF NOT EXISTS idx_perspective_access_user_id ON perspective_access(
 CREATE TABLE IF NOT EXISTS recurring_transactions (
     id UUID PRIMARY KEY,
     user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    -- Primary/source transactional account (checking, savings, or credit card) where
+    -- the recurring transaction is applied (receives the signed `amount`: deduction for bills, addition for income).
     account_id UUID REFERENCES accounts(id) ON DELETE SET NULL,
+    -- Optional destination account for recurring transfer bills (amount < 0 only, must differ from account_id).
+    -- When applied, atomically credits +ABS(amount) as a checking_records addition (for checking/savings/credit card)
+    -- or as an account_snapshot_flows money-in entry (for snapshot and asset accounts, premium subscribers only).
+    transfer_account_id UUID REFERENCES accounts(id) ON DELETE SET NULL,
     category_id UUID REFERENCES categories(id) ON DELETE SET NULL,
     amount DOUBLE PRECISION NOT NULL CHECK (amount <> 0),
     last_date_applied DATE,
@@ -325,12 +331,14 @@ CREATE TABLE IF NOT EXISTS recurring_transactions (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-CREATE INDEX IF NOT EXISTS idx_recurring_transactions_user_id ON recurring_transactions(user_id);
-CREATE INDEX IF NOT EXISTS idx_recurring_transactions_account_id ON recurring_transactions(account_id);
-CREATE INDEX IF NOT EXISTS idx_recurring_transactions_category_id ON recurring_transactions(category_id);
-
+ALTER TABLE recurring_transactions ADD COLUMN IF NOT EXISTS transfer_account_id UUID REFERENCES accounts(id) ON DELETE SET NULL;
 ALTER TABLE recurring_transactions ADD COLUMN IF NOT EXISTS notify_days INTEGER;
 ALTER TABLE recurring_transactions ADD COLUMN IF NOT EXISTS earmark BOOLEAN NOT NULL DEFAULT FALSE;
+
+CREATE INDEX IF NOT EXISTS idx_recurring_transactions_user_id ON recurring_transactions(user_id);
+CREATE INDEX IF NOT EXISTS idx_recurring_transactions_account_id ON recurring_transactions(account_id);
+CREATE INDEX IF NOT EXISTS idx_recurring_transactions_transfer_account_id ON recurring_transactions(transfer_account_id);
+CREATE INDEX IF NOT EXISTS idx_recurring_transactions_category_id ON recurring_transactions(category_id);
 ALTER TABLE recurring_transactions DROP CONSTRAINT IF EXISTS recurring_transactions_frequency_check;
 ALTER TABLE recurring_transactions DROP CONSTRAINT IF EXISTS chk_recurring_frequency;
 ALTER TABLE recurring_transactions ADD CONSTRAINT chk_recurring_frequency CHECK (frequency IN ('weekly', 'bi-monthly', 'monthly', 'yearly'));
@@ -340,6 +348,10 @@ ALTER TABLE recurring_transactions DROP CONSTRAINT IF EXISTS chk_recurring_remin
 ALTER TABLE recurring_transactions ADD CONSTRAINT chk_recurring_reminder_notify_days CHECK (reminder OR notify_days IS NULL);
 ALTER TABLE recurring_transactions DROP CONSTRAINT IF EXISTS chk_recurring_earmark_bill_only;
 ALTER TABLE recurring_transactions ADD CONSTRAINT chk_recurring_earmark_bill_only CHECK (NOT earmark OR amount < 0);
+ALTER TABLE recurring_transactions DROP CONSTRAINT IF EXISTS chk_recurring_transfer_bill_only;
+ALTER TABLE recurring_transactions ADD CONSTRAINT chk_recurring_transfer_bill_only CHECK (transfer_account_id IS NULL OR amount < 0);
+ALTER TABLE recurring_transactions DROP CONSTRAINT IF EXISTS chk_recurring_transfer_distinct_accounts;
+ALTER TABLE recurring_transactions ADD CONSTRAINT chk_recurring_transfer_distinct_accounts CHECK (transfer_account_id IS NULL OR transfer_account_id <> account_id);
 
 CREATE TABLE IF NOT EXISTS perspective_recurring_transactions (
     id UUID PRIMARY KEY,
