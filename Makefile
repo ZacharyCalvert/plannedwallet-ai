@@ -1,4 +1,4 @@
-.PHONY: start stop clean build build-api build-frontend build-gateway test itest refresh local pdfs
+.PHONY: start stop clean build build-api build-frontend build-gateway test itest itest-premium refresh local pdfs
 
 export DATA_DIR ?= data
 
@@ -34,7 +34,13 @@ test:
 	make -C frontend-ui test
 
 itest:
-	@SUBSCRIBER_ALWAYS_ON=false $(MAKE) refresh
+	@SUBSCRIBER_ALWAYS_ON=false $(MAKE) _run_itest
+
+itest-premium:
+	@SUBSCRIBER_ALWAYS_ON=true $(MAKE) _run_itest
+
+_run_itest:
+	@$(MAKE) refresh
 	@status=0; \
 	ready=0; \
 	for i in $$(seq 1 60); do \
@@ -54,7 +60,7 @@ itest:
 		make clean; \
 		exit 1; \
 	fi; \
-	make -C itests test TARGET_SERVER=http://localhost:8181 || status=$$?; \
+	make -C itests install-browsers && SUBSCRIBER_ALWAYS_ON=$${SUBSCRIBER_ALWAYS_ON:-false} make -C itests test TARGET_SERVER=http://localhost:8181 || status=$$?; \
 	if [ "$$status" -ne 0 ]; then \
 		docker compose logs || true; \
 	fi; \

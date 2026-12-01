@@ -1,4 +1,5 @@
 import hashlib
+import os
 import uuid
 import pytest
 from playwright.sync_api import APIRequestContext
@@ -66,7 +67,8 @@ def test_login_and_validate_jwt(api_context: APIRequestContext):
     payload = decode_jwt_unverified(token_data["access_token"])
     assert payload.get("sub") == user_id
     assert payload.get("username") == user_data["username"]
-    assert payload.get("subscriber") is False
+    expected_sub = os.getenv("SUBSCRIBER_ALWAYS_ON", "false").lower() == "true"
+    assert payload.get("subscriber") is expected_sub
     assert payload.get("exp", 0) - payload.get("iat", 0) == 900
 
 
@@ -177,7 +179,8 @@ def test_new_account_jwt_subscriber_is_false(api_context: APIRequestContext):
     token_data = login_res.json()
     payload = decode_jwt_unverified(token_data["access_token"])
     assert "subscriber" in payload
-    assert payload["subscriber"] is False
+    expected_sub = os.getenv("SUBSCRIBER_ALWAYS_ON", "false").lower() == "true"
+    assert payload["subscriber"] is expected_sub
     assert payload.get("sub") == user_id
     assert payload.get("username") == user_data["username"]
 

@@ -9,6 +9,14 @@ from pathlib import Path
 import pytest
 from playwright.sync_api import sync_playwright, APIRequestContext
 
+
+def pytest_configure(config):
+    config.addinivalue_line(
+        "markers",
+        "ui: browser-based E2E tests requiring the frontend UI gateway and Playwright Chromium",
+    )
+
+
 @pytest.fixture(scope="session")
 def target_server() -> str:
     """Return the base URL of the target server from TARGET_SERVER or default."""
