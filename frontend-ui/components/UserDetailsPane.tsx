@@ -5,12 +5,15 @@ import { Account, RotateRecoveryKeyResponse, UserProfile, UserSession } from '..
 import { deleteUserAccount, fetchUserProfile, rotateRecoveryKey } from '../lib/api';
 import { clampPasswordToMaxBytes, MAX_PASSWORD_BYTES } from '../lib/passwordLimit';
 import { downloadAllAccountsZip } from '../lib/exportData';
+import { isJwtSubscriber } from '../lib/tokenRefresh';
 import { ChangePasswordModal } from './ChangePasswordModal';
+import { DowngradeSessionModal } from './DowngradeSessionModal';
 import { RecoveryPhraseSetup } from './RecoveryPhraseSetup';
 
 interface UserDetailsPaneProps {
   session: UserSession;
   accounts: Account[];
+  onSessionTokenChange?: (nextToken: string) => void;
   onUserDeleted: () => void;
   onBackToAccounts: () => void;
 }
@@ -18,6 +21,7 @@ interface UserDetailsPaneProps {
 export function UserDetailsPane({
   session,
   accounts,
+  onSessionTokenChange,
   onUserDeleted,
   onBackToAccounts,
 }: UserDetailsPaneProps) {
@@ -35,8 +39,11 @@ export function UserDetailsPane({
   const [rotatedResult, setRotatedResult] = useState<RotateRecoveryKeyResponse | null>(null);
   const [passwordOpen, setPasswordOpen] = useState(false);
   const [passwordSuccess, setPasswordSuccess] = useState('');
+  const [downgradeOpen, setDowngradeOpen] = useState(false);
+  const [downgradeSuccess, setDowngradeSuccess] = useState('');
   const [downloadingAll, setDownloadingAll] = useState(false);
   const [downloadAllError, setDownloadAllError] = useState('');
+  const isSubscriber = isJwtSubscriber(session.token);
 
   useEffect(() => {
     let cancelled = false;
@@ -132,6 +139,7 @@ export function UserDetailsPane({
 
       {error && <div className="alert-error mt-3">{error}</div>}
       {passwordSuccess && <div className="alert-success mt-3" role="status">{passwordSuccess}</div>}
+      {downgradeSuccess && <div className="alert-success mt-3" role="status">{downgradeSuccess}</div>}
 
       {loading ? (
         <p className="text-muted mt-3">Loading user details...</p>
@@ -170,6 +178,27 @@ export function UserDetailsPane({
               Change Password
             </button>
           </div>
+
+          {isSubscriber && (
+            <div className="user-security-zone">
+              <div>
+                <h3>Premium Session</h3>
+                <p className="text-muted font-sm">
+                  Downgrade this session to Basic mode and hide premium-only features until you sign in again.
+                </p>
+              </div>
+              <button
+                type="button"
+                className="btn-secondary btn-sm"
+                onClick={() => {
+                  setDowngradeSuccess('');
+                  setDowngradeOpen(true);
+                }}
+              >
+                Hide Premium Features
+              </button>
+            </div>
+          )}
 
           <div className="user-security-zone">
             <div>
@@ -390,6 +419,21 @@ export function UserDetailsPane({
           onSuccess={(message) => {
             setPasswordOpen(false);
             setPasswordSuccess(message);
+          }}
+        />
+      )}
+
+      {downgradeOpen && (
+        <DowngradeSessionModal
+          token={session.token}
+          username={profile?.username || session.username}
+          onClose={() => setDowngradeOpen(false)}
+          onDowngraded={(nextToken) => {
+            setDowngradeOpen(false);
+            onSessionTokenChange?.(nextToken);
+            setDowngradeSuccess(
+              'Session downgraded to Basic mode. Sign out and sign back in to reclaim premium features.'
+            );
           }}
         />
       )}

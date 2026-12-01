@@ -5,6 +5,7 @@ import { UserSession } from '../lib/types';
 import { fetchFeatures, refreshToken } from '../lib/api';
 import {
   getRemainingSessionMs,
+  isJwtSubscriber,
   isJwtTermsApproved,
   shouldRefreshTokenOnActivity,
 } from '../lib/tokenRefresh';
@@ -136,6 +137,10 @@ function AppShell() {
     setSession((prev) => (prev ? { ...prev, token: nextToken } : prev));
   };
 
+  const handleSessionTokenChange = (nextToken: string) => {
+    setSession((prev) => (prev ? { ...prev, token: nextToken } : prev));
+  };
+
   const handleSignOut = () => {
     setSessionNotice('');
     setPolicyRequired(false);
@@ -156,6 +161,7 @@ function AppShell() {
     <div className="app-root">
       <Banner
         username={session?.username}
+        isSubscriber={session ? isJwtSubscriber(session.token) : undefined}
         onUserClick={needsPolicyApproval ? undefined : () => setOpenUserTrigger((n) => n + 1)}
         onSignOut={handleSignOut}
         readOnly={isReadOnly}
@@ -173,6 +179,7 @@ function AppShell() {
           <Dashboard
             key={session.username}
             session={session}
+            onSessionTokenChange={handleSessionTokenChange}
             onUserDeleted={handleUserDeleted}
             openUserTrigger={openUserTrigger}
           />

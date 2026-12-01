@@ -62,6 +62,15 @@
     max-width: 100%;
   }
 
+  .banner-user-identity {
+    gap: 0.2rem;
+  }
+
+  .tier-pill {
+    font-size: 0.64rem;
+    padding: 0.08rem 0.5rem;
+  }
+
   .banner-username {
     max-width: 48vw;
     overflow: hidden;

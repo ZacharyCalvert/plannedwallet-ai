@@ -1,8 +1,12 @@
 package handlers
 
 import (
+	"encoding/json"
+	"errors"
+	"io"
 	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -59,6 +63,42 @@ func (h *Handler) ExchangePasswordForToken(c *gin.Context) {
 	c.JSON(http.StatusOK, res)
 }
 
+func decodeOptionalTokenRefreshBody(body io.Reader) (models.TokenRefreshRequest, error) {
+	var req models.TokenRefreshRequest
+	if body == nil {
+		return req, nil
+	}
+	dec := json.NewDecoder(body)
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&req); errors.Is(err, io.EOF) {
+		return req, nil
+	} else if err != nil {
+		return req, err
+	}
+	if err := dec.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+		return req, errors.New("unexpected trailing JSON content")
+	}
+	return req, nil
+}
+
+func (h *Handler) parseRefreshDowngrade(c *gin.Context) (bool, bool) {
+	queryDowngrade := false
+	if raw := strings.TrimSpace(c.Query("downgrade")); raw != "" {
+		parsed, err := strconv.ParseBool(raw)
+		if err != nil {
+			h.sendError(c, http.StatusBadRequest, "INVALID_QUERY_PARAM", "downgrade must be true or false.")
+			return false, false
+		}
+		queryDowngrade = parsed
+	}
+	req, err := decodeOptionalTokenRefreshBody(c.Request.Body)
+	if err != nil {
+		h.sendError(c, http.StatusBadRequest, "BAD_REQUEST", "Invalid token refresh payload.")
+		return false, false
+	}
+	return queryDowngrade || req.Downgrade, true
+}
+
 // RefreshToken handles POST /api/v1/users/{username}/token/refresh
 func (h *Handler) RefreshToken(c *gin.Context) {
 	userID, ok := h.getUserID(c)
@@ -70,8 +110,12 @@ func (h *Handler) RefreshToken(c *gin.Context) {
 		h.sendError(c, http.StatusBadRequest, "BAD_REQUEST", "Username path parameter is required.")
 		return
 	}
+	downgrade, valid := h.parseRefreshDowngrade(c)
+	if !valid {
+		return
+	}
 
-	res, err := h.ctrl.RefreshToken(c.Request.Context(), userID, username)
+	res, err := h.ctrl.RefreshToken(c.Request.Context(), userID, username, downgrade)
 	if err != nil {
 		h.handleError(c, err)
 		return

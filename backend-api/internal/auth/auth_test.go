@@ -1,6 +1,7 @@
 package auth_test
 
 import (
+	"context"
 	"encoding/base64"
 	"net/http"
 	"net/http/httptest"
@@ -202,5 +203,43 @@ func TestMobileToken_LimitationScopeAndDeviceBindingMiddleware(t *testing.T) {
 	r.ServeHTTP(wOK, reqOK)
 	if wOK.Code != http.StatusOK || !strings.Contains(wOK.Body.String(), "tok-mob-1") {
 		t.Fatalf("expected 200 with tokenID, got %d: %s", wOK.Code, wOK.Body.String())
+	}
+}
+
+func TestSessionSubscriberContextAndMiddleware(t *testing.T) {
+	if _, ok := auth.SessionSubscriberFromContext(context.TODO()); ok {
+		t.Fatal("expected unset context to report ok=false")
+	}
+	subCtx := auth.WithSessionSubscriber(context.Background(), false)
+	if val, ok := auth.SessionSubscriberFromContext(subCtx); !ok || val {
+		t.Fatalf("expected (false, true) from downgraded context, got (%v, %v)", val, ok)
+	}
+
+	gin.SetMode(gin.TestMode)
+	svc := auth.NewService("test-secret", 900)
+	premTok, _ := svc.GenerateToken("u1", "alice", true, true)
+	basicTok, _ := svc.GenerateToken("u1", "alice", false, true)
+
+	r := gin.New()
+	r.GET("/check", svc.Middleware(), func(c *gin.Context) {
+		val, ok := auth.SessionSubscriberFromContext(c.Request.Context())
+		c.JSON(http.StatusOK, gin.H{"ok": ok, "subscriber": val})
+	})
+
+	for _, tc := range []struct {
+		name  string
+		token string
+		want  string
+	}{
+		{name: "premium", token: premTok, want: `"subscriber":true`},
+		{name: "basic", token: basicTok, want: `"subscriber":false`},
+	} {
+		req := httptest.NewRequest(http.MethodGet, "/check", nil)
+		req.Header.Set("Authorization", "Bearer "+tc.token)
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+		if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"ok":true`) || !strings.Contains(w.Body.String(), tc.want) {
+			t.Fatalf("%s: unexpected middleware context result %d: %s", tc.name, w.Code, w.Body.String())
+		}
 	}
 }

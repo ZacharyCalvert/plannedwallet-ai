@@ -6,12 +6,19 @@ import { MAINTENANCE_BANNER_TEXT } from '../lib/maintenance';
 
 interface BannerProps {
   username?: string;
+  isSubscriber?: boolean;
   onUserClick?: () => void;
   onSignOut?: () => void;
   readOnly?: boolean;
 }
 
-export function Banner({ username, onUserClick, onSignOut, readOnly = false }: BannerProps) {
+export function Banner({
+  username,
+  isSubscriber,
+  onUserClick,
+  onSignOut,
+  readOnly = false,
+}: BannerProps) {
   const [isStaging, setIsStaging] = useState(false);
 
   useEffect(() => {
@@ -46,22 +53,32 @@ export function Banner({ username, onUserClick, onSignOut, readOnly = false }: B
         </div>
         {username && onSignOut && (
           <div className="banner-user">
-            <span className="banner-username">
-              Signed in as:{' '}
-              {onUserClick ? (
-                <button
-                  type="button"
-                  className="banner-user-button"
-                  onClick={onUserClick}
-                  title="View user details"
-                  aria-label={`View user details for ${username}`}
-                >
+            <div className="banner-user-identity">
+              <span className="banner-username">
+                Signed in as:{' '}
+                {onUserClick ? (
+                  <button
+                    type="button"
+                    className="banner-user-button"
+                    onClick={onUserClick}
+                    title="View user details"
+                    aria-label={`View user details for ${username}`}
+                  >
+                    <strong>{username}</strong>
+                  </button>
+                ) : (
                   <strong>{username}</strong>
-                </button>
-              ) : (
-                <strong>{username}</strong>
+                )}
+              </span>
+              {typeof isSubscriber === 'boolean' && (
+                <span
+                  className={`tier-pill ${isSubscriber ? 'tier-pill-premium' : 'tier-pill-basic'}`}
+                  data-testid="session-tier-pill"
+                >
+                  {isSubscriber ? 'Premium' : 'Basic'}
+                </span>
               )}
-            </span>
+            </div>
             <button type="button" className="btn-secondary btn-sm" onClick={onSignOut}>
               Sign Out
             </button>
