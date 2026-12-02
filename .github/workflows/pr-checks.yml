@@ -154,10 +154,16 @@ jobs:
   integration-tests:
     name: Integration Tests (Local Gateway)
     runs-on: ubuntu-latest
+    env:
+      GITHUB_RUN: ${{ github.run_number }}-${{ github.run_id }}
+      GIT_SHA: ${{ github.sha }}
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
+
+      - name: Set build provenance metadata
+        run: echo "BUILD_DATE=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
 
       - name: Set up Python
         uses: actions/setup-python@v7
