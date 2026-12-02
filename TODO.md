@@ -3,11 +3,11 @@ Remaining TODOs:
 - [x] Pill (premium vs basic)
 - Native app, with mobile exchange for publishing new account records
 - [x] earmark support (monthly?)
-- Show percent changes in daily updates
-- fun money / daily money based on income expectations (payroll)
+- [x] Show percent changes in daily updates
+- [x] trending against assets (premium feature)
 - reminder notice for credit card payments
 
-- trending against assets (premium feature)
+
 - Budgeting - separate from perspective
 
 Premium TODOs:
