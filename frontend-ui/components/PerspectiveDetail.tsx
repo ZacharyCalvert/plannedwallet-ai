@@ -42,6 +42,7 @@ interface PerspectiveDetailProps {
   onPerspectiveUpdated: (updated: Perspective) => void;
   onPerspectiveDeleted: (deletedId: string) => void;
   showPinToggle?: boolean;
+  isSubscriber?: boolean;
   isPinned?: boolean;
   onTogglePin?: () => void;
 }
@@ -57,6 +58,7 @@ export function PerspectiveDetail({
   onPerspectiveUpdated,
   onPerspectiveDeleted,
   showPinToggle = false,
+  isSubscriber = false,
   isPinned = false,
   onTogglePin,
 }: PerspectiveDetailProps) {
@@ -432,6 +434,8 @@ export function PerspectiveDetail({
       {activeTab === 'trend' && (
         <PerspectiveTrendChart
           perspectiveId={perspectiveId}
+          token={token}
+          isSubscriber={isSubscriber}
           view={view}
           linkedRecurring={linkedRecurring}
           disabledRecurringIds={disabledRecurringIds}

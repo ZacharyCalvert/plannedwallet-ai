@@ -6,6 +6,7 @@ import type {
   AssetAccountSummary,
   AssetAccountTrendPoint,
   AssetStore,
+  AssetValue,
   PerspectiveView,
 } from './types';
 
@@ -204,6 +205,7 @@ export const CACHE_PREFIX = {
   FLOWS: 'flows:',
   ASSET_BUNDLE: 'asset-bundle:',
   ASSET_SUMMARY: 'asset-summary:',
+  ASSET_VALUES: 'asset-values:',
   PERSPECTIVE_VIEW: 'perspective-view:',
 } as const;
 
@@ -213,6 +215,7 @@ export const accountFlowsKey = (accountId: string) => `${CACHE_PREFIX.FLOWS}${ac
 export const assetBundleKey = (accountId: string) => `${CACHE_PREFIX.ASSET_BUNDLE}${accountId}`;
 export const assetSummaryKey = (accountId: string) => `${CACHE_PREFIX.ASSET_SUMMARY}${accountId}`;
 export const assetsCatalogKey = () => 'assets-catalog';
+export const assetValuesKey = (assetId: string) => `${CACHE_PREFIX.ASSET_VALUES}${assetId}`;
 export const perspectiveViewKey = (perspectiveId: string) =>
   `${CACHE_PREFIX.PERSPECTIVE_VIEW}${perspectiveId}`;
 
@@ -227,6 +230,8 @@ export const peekAssetBundle = (accountId: string) =>
   sessionDataCache.peek<AssetAccountCacheBundle>(assetBundleKey(accountId))?.data;
 export const peekAssetsCatalog = () =>
   sessionDataCache.peek<Asset[]>(assetsCatalogKey())?.data;
+export const peekAssetValues = (assetId: string) =>
+  sessionDataCache.peek<AssetValue[]>(assetValuesKey(assetId))?.data;
 export const peekPerspectiveView = (perspectiveId: string) =>
   sessionDataCache.peek<PerspectiveView>(perspectiveViewKey(perspectiveId))?.data;
 
@@ -249,6 +254,7 @@ export function invalidateAccountData(
 
 export function invalidateAllAssetAccounts(cache: SessionDataCache = sessionDataCache): void {
   cache.invalidate(assetsCatalogKey());
+  cache.invalidatePrefix(CACHE_PREFIX.ASSET_VALUES);
   cache.invalidatePrefix(CACHE_PREFIX.ASSET_BUNDLE);
   cache.invalidatePrefix(CACHE_PREFIX.ASSET_SUMMARY);
   invalidateAllPerspectives(cache);
