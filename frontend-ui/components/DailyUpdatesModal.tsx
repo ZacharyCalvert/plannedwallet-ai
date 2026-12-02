@@ -1,7 +1,13 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { DailyUpdateItem, dailyUpdateItemKey } from '../lib/dailyUpdates';
+import {
+  computeDailyChangePercent,
+  DailyUpdateItem,
+  dailyUpdateItemKey,
+  formatChangePercentLabel,
+  formatDailyInputValue,
+} from '../lib/dailyUpdates';
 import { submitDailyUpdateItem } from '../lib/dailyUpdatesApi';
 import { isoToDisplayDate } from '../lib/dateInput';
 import { reorderItems } from '../lib/userSettings';
@@ -177,6 +183,16 @@ export function DailyUpdatesModal({
                   const key = itemKey(item);
                   const inputId = `daily-update-${item.kind}-${item.id}`;
                   const isDragOver = canReorder && dragOverIdx === idx && draggedIdx !== idx;
+                  const parsedValue = parseAmountInput(values[key] ?? '');
+                  const changePct = computeDailyChangePercent(item.lastValue, parsedValue);
+                  const deltaClass =
+                    changePct === null
+                      ? ''
+                      : changePct > 0
+                        ? 'daily-update-delta-positive'
+                        : changePct < 0
+                          ? 'daily-update-delta-negative'
+                          : 'daily-update-delta-neutral';
                   return (
                     <div
                       key={key}
@@ -231,25 +247,40 @@ export function DailyUpdatesModal({
                             : item.subtitle}
                         </span>
                       </div>
-                      <div className="daily-update-input-wrap">
-                        <span className="daily-update-currency" aria-hidden="true">
-                          $
-                        </span>
-                        <input
-                          id={inputId}
-                          type="text"
-                          inputMode="decimal"
-                          className="daily-update-input"
-                          placeholder="0.00"
-                          value={values[key] ?? ''}
-                          disabled={saving}
-                          onChange={(e) =>
-                            setValues((prev) => ({
-                              ...prev,
-                              [key]: e.target.value,
-                            }))
-                          }
-                        />
+                      <div className="daily-update-input-col">
+                        <div className="daily-update-input-wrap">
+                          <span className="daily-update-currency" aria-hidden="true">
+                            $
+                          </span>
+                          <input
+                            id={inputId}
+                            type="text"
+                            inputMode="decimal"
+                            className="daily-update-input"
+                            placeholder="0.00"
+                            value={values[key] ?? ''}
+                            disabled={saving}
+                            onChange={(e) =>
+                              setValues((prev) => ({
+                                ...prev,
+                                [key]: e.target.value,
+                              }))
+                            }
+                            onBlur={(e) => {
+                              const parsed = parseAmountInput(e.target.value);
+                              if (parsed === null || Number.isNaN(parsed)) return;
+                              setValues((prev) => ({
+                                ...prev,
+                                [key]: formatDailyInputValue(parsed),
+                              }));
+                            }}
+                          />
+                        </div>
+                        {changePct !== null && (
+                          <span className={`daily-update-delta ${deltaClass}`}>
+                            {formatChangePercentLabel(changePct)}
+                          </span>
+                        )}
                       </div>
                     </div>
                   );
