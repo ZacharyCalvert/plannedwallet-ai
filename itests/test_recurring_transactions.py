@@ -1,4 +1,4 @@
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from playwright.sync_api import APIRequestContext
 from conftest import decode_jwt_unverified
 from test_checking import create_authenticated_user
@@ -514,7 +514,7 @@ def test_recurring_bill_earmark_lifecycle(api_context: APIRequestContext):
     assert 0.0 <= sched_body["earmarked_amount"] <= 365.0
 
     # 5. Mid-cycle yearly bill (applied 100 days ago) accrues partial earmark (0 < amount < full)
-    today = date.today()
+    today = datetime.now(timezone.utc).date()
     applied_100d = (today - timedelta(days=100)).isoformat()
     mid_res = api_context.post(
         "/api/v1/recurring-transactions",

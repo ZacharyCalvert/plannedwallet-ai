@@ -1,11 +1,14 @@
 Remaining TODOs:
 - [x] Vendor dropdown on type
-- Pill (premium vs basic)
+- [x] Pill (premium vs basic)
 - Native app, with mobile exchange for publishing new account records
 - [x] earmark support (monthly?)
-- Budgeting - separate from perspective
+- Show percent changes in daily updates
 - fun money / daily money based on income expectations (payroll)
 - reminder notice for credit card payments
+
+- trending against assets (premium feature)
+- Budgeting - separate from perspective
 
 Premium TODOs:
 - [x] Add save settings for ordering (accounts and daily updates)
