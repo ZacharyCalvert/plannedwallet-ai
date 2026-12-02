@@ -38,43 +38,16 @@ import {
 } from '../lib/dataCache';
 import { getMobileHeaderTitle, MOBILE_MEDIA_QUERY } from '../lib/mobileLayout';
 import { AccountsPane } from './AccountsPane';
-import { AccountRouteView } from './AccountRouteView';
 import { DailyUpdatesModal } from './DailyUpdatesModal';
 import { PinnedBalancesBar } from './PinnedBalancesBar';
-import { NewAccountForm } from './NewAccountForm';
-import { NewPerspectiveForm } from './NewPerspectiveForm';
-import { PerspectiveDetail } from './PerspectiveDetail';
-import { BillsPane } from './BillsPane';
-import { IncomesPane } from './IncomesPane';
 import { BillReminderBanners } from './BillReminderBanners';
-import { UserDetailsPane } from './UserDetailsPane';
-
-type DashboardView =
-  | { kind: 'home' }
-  | { kind: 'user' }
-  | { kind: 'new-account' }
-  | { kind: 'new-perspective' }
-  | { kind: 'perspective'; perspectiveId: string }
-  | { kind: 'bills' }
-  | { kind: 'incomes' }
-  | { kind: 'account'; accountId: string; tab?: string };
+import { DashboardContentSwitch, type DashboardView } from './DashboardContentSwitch';
 
 interface DashboardProps {
   session: UserSession;
   onSessionTokenChange?: (nextToken: string) => void;
   onUserDeleted: () => void;
   openUserTrigger?: number;
-}
-
-function DashboardIndex({ accountsLoaded }: { accountsLoaded: boolean }) {
-  if (!accountsLoaded) {
-    return <div className="card empty-prompt"><p>Loading accounts...</p></div>;
-  }
-  return (
-    <div className="card empty-prompt">
-      <p>Select an account from the left pane or click <strong>+</strong> to create an account.</p>
-    </div>
-  );
 }
 
 export function Dashboard({
@@ -524,106 +497,36 @@ export function Dashboard({
           onMarkPaid={handleMarkPaidRecurring}
           onHide={handleHideReminder}
         />
-        {view.kind === 'home' && <DashboardIndex accountsLoaded={accountsLoaded} />}
-        {view.kind === 'user' && (
-          <UserDetailsPane
-            session={session}
-            accounts={accounts}
-            onSessionTokenChange={onSessionTokenChange}
-            onUserDeleted={onUserDeleted}
-            onBackToAccounts={handleCancelCreate}
-          />
-        )}
-        {view.kind === 'new-account' && (
-          <NewAccountForm
-            token={session.token}
-            onSuccess={handleCreated}
-            onCancel={handleCancelCreate}
-          />
-        )}
-        {view.kind === 'new-perspective' && (
-          <NewPerspectiveForm
-            token={session.token}
-            accounts={accounts}
-            recurringTransactions={recurringTransactions}
-            onSuccess={(created) => {
-              setPerspectives((prev) => [created, ...prev]);
-              setView({ kind: 'perspective', perspectiveId: created.id });
-            }}
-            onCancel={handleCancelCreate}
-          />
-        )}
-        {view.kind === 'perspective' && (
-          <PerspectiveDetail
-            perspectiveId={view.perspectiveId}
-            token={session.token}
-            allAccounts={accounts}
-            allRecurringTransactions={recurringTransactions}
-            categories={categories}
-            onPerspectiveUpdated={(updated) =>
-              setPerspectives((prev) => prev.map((p) => (p.id === updated.id ? updated : p)))
-            }
-            onPerspectiveDeleted={(deletedId) => {
-              const remaining = perspectives.filter((p) => p.id !== deletedId);
-              setPerspectives(remaining);
-              if (remaining.length > 0) {
-                setView({ kind: 'perspective', perspectiveId: remaining[0].id });
-              } else {
-                handleCancelCreate();
-              }
-            }}
-            showPinToggle={isSubscriber}
-            isPinned={isPinnedBalance(userSettings.pinned_balances, 'perspective', view.perspectiveId)}
-            onTogglePin={() => handleTogglePin({ kind: 'perspective', id: view.perspectiveId })}
-          />
-        )}
-        {view.kind === 'bills' && (
-          <BillsPane
-            bills={bills}
-            accounts={accounts}
-            categories={categories}
-            applyingId={applyingRecurringId}
-            allowTransfers={isSubscriber}
-            onCreateBill={handleCreateRecurring}
-            onUpdateBill={handleUpdateRecurring}
-            onDeleteBill={handleDeleteRecurring}
-            onApplyBill={handleApplyRecurring}
-          />
-        )}
-        {view.kind === 'incomes' && (
-          <IncomesPane
-            incomes={incomes}
-            accounts={accounts}
-            categories={categories}
-            applyingId={applyingRecurringId}
-            onCreateIncome={handleCreateRecurring}
-            onUpdateIncome={handleUpdateRecurring}
-            onDeleteIncome={handleDeleteRecurring}
-            onApplyIncome={handleApplyRecurring}
-          />
-        )}
-        {view.kind === 'account' && (
-          <AccountRouteView
-            accountId={view.accountId}
-            tab={view.tab}
-            accounts={accounts}
-            accountsLoaded={accountsLoaded}
-            token={session.token}
-            categories={categories}
-            recurringTransactions={recurringTransactions}
-            onCategoriesChange={setCategories}
-            onAccountUpdated={handleAccountUpdated}
-            onAccountDeleted={handleAccountDeleted}
-            onTabChange={(accountId, nextTab) =>
-              setView({ kind: 'account', accountId, tab: nextTab })
-            }
-            onGoHome={() => setView({ kind: 'home' })}
-            accountRefreshVersion={(accountRefreshVersions[view.accountId] || 0) + dailyUpdatesRefreshVersion}
-            showPinToggle={isSubscriber}
-            isPinned={isPinnedBalance(userSettings.pinned_balances, 'account', view.accountId)}
-            onTogglePin={() => handleTogglePin({ kind: 'account', id: view.accountId })}
-          />
-        )}
+        <DashboardContentSwitch
+          view={view}
+          session={session}
+          accounts={accounts}
+          accountsLoaded={accountsLoaded}
+          perspectives={perspectives}
+          recurringTransactions={recurringTransactions}
+          bills={bills}
+          incomes={incomes}
+          categories={categories}
+          applyingRecurringId={applyingRecurringId}
+          accountRefreshVersions={accountRefreshVersions}
+          dailyUpdatesRefreshVersion={dailyUpdatesRefreshVersion}
+          isSubscriber={isSubscriber}
+          pinnedBalances={userSettings.pinned_balances}
+          onSetView={setView}
+          onSetPerspectives={setPerspectives}
+          onSetCategories={setCategories}
+          onSessionTokenChange={onSessionTokenChange}
+          onUserDeleted={onUserDeleted}
+          onAccountCreated={handleCreated}
+          onAccountUpdated={handleAccountUpdated}
+          onAccountDeleted={handleAccountDeleted}
+          onCancelCreate={handleCancelCreate}
+          onCreateRecurring={handleCreateRecurring}
+          onUpdateRecurring={handleUpdateRecurring}
+          onDeleteRecurring={handleDeleteRecurring}
+          onApplyRecurring={handleApplyRecurring}
+          onTogglePin={handleTogglePin}
+        />
       </main>
       <DailyUpdatesModal
         isOpen={isSubscriber && dailyUpdatesOpen}

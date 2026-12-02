@@ -14,8 +14,9 @@ import {
 } from '../../lib/accountCategories';
 import { getAmountColorClass } from '../../lib/bills';
 import { formatCurrency, getTodayDateString, parseAmount } from '../../lib/formatters';
-import { DateInput, isoToDisplayDate } from '../DateInput';
+import { DateInput } from '../DateInput';
 import { SplitTransactionModal } from '../SplitTransactionModal';
+import { DeleteRecordModal } from './DeleteRecordModal';
 
 interface AccountRecordFormProps {
   token: string;
@@ -519,67 +520,13 @@ export function AccountRecordForm({
       </section>
 
       {deleteTxModalOpen && selectedRecord && !isEditingReconciled && (
-        <div
-          className="modal-backdrop"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="delete-transaction-modal-title"
-        >
-          <div className="modal-content modal-danger">
-            <div className="modal-header">
-              <h3 id="delete-transaction-modal-title">Remove Transaction</h3>
-              <button
-                type="button"
-                className="btn-close"
-                onClick={() => setDeleteTxModalOpen(false)}
-                disabled={deletingTx}
-                aria-label="Close"
-              >
-                ×
-              </button>
-            </div>
-
-            <div className="modal-body">
-              <div className="warning-banner">
-                <span className="warning-icon" aria-hidden="true">⚠️</span>
-                <div>
-                  <strong>Warning: This action cannot be undone!</strong>
-                </div>
-              </div>
-
-              <p className="mt-3">
-                Are you sure you want to permanently remove the transaction for{' '}
-                <strong>{selectedRecord.entity}</strong> ({formatCurrency(selectedRecord.value)}) sent on{' '}
-                <strong>{isoToDisplayDate(selectedRecord.date_sent)}</strong>?
-              </p>
-
-              <p className="text-muted font-sm mt-2">
-                Removing this record will recalculate your account balance immediately.
-              </p>
-
-              {deleteTxError && <p className="text-danger font-sm mt-3">{deleteTxError}</p>}
-            </div>
-
-            <div className="modal-actions mt-4">
-              <button
-                type="button"
-                className="btn-secondary"
-                onClick={() => setDeleteTxModalOpen(false)}
-                disabled={deletingTx}
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                className="btn-danger"
-                onClick={handleConfirmRemoveTransaction}
-                disabled={deletingTx}
-              >
-                {deletingTx ? 'Removing...' : 'Yes, Remove Transaction'}
-              </button>
-            </div>
-          </div>
-        </div>
+        <DeleteRecordModal
+          record={selectedRecord}
+          deleting={deletingTx}
+          error={deleteTxError}
+          onClose={() => setDeleteTxModalOpen(false)}
+          onConfirm={handleConfirmRemoveTransaction}
+        />
       )}
 
       <SplitTransactionModal
