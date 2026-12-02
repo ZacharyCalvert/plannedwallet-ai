@@ -1,7 +1,15 @@
 'use client';
 
-import { useMemo, useState } from 'react';
-import type { PerspectiveView, RecurringTransaction } from '../../lib/types';
+import { useEffect, useMemo, useState } from 'react';
+import type { Asset, AssetValue, PerspectiveView, RecurringTransaction } from '../../lib/types';
+import { fetchAssets, fetchAssetValues } from '../../lib/api';
+import {
+  assetsCatalogKey,
+  assetValuesKey,
+  peekAssetsCatalog,
+  peekAssetValues,
+  sessionDataCache,
+} from '../../lib/dataCache';
 import { formatCurrency, formatYAxisCurrency } from '../../lib/formatters';
 import {
   BalanceRange,
@@ -18,9 +26,18 @@ import {
   computeRunwayProjection,
   filterPerspectiveTrendByRange,
 } from '../../lib/perspectives';
+import {
+  computeAssetYAxisScale,
+  convertRunwayToAssetUnits,
+  convertTrendToAssetUnits,
+  formatAssetUnitAmount,
+  formatAssetYAxisTick,
+} from '../../lib/perspectiveAssets';
 
 interface PerspectiveTrendChartProps {
   perspectiveId: string;
+  token: string;
+  isSubscriber: boolean;
   view: PerspectiveView;
   linkedRecurring: RecurringTransaction[];
   disabledRecurringIds: Set<string>;
@@ -57,6 +74,8 @@ const PLOT_HEIGHT = SVG_HEIGHT - PAD_TOP - PAD_BOTTOM;
 
 export function PerspectiveTrendChart({
   perspectiveId,
+  token,
+  isSubscriber,
   view,
   linkedRecurring,
   disabledRecurringIds,
@@ -69,15 +88,88 @@ export function PerspectiveTrendChart({
   const [rangeFilter, setRangeFilter] = useState<BalanceRange>('all');
   const [rollupPeriod, setRollupPeriod] = useState<RollupPeriod>('daily');
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
+  const [assets, setAssets] = useState<Asset[]>(() => (isSubscriber ? peekAssetsCatalog() ?? [] : []));
+  const [selectedAssetId, setSelectedAssetId] = useState<string>('');
+  const [assetValues, setAssetValues] = useState<AssetValue[]>([]);
+  const [loadingAssetValues, setLoadingAssetValues] = useState(false);
 
-  const filteredTrend = useMemo(
+  useEffect(() => {
+    if (!isSubscriber) {
+      setSelectedAssetId('');
+      setAssetValues([]);
+      return;
+    }
+    let cancelled = false;
+    void sessionDataCache
+      .fetchSWR(assetsCatalogKey(), () => fetchAssets(token), {
+        onUpdate: (fresh) => {
+          if (!cancelled) setAssets(fresh);
+        },
+      })
+      .then((list) => {
+        if (!cancelled) setAssets(list);
+      })
+      .catch(() => {
+        /* ignore asset catalog errors in dropdown */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isSubscriber, token]);
+
+  useEffect(() => {
+    if (!isSubscriber || !selectedAssetId) {
+      setAssetValues([]);
+      setLoadingAssetValues(false);
+      return;
+    }
+    const cached = peekAssetValues(selectedAssetId);
+    if (cached) setAssetValues(cached);
+    else setLoadingAssetValues(true);
+
+    let cancelled = false;
+    void sessionDataCache
+      .fetchSWR(assetValuesKey(selectedAssetId), () => fetchAssetValues(token, selectedAssetId), {
+        onUpdate: (fresh) => {
+          if (!cancelled) setAssetValues(fresh);
+        },
+      })
+      .then((vals) => {
+        if (!cancelled) setAssetValues(vals);
+      })
+      .catch(() => {
+        if (!cancelled) setAssetValues([]);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingAssetValues(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isSubscriber, selectedAssetId, token, view]);
+
+  const sortedAssets = useMemo(
+    () => [...assets].sort((a, b) => a.label.localeCompare(b.label, undefined, { sensitivity: 'base' })),
+    [assets]
+  );
+  const selectedAsset = useMemo(
+    () => (isSubscriber && selectedAssetId ? sortedAssets.find((a) => a.id === selectedAssetId) ?? null : null),
+    [isSubscriber, selectedAssetId, sortedAssets]
+  );
+
+  const filteredUsdTrend = useMemo(
     () => filterPerspectiveTrendByRange(view.trend || [], rangeFilter),
     [view.trend, rangeFilter]
   );
 
+  const denominatedTrend = useMemo(() => {
+    if (!selectedAsset) return filteredUsdTrend;
+    return convertTrendToAssetUnits(filteredUsdTrend, assetValues);
+  }, [filteredUsdTrend, selectedAsset, assetValues]);
+
   const rolledUpTrend = useMemo(() => {
     const rolled = rollupValuesByPeriod(
-      filteredTrend,
+      denominatedTrend,
       rollupPeriod,
       (p) => p.date,
       (p) => p.total_value
@@ -89,7 +181,7 @@ export function PerspectiveTrendChart({
       transactionCount: r.sampleCount,
       periodLabel: r.periodLabel,
     }));
-  }, [filteredTrend, rollupPeriod]);
+  }, [denominatedTrend, rollupPeriod]);
 
   const trendMetrics = useMemo(() => computeBalanceMetrics(rolledUpTrend), [rolledUpTrend]);
 
@@ -113,9 +205,15 @@ export function PerspectiveTrendChart({
     );
   }, [view, linkedRecurring, disabledRecurringIds]);
 
+  const displayRunwayPoints = useMemo(() => {
+    if (!runwayProjection) return [];
+    if (!selectedAsset) return runwayProjection.points;
+    return convertRunwayToAssetUnits(runwayProjection.points, assetValues);
+  }, [runwayProjection, selectedAsset, assetValues]);
+
   const svgGeometry = useMemo(() => {
     const hist = rolledUpTrend;
-    const proj = runwayProjection?.points || [];
+    const proj = displayRunwayPoints;
     const allVals = [...hist.map((p) => p.balance), ...proj.map((p) => p.totalValue)];
     if (allVals.length === 0) return null;
 
@@ -126,7 +224,9 @@ export function PerspectiveTrendChart({
       if (v > maxVal) maxVal = v;
     }
 
-    const { yMin, yMax, ticks } = computeYAxisScale(minVal, maxVal);
+    const { yMin, yMax, ticks } = selectedAsset
+      ? computeAssetYAxisScale(minVal, maxVal)
+      : computeYAxisScale(minVal, maxVal);
     const yRange = yMax - yMin || 1;
 
     const allDates = [
@@ -194,7 +294,12 @@ export function PerspectiveTrendChart({
     );
 
     return { plottedHist, linePath, areaPath, projPath, gridLines, highlightPoints, xLabels };
-  }, [rolledUpTrend, runwayProjection, rollupPeriod]);
+  }, [rolledUpTrend, displayRunwayPoints, rollupPeriod, selectedAsset]);
+
+  const formatDisplayVal = (val: number) =>
+    selectedAsset ? formatAssetUnitAmount(val, selectedAsset.label) : formatCurrency(val);
+  const formatAxisVal = (val: number) =>
+    selectedAsset ? formatAssetYAxisTick(val) : formatYAxisCurrency(val);
 
   const activePoint =
     hoveredIndex !== null && svgGeometry ? svgGeometry.plottedHist[hoveredIndex] ?? null : null;
@@ -203,13 +308,37 @@ export function PerspectiveTrendChart({
     <div className="trend-graph-section">
       <div className="graph-controls-row">
         <div>
-          <h3 className="graph-title">Aggregate Value Trend</h3>
+          <h3 className="graph-title">
+            {selectedAsset ? `Aggregate Value Trend (${selectedAsset.label})` : 'Aggregate Value Trend'}
+          </h3>
           <p className="graph-subtitle">
-            Combined balance across {view.accounts.length}{' '}
+            Combined balance {selectedAsset ? `in ${selectedAsset.label} ` : ''}across {view.accounts.length}{' '}
             {view.accounts.length === 1 ? 'account' : 'accounts'}
           </p>
         </div>
         <div className="graph-controls-right">
+          {isSubscriber && (
+            <label className="uncategorized-toggle" style={{ gap: '0.4rem', marginRight: '0.35rem' }}>
+              <span>Trend in</span>
+              <select
+                aria-label="Trend in asset"
+                className="form-input"
+                style={{ width: 'auto', minWidth: '8.5rem', padding: '0.28rem 0.5rem', fontSize: '0.82rem' }}
+                value={selectedAssetId}
+                onChange={(e) => {
+                  setHoveredIndex(null);
+                  setSelectedAssetId(e.target.value);
+                }}
+              >
+                <option value="">USD ($)</option>
+                {sortedAssets.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.description ? `${a.label} — ${a.description}` : a.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           {hasEarmarkedBills && (
             <label className="uncategorized-toggle" style={{ marginRight: '0.35rem' }}>
               <input
@@ -258,19 +387,19 @@ export function PerspectiveTrendChart({
         <div className="graph-metrics-grid">
           <div className="metric-tile">
             <span className="metric-label">Starting Value</span>
-            <span className="metric-val">{formatCurrency(trendMetrics.first.balance)}</span>
+            <span className="metric-val">{formatDisplayVal(trendMetrics.first.balance)}</span>
             <span className="metric-sub">{trendMetrics.first.date}</span>
           </div>
           <div className="metric-tile">
             <span className="metric-label">Ending Value</span>
-            <span className="metric-val">{formatCurrency(trendMetrics.latest.balance)}</span>
+            <span className="metric-val">{formatDisplayVal(trendMetrics.latest.balance)}</span>
             <span className="metric-sub">{trendMetrics.latest.date}</span>
           </div>
           <div className="metric-tile">
             <span className="metric-label">Net Change</span>
             <span className={`metric-val ${trendMetrics.change >= 0 ? 'text-positive' : 'text-negative'}`}>
               {trendMetrics.change >= 0 ? '+' : ''}
-              {formatCurrency(trendMetrics.change)}
+              {formatDisplayVal(trendMetrics.change)}
             </span>
             <span className="metric-sub">
               {trendMetrics.pctChange >= 0 ? '+' : ''}
@@ -280,7 +409,7 @@ export function PerspectiveTrendChart({
           <div className="metric-tile">
             <span className="metric-label">Value Range (Min - Max)</span>
             <span className="metric-val">
-              {formatCurrency(trendMetrics.minVal)} - {formatCurrency(trendMetrics.maxVal)}
+              {formatDisplayVal(trendMetrics.minVal)} - {formatDisplayVal(trendMetrics.maxVal)}
             </span>
             <span className="metric-sub">
               {rolledUpTrend.length}{' '}
@@ -292,8 +421,14 @@ export function PerspectiveTrendChart({
 
       {!svgGeometry ? (
         <div className="graph-empty-card">
-          <h4>No Trend Data Yet</h4>
-          <p>Link accounts with records, snapshots, or asset valuations to view the aggregate trend.</p>
+          <h4>{selectedAsset ? `No Valuation Data for ${selectedAsset.label}` : 'No Trend Data Yet'}</h4>
+          <p>
+            {loadingAssetValues
+              ? `Loading ${selectedAsset?.label ?? 'asset'} valuations...`
+              : selectedAsset
+                ? `No positive valuation datapoints for ${selectedAsset.label} overlap this perspective's dates yet.`
+                : 'Link accounts with records, snapshots, or asset valuations to view the aggregate trend.'}
+          </p>
         </div>
       ) : (
         <div className="graph-canvas-wrapper">
@@ -308,7 +443,7 @@ export function PerspectiveTrendChart({
               <div className="tooltip-date">
                 {activePoint.point.periodLabel || activePoint.point.date}
               </div>
-              <div className="tooltip-value">{formatCurrency(activePoint.point.balance)}</div>
+              <div className="tooltip-value">{formatDisplayVal(activePoint.point.balance)}</div>
             </div>
           )}
 
@@ -346,7 +481,7 @@ export function PerspectiveTrendChart({
                   fill={gl.isZeroCross ? '#334155' : '#64748b'}
                   fontFamily="inherit"
                 >
-                  {formatYAxisCurrency(gl.val)}
+                  {formatAxisVal(gl.val)}
                 </text>
               </g>
             ))}

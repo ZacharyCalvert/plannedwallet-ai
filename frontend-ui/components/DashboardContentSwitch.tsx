@@ -148,6 +148,7 @@ export function DashboardContentSwitch({
           }
         }}
         showPinToggle={isSubscriber}
+        isSubscriber={isSubscriber}
         isPinned={isPinnedBalance(pinnedBalances, 'perspective', view.perspectiveId)}
         onTogglePin={() => onTogglePin({ kind: 'perspective', id: view.perspectiveId })}
       />
