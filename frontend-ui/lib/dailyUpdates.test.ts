@@ -4,6 +4,9 @@ import {
   sortDailyUpdateItems,
   buildPendingSnapshotItem,
   buildPendingAssetItem,
+  formatDailyInputValue,
+  computeDailyChangePercent,
+  formatChangePercentLabel,
 } from './dailyUpdates.ts';
 import type { DailyUpdateItem } from './dailyUpdates.ts';
 import type { Account, AccountSnapshot, AssetValue } from './types.ts';
@@ -128,5 +131,25 @@ describe('dailyUpdates', () => {
       sorted.map((item) => `${item.kind}:${item.id}`),
       ['asset:asset-1', 'snapshot:snap-2', 'snapshot:snap-1']
     );
+  });
+
+  it('formats daily input values as comma-separated money without currency symbol', () => {
+    assert.equal(formatDailyInputValue(52000), '52,000.00');
+    assert.equal(formatDailyInputValue(1234.5), '1,234.50');
+    assert.equal(formatDailyInputValue(0.4523), '0.4523');
+    assert.equal(formatDailyInputValue(-250), '-250.00');
+  });
+
+  it('computes and formats positive and negative percentage changes cleanly', () => {
+    assert.equal(computeDailyChangePercent(100, 115), 15);
+    assert.equal(formatChangePercentLabel(15), '+15%');
+    assert.equal(computeDailyChangePercent(100, 85), -15);
+    assert.equal(formatChangePercentLabel(-15), '-15%');
+    assert.equal(formatChangePercentLabel(1.8867), '+1.89%');
+    assert.equal(formatChangePercentLabel(0), '0%');
+    assert.equal(computeDailyChangePercent(null, 115), null);
+    assert.equal(computeDailyChangePercent(0, 115), null);
+    assert.equal(computeDailyChangePercent(100, null), null);
+    assert.equal(computeDailyChangePercent(100, NaN), null);
   });
 });

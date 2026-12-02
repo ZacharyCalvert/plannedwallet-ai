@@ -669,6 +669,37 @@
   color: var(--muted);
 }
 
+.daily-update-input-col {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.25rem;
+  flex-shrink: 0;
+}
+
+.daily-update-delta {
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.1;
+  padding: 0.1rem 0.4rem;
+  border-radius: 9999px;
+}
+
+.daily-update-delta-positive {
+  color: #15803d;
+  background-color: #dcfce7;
+}
+
+.daily-update-delta-negative {
+  color: #b91c1c;
+  background-color: #fee2e2;
+}
+
+.daily-update-delta-neutral {
+  color: #475569;
+  background-color: #e2e8f0;
+}
+
 .daily-update-input-wrap {
   display: flex;
   align-items: center;

@@ -483,6 +483,10 @@
     align-items: stretch;
   }
 
+  .daily-update-input-col {
+    width: 100%;
+  }
+
   .daily-update-input-wrap {
     width: 100%;
   }

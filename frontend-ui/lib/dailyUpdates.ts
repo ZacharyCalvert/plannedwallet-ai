@@ -127,3 +127,44 @@ export function buildPendingAssetItem(
     lastDate: latest ? latest.value_date.slice(0, 10) : null,
   };
 }
+
+/**
+ * Formats a numeric daily-update input value with commas and 2 decimals (up to 6 for sub-dollar assets)
+ * without a currency prefix, since the input adornment already displays "$".
+ */
+export function formatDailyInputValue(val: number): string {
+  const clean = Object.is(val, -0) ? 0 : val;
+  const abs = Math.abs(clean);
+  return clean.toLocaleString('en-US', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: abs > 0 && abs < 1 ? 6 : 2,
+  });
+}
+
+/**
+ * Computes percentage change from lastValue to enteredValue, or null if unavailable/zero baseline.
+ */
+export function computeDailyChangePercent(
+  lastValue: number | null,
+  enteredValue: number | null
+): number | null {
+  if (lastValue === null || lastValue === 0 || enteredValue === null || Number.isNaN(enteredValue)) {
+    return null;
+  }
+  return ((enteredValue - lastValue) / Math.abs(lastValue)) * 100;
+}
+
+/**
+ * Formats a percentage delta cleanly (e.g. "+15%", "-12.5%", "0%").
+ */
+export function formatChangePercentLabel(pct: number): string {
+  const rounded = Math.round(pct * 100) / 100;
+  const clean = Object.is(rounded, -0) ? 0 : rounded;
+  const formatted = Math.abs(clean).toLocaleString('en-US', {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
+  });
+  if (clean > 0) return `+${formatted}%`;
+  if (clean < 0) return `-${formatted}%`;
+  return '0%';
+}
