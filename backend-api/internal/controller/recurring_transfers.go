@@ -136,15 +136,16 @@ func buildDestinationTransferObjects(
 		}
 	}
 	return &models.CheckingRecord{
-		ID:          uuid.New().String(),
-		AccountID:   destAcc.ID,
-		Value:       creditAmt,
-		DateSent:    applyDate,
-		DateCleared: dateCleared,
-		Entity:      buildTransferEntity(sourceAcc, rt.Entity),
-		Description: buildTransferDescription(rt, sourceAcc, 500),
-		CreatedAt:   now,
-		UpdatedAt:   now,
+		ID:                uuid.New().String(),
+		AccountID:         destAcc.ID,
+		ExcludeFromBudget: true,
+		Value:             creditAmt,
+		DateSent:          applyDate,
+		DateCleared:       dateCleared,
+		Entity:            buildTransferEntity(sourceAcc, rt.Entity),
+		Description:       buildTransferDescription(rt, sourceAcc, 500),
+		CreatedAt:         now,
+		UpdatedAt:         now,
 	}, nil
 }
 

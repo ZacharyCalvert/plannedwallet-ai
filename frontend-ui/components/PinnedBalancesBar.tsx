@@ -5,6 +5,7 @@ import {
   fetchAccountRecords,
   fetchAccountSnapshots,
   fetchAssetAccountSummary,
+  fetchBudgetView,
   fetchPerspectiveView,
 } from '../lib/api';
 import {
@@ -12,11 +13,12 @@ import {
   accountSnapshotsKey,
   assetBundleKey,
   assetSummaryKey,
+  budgetViewKey,
   peekAssetBundle,
   perspectiveViewKey,
   sessionDataCache,
 } from '../lib/dataCache';
-import { Account, Perspective, PinnedBalanceRef } from '../lib/types';
+import { Account, Budget, Perspective, PinnedBalanceRef } from '../lib/types';
 import { formatCurrency } from '../lib/formatters';
 
 interface PinnedBalancesBarProps {
@@ -24,9 +26,11 @@ interface PinnedBalancesBarProps {
   pinnedBalances: PinnedBalanceRef[];
   accounts: Account[];
   perspectives: Perspective[];
+  budgets?: Budget[];
   refreshVersion: number;
   onSelectAccount: (accountId: string) => void;
   onSelectPerspective: (perspectiveId: string) => void;
+  onSelectBudget?: (budgetId: string) => void;
   onUnpin?: (ref: PinnedBalanceRef) => void;
 }
 
@@ -74,9 +78,11 @@ export function PinnedBalancesBar({
   pinnedBalances,
   accounts,
   perspectives,
+  budgets = [],
   refreshVersion,
   onSelectAccount,
   onSelectPerspective,
+  onSelectBudget,
   onUnpin,
 }: PinnedBalancesBarProps) {
   const [items, setItems] = useState<ResolvedPinnedBalance[]>([]);
@@ -89,6 +95,8 @@ export function PinnedBalancesBar({
     for (const ref of pinnedBalances) {
       if (ref.kind === 'perspective') {
         keys.add(perspectiveViewKey(ref.id));
+      } else if (ref.kind === 'budget') {
+        keys.add(budgetViewKey(ref.id));
       } else {
         keys.add(accountRecordsKey(ref.id));
         keys.add(accountSnapshotsKey(ref.id));
@@ -127,6 +135,19 @@ export function PinnedBalancesBar({
           const balance = await resolveAccountExpectedBalance(activeToken, acc);
           return { ref, name: acc.name, typeLabel: acc.type, balance };
         }
+        if (ref.kind === 'budget') {
+          const b = budgets.find((item) => item.id === ref.id);
+          if (!b) return null;
+          const view = await sessionDataCache
+            .fetchSWR(budgetViewKey(b.id), () => fetchBudgetView(activeToken, b.id))
+            .catch(() => null);
+          return {
+            ref,
+            name: b.name,
+            typeLabel: 'budget',
+            balance: view ? view.total_variance : null,
+          };
+        }
         const p = perspectives.find((item) => item.id === ref.id);
         if (!p) return null;
         const view = await sessionDataCache
@@ -147,7 +168,7 @@ export function PinnedBalancesBar({
     return () => {
       cancelled = true;
     };
-  }, [pinnedBalances, accounts, perspectives, refreshVersion, cacheVersion]);
+  }, [pinnedBalances, accounts, perspectives, budgets, refreshVersion, cacheVersion]);
 
   if (items.length === 0) {
     return null;
@@ -169,6 +190,8 @@ export function PinnedBalancesBar({
             onClick={() =>
               item.ref.kind === 'account'
                 ? onSelectAccount(item.ref.id)
+                : item.ref.kind === 'budget'
+                ? onSelectBudget?.(item.ref.id)
                 : onSelectPerspective(item.ref.id)
             }
             onKeyDown={(e) => {

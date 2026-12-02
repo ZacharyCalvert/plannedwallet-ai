@@ -6,6 +6,7 @@ Remaining TODOs:
 - Budgeting - separate from perspective
 - fun money / daily money based on income expectations (payroll)
 - reminder notice for credit card payments
+- trending against assets (premium feature)
 
 Premium TODOs:
 - [x] Add save settings for ordering (accounts and daily updates)

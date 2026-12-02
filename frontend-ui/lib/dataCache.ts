@@ -6,6 +6,7 @@ import type {
   AssetAccountSummary,
   AssetAccountTrendPoint,
   AssetStore,
+  BudgetView,
   PerspectiveView,
 } from './types';
 
@@ -205,6 +206,7 @@ export const CACHE_PREFIX = {
   ASSET_BUNDLE: 'asset-bundle:',
   ASSET_SUMMARY: 'asset-summary:',
   PERSPECTIVE_VIEW: 'perspective-view:',
+  BUDGET_VIEW: 'budget-view:',
 } as const;
 
 export const accountRecordsKey = (accountId: string) => `${CACHE_PREFIX.RECORDS}${accountId}`;
@@ -215,6 +217,7 @@ export const assetSummaryKey = (accountId: string) => `${CACHE_PREFIX.ASSET_SUMM
 export const assetsCatalogKey = () => 'assets-catalog';
 export const perspectiveViewKey = (perspectiveId: string) =>
   `${CACHE_PREFIX.PERSPECTIVE_VIEW}${perspectiveId}`;
+export const budgetViewKey = (budgetId: string) => `${CACHE_PREFIX.BUDGET_VIEW}${budgetId}`;
 
 // Typed peek helpers
 export const peekAccountRecords = (accountId: string) =>
@@ -229,10 +232,16 @@ export const peekAssetsCatalog = () =>
   sessionDataCache.peek<Asset[]>(assetsCatalogKey())?.data;
 export const peekPerspectiveView = (perspectiveId: string) =>
   sessionDataCache.peek<PerspectiveView>(perspectiveViewKey(perspectiveId))?.data;
+export const peekBudgetView = (budgetId: string) =>
+  sessionDataCache.peek<BudgetView>(budgetViewKey(budgetId))?.data;
 
 // Domain invalidation helpers
 export function invalidateAllPerspectives(cache: SessionDataCache = sessionDataCache): void {
   cache.invalidatePrefix(CACHE_PREFIX.PERSPECTIVE_VIEW);
+}
+
+export function invalidateAllBudgets(cache: SessionDataCache = sessionDataCache): void {
+  cache.invalidatePrefix(CACHE_PREFIX.BUDGET_VIEW);
 }
 
 export function invalidateAccountData(
@@ -245,6 +254,7 @@ export function invalidateAccountData(
   cache.invalidate(assetBundleKey(accountId));
   cache.invalidate(assetSummaryKey(accountId));
   invalidateAllPerspectives(cache);
+  invalidateAllBudgets(cache);
 }
 
 export function invalidateAllAssetAccounts(cache: SessionDataCache = sessionDataCache): void {

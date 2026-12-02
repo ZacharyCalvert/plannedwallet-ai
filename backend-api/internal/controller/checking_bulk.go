@@ -108,16 +108,17 @@ func buildSingleBulkRecord(accountID string, item models.CheckingRecordCreateReq
 		return nil, err
 	}
 	return &models.CheckingRecord{
-		ID:          uuid.New().String(),
-		AccountID:   accountID,
-		CategoryID:  catID,
-		Value:       *item.Value,
-		DateSent:    item.DateSent,
-		DateCleared: item.DateCleared,
-		Entity:      entity,
-		Description: strings.TrimSpace(item.Description),
-		CreatedAt:   now,
-		UpdatedAt:   now,
+		ID:                uuid.New().String(),
+		AccountID:         accountID,
+		CategoryID:        catID,
+		ExcludeFromBudget: item.ExcludeFromBudget != nil && *item.ExcludeFromBudget,
+		Value:             *item.Value,
+		DateSent:          item.DateSent,
+		DateCleared:       item.DateCleared,
+		Entity:            entity,
+		Description:       strings.TrimSpace(item.Description),
+		CreatedAt:         now,
+		UpdatedAt:         now,
 	}, nil
 }
 

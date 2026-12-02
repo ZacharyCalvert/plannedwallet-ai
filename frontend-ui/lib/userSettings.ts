@@ -43,7 +43,7 @@ export function reorderItems<T>(items: T[], fromIndex: number, toIndex: number):
 
 export function isPinnedBalance(
   pinned: PinnedBalanceRef[],
-  kind: 'account' | 'perspective',
+  kind: PinnedBalanceRef['kind'],
   id: string
 ): boolean {
   return pinned.some((ref) => ref.kind === kind && ref.id === id);

@@ -285,18 +285,21 @@ func (c *Controller) UpdateRecurringTransaction(ctx context.Context, userID, rec
 		return nil, NewAppError(http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to update recurring transaction.")
 	}
 	trace.LogInfo(ctx, "Updated recurring transaction %s for user %s", recurringID, userID)
+	c.syncBudgetsForRecurringChange(ctx, userID, recurringID)
 	res := toRecurringTransactionResponse(updated, c.nowUTC())
 	return &res, nil
 }
 
 // DeleteRecurringTransaction deletes a recurring transaction owned by userID.
 func (c *Controller) DeleteRecurringTransaction(ctx context.Context, userID, recurringID string) error {
+	linkedBudgets, _ := c.repo.ListBudgetIDsByRecurringTransactionID(ctx, recurringID)
 	if err := c.repo.DeleteRecurringTransaction(ctx, userID, recurringID); err != nil {
 		if errors.Is(err, repository.ErrNotFound) {
 			return ErrRecurringTransactionNotFound
 		}
 		return NewAppError(http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to delete recurring transaction.")
 	}
+	c.syncBudgetsByIDs(ctx, userID, linkedBudgets)
 	trace.LogInfo(ctx, "Deleted recurring transaction %s for user %s", recurringID, userID)
 	return nil
 }
@@ -391,8 +394,11 @@ func (c *Controller) ApplyRecurringTransactionToAccount(ctx context.Context, use
 	if err != nil {
 		return nil, err
 	}
+	rtID := rt.ID
+	isTransfer := rt.TransferAccountID != nil && strings.TrimSpace(*rt.TransferAccountID) != ""
 	rec := &models.CheckingRecord{
 		ID: uuid.New().String(), AccountID: sourceAcc.ID, CategoryID: catID,
+		RecurringTransactionID: &rtID, ExcludeFromBudget: isTransfer,
 		Value: rt.Amount, DateSent: applyDate, DateCleared: dateCleared,
 		Entity: rt.Entity, Description: rt.Description, CreatedAt: now, UpdatedAt: now,
 	}

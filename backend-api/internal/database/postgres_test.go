@@ -15,6 +15,7 @@ func TestInitSQLEmbedded_Tables(t *testing.T) {
 		"assets", "asset_values", "asset_stores", "asset_store_records",
 		"account_assets", "account_snapshots", "account_snapshot_flows", "captchas", "subscriptions", "user_settings",
 		"perspectives", "perspective_settings", "perspective_accounts", "perspective_recurring_transactions", "perspective_access", "recurring_transactions",
+		"budgets", "budget_accounts", "budget_recurring_transactions", "budget_history",
 	}
 	for _, table := range expectedTables {
 		if !strings.Contains(initSQL, "CREATE TABLE IF NOT EXISTS "+table) {
@@ -256,12 +257,40 @@ func TestInitSQLEmbedded_AlterColumnsBeforeIndexes(t *testing.T) {
 			alter: "ALTER TABLE recurring_transactions ADD COLUMN IF NOT EXISTS transfer_account_id",
 			index: "CREATE INDEX IF NOT EXISTS idx_recurring_transactions_transfer_account_id",
 		},
+		{
+			alter: "ALTER TABLE checking_records ADD COLUMN IF NOT EXISTS recurring_transaction_id",
+			index: "CREATE INDEX IF NOT EXISTS idx_checking_records_recurring_tx_id",
+		},
 	}
 	for _, pair := range pairs {
 		alterIdx := strings.Index(initSQL, pair.alter)
 		indexIdx := strings.Index(initSQL, pair.index)
 		if alterIdx == -1 || indexIdx == -1 || alterIdx > indexIdx {
 			t.Errorf("expected %q (%d) before %q (%d) for idempotent upgrades on existing databases", pair.alter, alterIdx, pair.index, indexIdx)
+		}
+	}
+}
+
+func TestInitSQLEmbedded_Budgets(t *testing.T) {
+	expectedSnippets := []string{
+		"CREATE TABLE IF NOT EXISTS budgets",
+		"CREATE TABLE IF NOT EXISTS budget_accounts",
+		"CREATE TABLE IF NOT EXISTS budget_recurring_transactions",
+		"CREATE TABLE IF NOT EXISTS budget_history",
+		"uq_budget_accounts_budget_account UNIQUE (budget_id, account_id)",
+		"uq_budget_recurring_tx UNIQUE (budget_id, recurring_transaction_id)",
+		"idx_budgets_user_id",
+		"idx_budget_accounts_budget_id",
+		"idx_budget_accounts_account_id",
+		"idx_budget_recurring_tx_budget_id",
+		"idx_budget_recurring_tx_recurring_id",
+		"idx_budget_history_budget_dates",
+		"fk_checking_records_recurring_tx FOREIGN KEY (recurring_transaction_id) REFERENCES recurring_transactions(id) ON DELETE SET NULL",
+		"exclude_from_budget BOOLEAN NOT NULL DEFAULT FALSE",
+	}
+	for _, snippet := range expectedSnippets {
+		if !strings.Contains(initSQL, snippet) {
+			t.Errorf("expected initSQL to contain %q", snippet)
 		}
 	}
 }

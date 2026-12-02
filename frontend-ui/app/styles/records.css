@@ -1247,6 +1247,11 @@
   color: #6d28d9;
 }
 
+.badge-budget {
+  background: rgba(217, 119, 6, 0.14);
+  color: #b45309;
+}
+
 .perspective-checkbox-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));

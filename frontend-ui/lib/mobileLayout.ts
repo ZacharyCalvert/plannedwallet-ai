@@ -5,6 +5,7 @@ export interface MobileTitleView {
   kind: string;
   accountId?: string;
   perspectiveId?: string;
+  budgetId?: string;
 }
 
 export interface NamedEntity {
@@ -19,7 +20,8 @@ export function isMobileViewportWidth(width: number): boolean {
 export function getMobileHeaderTitle(
   view: MobileTitleView,
   accounts: readonly NamedEntity[],
-  perspectives: readonly NamedEntity[]
+  perspectives: readonly NamedEntity[],
+  budgets: readonly NamedEntity[] = []
 ): string {
   switch (view.kind) {
     case 'account': {
@@ -30,6 +32,10 @@ export function getMobileHeaderTitle(
       const p = perspectives.find((item) => item.id === view.perspectiveId);
       return p ? p.name : 'Perspective';
     }
+    case 'budget': {
+      const b = budgets.find((item) => item.id === view.budgetId);
+      return b ? b.name : 'Budget';
+    }
     case 'bills':
       return 'Bills';
     case 'incomes':
@@ -38,6 +44,8 @@ export function getMobileHeaderTitle(
       return 'New Account';
     case 'new-perspective':
       return 'New Perspective';
+    case 'new-budget':
+      return 'New Budget';
     case 'user':
       return 'User Details';
     default:

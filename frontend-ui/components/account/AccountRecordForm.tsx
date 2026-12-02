@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { AccountRecord, Category } from '../../lib/types';
+import type { AccountRecord, Category, RecurringTransaction } from '../../lib/types';
 import {
   createAccountRecord,
   deleteAccountRecord,
@@ -14,8 +14,9 @@ import {
 } from '../../lib/accountCategories';
 import { getAmountColorClass } from '../../lib/bills';
 import { formatCurrency, getTodayDateString, parseAmount } from '../../lib/formatters';
-import { DateInput, isoToDisplayDate } from '../DateInput';
+import { DateInput } from '../DateInput';
 import { SplitTransactionModal } from '../SplitTransactionModal';
+import { DeleteRecordModal } from './DeleteRecordModal';
 
 interface AccountRecordFormProps {
   token: string;
@@ -23,6 +24,8 @@ interface AccountRecordFormProps {
   isCreditCard: boolean;
   records: AccountRecord[];
   categories: Category[];
+  recurringTransactions?: RecurringTransaction[];
+  hasLinkedBudget?: boolean;
   selectedRecord: AccountRecord | null;
   focusTrigger: number;
   onRecordCreated: (rec: AccountRecord) => void;
@@ -39,6 +42,8 @@ export function AccountRecordForm({
   isCreditCard,
   records,
   categories,
+  recurringTransactions = [],
+  hasLinkedBudget = false,
   selectedRecord,
   focusTrigger,
   onRecordCreated,
@@ -60,6 +65,8 @@ export function AccountRecordForm({
   const [showSenderLabel, setShowSenderLabel] = useState(false);
   const [categoryId, setCategoryId] = useState('');
   const [categoryManuallySelected, setCategoryManuallySelected] = useState(false);
+  const [recurringTxId, setRecurringTxId] = useState('');
+  const [excludeFromBudget, setExcludeFromBudget] = useState(false);
   const [description, setDescription] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState('');
@@ -89,6 +96,8 @@ export function AccountRecordForm({
     setShowSenderLabel(false);
     setCategoryId('');
     setCategoryManuallySelected(false);
+    setRecurringTxId('');
+    setExcludeFromBudget(false);
     setDescription('');
     setFormError('');
     setSplitModalOpen(false);
@@ -105,6 +114,8 @@ export function AccountRecordForm({
       setRecipient(selectedRecord.entity);
       setCategoryId(selectedRecord.category_id || '');
       setCategoryManuallySelected(true);
+      setRecurringTxId(selectedRecord.recurring_transaction_id || '');
+      setExcludeFromBudget(Boolean(selectedRecord.exclude_from_budget));
       setDescription(selectedRecord.description || '');
       setFormError('');
       setLocalFocusCounter((c) => c + 1);
@@ -203,6 +214,12 @@ export function AccountRecordForm({
       try {
         const updated = await patchAccountRecord(token, accountId, selectedRecordId, {
           category_id: categoryId ? categoryId : null,
+          ...(hasLinkedBudget
+            ? {
+                recurring_transaction_id: recurringTxId ? recurringTxId : null,
+                exclude_from_budget: excludeFromBudget,
+              }
+            : {}),
           description: description.trim(),
         });
         onRecordUpdated(updated);
@@ -243,6 +260,12 @@ export function AccountRecordForm({
         date_sent: dateSent.trim(),
         date_cleared: dateCleared.trim() ? dateCleared.trim() : null,
         category_id: categoryId ? categoryId : null,
+        ...(hasLinkedBudget
+          ? {
+              recurring_transaction_id: recurringTxId ? recurringTxId : null,
+              exclude_from_budget: excludeFromBudget,
+            }
+          : {}),
         entity: recipient.trim(),
         description: description.trim() || undefined,
       };
@@ -463,6 +486,37 @@ export function AccountRecordForm({
             </div>
           </div>
 
+          {hasLinkedBudget && (
+            <div className="new-record-grid" style={{ marginTop: '0.5rem' }}>
+              <div className="field-group">
+                <label htmlFor="record-budget-recurring">Linked Bill / Income (Budget)</label>
+                <select
+                  id="record-budget-recurring"
+                  value={recurringTxId}
+                  onChange={(e) => setRecurringTxId(e.target.value)}
+                >
+                  <option value="">None (Discretionary)</option>
+                  {recurringTransactions.map((rt) => (
+                    <option key={rt.id} value={rt.id}>
+                      {rt.name || rt.entity} ({rt.amount > 0 ? '+' : ''}
+                      {formatCurrency(rt.amount)})
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="field-group" style={{ justifyContent: 'flex-end' }}>
+                <label className="perspective-checkbox-item" style={{ marginTop: 'auto' }}>
+                  <input
+                    type="checkbox"
+                    checked={excludeFromBudget}
+                    onChange={(e) => setExcludeFromBudget(e.target.checked)}
+                  />
+                  <span>Exclude from Budget (Transfer)</span>
+                </label>
+              </div>
+            </div>
+          )}
+
           <div className="new-record-actions">
             <button
               type="submit"
@@ -519,67 +573,13 @@ export function AccountRecordForm({
       </section>
 
       {deleteTxModalOpen && selectedRecord && !isEditingReconciled && (
-        <div
-          className="modal-backdrop"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="delete-transaction-modal-title"
-        >
-          <div className="modal-content modal-danger">
-            <div className="modal-header">
-              <h3 id="delete-transaction-modal-title">Remove Transaction</h3>
-              <button
-                type="button"
-                className="btn-close"
-                onClick={() => setDeleteTxModalOpen(false)}
-                disabled={deletingTx}
-                aria-label="Close"
-              >
-                ×
-              </button>
-            </div>
-
-            <div className="modal-body">
-              <div className="warning-banner">
-                <span className="warning-icon" aria-hidden="true">⚠️</span>
-                <div>
-                  <strong>Warning: This action cannot be undone!</strong>
-                </div>
-              </div>
-
-              <p className="mt-3">
-                Are you sure you want to permanently remove the transaction for{' '}
-                <strong>{selectedRecord.entity}</strong> ({formatCurrency(selectedRecord.value)}) sent on{' '}
-                <strong>{isoToDisplayDate(selectedRecord.date_sent)}</strong>?
-              </p>
-
-              <p className="text-muted font-sm mt-2">
-                Removing this record will recalculate your account balance immediately.
-              </p>
-
-              {deleteTxError && <p className="text-danger font-sm mt-3">{deleteTxError}</p>}
-            </div>
-
-            <div className="modal-actions mt-4">
-              <button
-                type="button"
-                className="btn-secondary"
-                onClick={() => setDeleteTxModalOpen(false)}
-                disabled={deletingTx}
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                className="btn-danger"
-                onClick={handleConfirmRemoveTransaction}
-                disabled={deletingTx}
-              >
-                {deletingTx ? 'Removing...' : 'Yes, Remove Transaction'}
-              </button>
-            </div>
-          </div>
-        </div>
+        <DeleteRecordModal
+          record={selectedRecord}
+          deleting={deletingTx}
+          error={deleteTxError}
+          onClose={() => setDeleteTxModalOpen(false)}
+          onConfirm={() => void handleConfirmRemoveTransaction()}
+        />
       )}
 
       <SplitTransactionModal

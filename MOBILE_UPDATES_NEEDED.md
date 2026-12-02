@@ -96,3 +96,20 @@ This file tracks API contract updates, validation changes, and web UI workflows 
   - Display a session tier pill (**Premium** gold / **Basic** green) near the signed-in username indicator.
   - On the Account Settings screen (alongside Change Password), show a **"Hide Premium Features"** action only when JWT `subscriber == true`, with a confirmation alert explaining that downgrading hides premium features for the current session and requires signing out and signing back in to reclaim premium features.
   - On confirmation, call `POST /api/v1/users/{username}/token/refresh` with `{"downgrade": true}`, replace the active session JWT, and immediately hide premium-only UI elements.
+
+### 9. Budgets (Daily Spending Limits, History, Transfer Exclusion & Pinned Budget)
+- **Backend / API Changes**:
+  - Extended `checking_records` (`POST/PUT/PATCH/GET /api/v1/accounts/{accountId}/records*`) with optional nullable `recurring_transaction_id` (auto-populated on recurring **Apply**) and `exclude_from_budget` boolean (default `false`; auto-set to `true` on recurring transfer source & destination legs).
+  - Extended `user_settings.pinned_balances` (`kind`) to accept `"budget"` alongside `"account"` and `"perspective"`.
+  - Added user-scoped Budget CRUD, linking, and analytics endpoints (available to both Basic and Premium users):
+    - `POST /api/v1/budgets`, `GET /api/v1/budgets`, `GET /api/v1/budgets/{budgetId}`, `PUT /api/v1/budgets/{budgetId}`, `DELETE /api/v1/budgets/{budgetId}`
+    - `GET /api/v1/budgets/{budgetId}/view` (accepts optional `?as_of_date=YYYY-MM-DD` for client-local today; returns daily timeline from `start_date` through `as_of_date`, `budget_history`, symmetric bill variance `bill.amount - record.value`, unlinked positive refund credits, `±5` day 1-to-1 internal transfer exclusion across distinct budgeted accounts, and daily vs. cumulative pass/fail day counts)
+    - `POST /api/v1/budgets/{budgetId}/accounts`, `DELETE /api/v1/budgets/{budgetId}/accounts/{accountId}` (transactional `checking`, `savings`, `credit card` only)
+    - `POST /api/v1/budgets/{budgetId}/recurring-transactions`, `DELETE /api/v1/budgets/{budgetId}/recurring-transactions/{recurringId}` (supports optional `custom_daily_spend` fallback)
+  - Auto daily-limit mode (`custom_daily_spend == null`) requires linked `daily_income > daily_bills` (`400 BUDGET_EXCEEDS_INCOME` otherwise); explicit `custom_daily_spend > 0` works even with zero income (e.g., living off savings). Modifying or deleting linked recurring transactions never auto-deletes a budget and automatically records `budget_history` segments.
+- **Required Mobile UI Changes**:
+  - Add a collapsible **Budgets** section alongside Accounts & Perspectives for both Basic and Premium users, with a **New Budget** creation flow supporting Auto (`Income - Bills`) or Custom daily spend limit.
+  - Build `BudgetDetailView` showing cumulative savings/overspend trend line (with `$0` baseline and vertical markers on `budget_history` change dates), toggleable **Per-Day** vs. **Cumulative** Days Under/Failed counters, progressive fresh-start window selector (`30d`, `60d`, `90d`, `1y`, `All`), and budget settings/linking/hard-delete management.
+  - Support pinning a budget (`kind: "budget"`) for Premium users, displaying its total savings/overspend (`total_variance`).
+  - Conditionally show **Linked Bill/Income** picker and **"Exclude from Budget (Transfer)"** toggle on checking/savings/credit card record editors **only** when the account belongs to at least one budget.
+  - Show a confirmation prompt when editing or deleting a recurring bill/income linked to a budget, previewing the new daily limit and asking for a new custom daily limit if bills would meet or exceed income on an auto-mode budget.

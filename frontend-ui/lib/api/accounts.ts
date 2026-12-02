@@ -129,6 +129,8 @@ export async function patchAccountRecord(
     value?: number;
     date_cleared?: string | null;
     category_id?: string | null;
+    recurring_transaction_id?: string | null;
+    exclude_from_budget?: boolean;
     description?: string;
   }
 ): Promise<AccountRecord> {

@@ -32,6 +32,10 @@ type MemoryRepository struct {
 	perspectiveAccounts     map[string]*models.PerspectiveAccount
 	perspectiveRecurringTxs map[string]*models.PerspectiveRecurringTransaction
 	perspectiveAccess       map[string]*models.PerspectiveAccess
+	budgets                 map[string]*models.Budget
+	budgetAccounts          map[string]*models.BudgetAccount
+	budgetRecurringTxs      map[string]*models.BudgetRecurringTransaction
+	budgetHistory           map[string]*models.BudgetHistoryEntry
 	recurringTransactions   map[string]*models.RecurringTransaction
 	policyAgreements        map[string]*models.PolicyAgreement
 	recoveryKeys            map[string]*models.UserRecoveryKey
@@ -96,6 +100,10 @@ func NewMemoryRepository() *MemoryRepository {
 		perspectiveAccounts:     make(map[string]*models.PerspectiveAccount),
 		perspectiveRecurringTxs: make(map[string]*models.PerspectiveRecurringTransaction),
 		perspectiveAccess:       make(map[string]*models.PerspectiveAccess),
+		budgets:                 make(map[string]*models.Budget),
+		budgetAccounts:          make(map[string]*models.BudgetAccount),
+		budgetRecurringTxs:      make(map[string]*models.BudgetRecurringTransaction),
+		budgetHistory:           make(map[string]*models.BudgetHistoryEntry),
 		recurringTransactions:   make(map[string]*models.RecurringTransaction),
 		policyAgreements:        make(map[string]*models.PolicyAgreement),
 		recoveryKeys:            make(map[string]*models.UserRecoveryKey),

@@ -148,6 +148,12 @@ func (m *MemoryRepository) deleteUserOwnedPerspectives(userID string) {
 			m.deletePerspectiveLinks(pID)
 		}
 	}
+	for bID, b := range m.budgets {
+		if b.UserID == userID {
+			delete(m.budgets, bID)
+			m.deleteBudgetChildrenLocked(bID)
+		}
+	}
 }
 
 func (m *MemoryRepository) deletePerspectiveLinks(perspectiveID string) {

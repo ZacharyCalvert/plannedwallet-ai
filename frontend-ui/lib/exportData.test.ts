@@ -71,9 +71,15 @@ describe('Data Export CSV Helpers', () => {
     ];
     const csv = formatCheckingRecordsCsv(records, new Map([['c1', 'Groceries']]));
     const lines = csv.trim().split('\n');
-    assert.strictEqual(lines[0], 'date_sent,date_cleared,value,entity,description,category,reconcile_report_id');
-    assert.strictEqual(lines[1], '2026-11-01,,1500,Employer Payroll,,,');
-    assert.strictEqual(lines[2], '2026-11-10,2026-11-11,-42.5,Corner Grocery,"Weekly run, snacks",Groceries,');
+    assert.strictEqual(
+      lines[0],
+      'date_sent,date_cleared,value,entity,description,category,reconcile_report_id,recurring_transaction_id,exclude_from_budget'
+    );
+    assert.strictEqual(lines[1], '2026-11-01,,1500,Employer Payroll,,,,,false');
+    assert.strictEqual(
+      lines[2],
+      '2026-11-10,2026-11-11,-42.5,Corner Grocery,"Weekly run, snacks",Groceries,,,false'
+    );
   });
 
   it('formats snapshot valuations CSV chronologically', () => {

@@ -195,6 +195,25 @@ type MobileTokenRepository interface {
 	DeleteExpiredMobileTokens(ctx context.Context, now time.Time) (int64, error)
 }
 
+// BudgetRepository manages budgets, linked accounts/recurring items, and budget history periods.
+type BudgetRepository interface {
+	CreateBudget(ctx context.Context, budget *models.Budget, initialHistory *models.BudgetHistoryEntry) error
+	GetBudgetByID(ctx context.Context, budgetID string) (*models.Budget, error)
+	ListBudgetsByUserID(ctx context.Context, userID string) ([]*models.Budget, error)
+	UpdateBudget(ctx context.Context, budget *models.Budget) error
+	DeleteBudget(ctx context.Context, budgetID string) error
+	AddBudgetAccount(ctx context.Context, link *models.BudgetAccount) error
+	RemoveBudgetAccount(ctx context.Context, budgetID, accountID string) error
+	ListBudgetAccountIDs(ctx context.Context, budgetID string) ([]string, error)
+	AddBudgetRecurringTransaction(ctx context.Context, link *models.BudgetRecurringTransaction) error
+	RemoveBudgetRecurringTransaction(ctx context.Context, budgetID, recurringID string) error
+	ListBudgetRecurringTransactionIDs(ctx context.Context, budgetID string) ([]string, error)
+	ListBudgetIDsByRecurringTransactionID(ctx context.Context, recurringID string) ([]string, error)
+	ListBudgetHistory(ctx context.Context, budgetID string) ([]*models.BudgetHistoryEntry, error)
+	CreateBudgetHistoryEntry(ctx context.Context, entry *models.BudgetHistoryEntry) error
+	UpdateBudgetHistoryEntry(ctx context.Context, entry *models.BudgetHistoryEntry) error
+}
+
 // Repository composes all domain persistence interfaces into a single backend storage contract.
 type Repository interface {
 	HealthRepository
@@ -207,6 +226,7 @@ type Repository interface {
 	AssetStoreRepository
 	SnapshotRepository
 	PerspectiveRepository
+	BudgetRepository
 	RecurringRepository
 	SubscriptionRepository
 	CaptchaRepository

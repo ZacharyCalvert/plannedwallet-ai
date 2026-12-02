@@ -20,6 +20,7 @@ export interface AccountRouteViewProps {
   onTabChange: (accountId: string, nextTab: string) => void;
   onGoHome: () => void;
   accountRefreshVersion: number;
+  hasLinkedBudget?: boolean;
   showPinToggle?: boolean;
   isPinned?: boolean;
   onTogglePin?: () => void;
@@ -39,6 +40,7 @@ export function AccountRouteView({
   onTabChange,
   onGoHome,
   accountRefreshVersion,
+  hasLinkedBudget = false,
   showPinToggle = false,
   isPinned = false,
   onTogglePin,
@@ -109,6 +111,8 @@ export function AccountRouteView({
       token={token}
       categories={categories}
       earmarkedBills={accountEarmarkBills}
+      recurringTransactions={recurringTransactions}
+      hasLinkedBudget={hasLinkedBudget}
       onCategoriesChange={onCategoriesChange}
       urlTab={tab}
       onTabChange={handleTabChange}

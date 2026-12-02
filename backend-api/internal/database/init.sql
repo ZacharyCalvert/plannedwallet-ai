@@ -78,6 +78,8 @@ CREATE TABLE IF NOT EXISTS checking_records (
     account_id UUID NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
     category_id UUID REFERENCES categories(id) ON DELETE SET NULL,
     reconcile_report_id UUID REFERENCES reconcile_reports(id) ON DELETE SET NULL,
+    recurring_transaction_id UUID,
+    exclude_from_budget BOOLEAN NOT NULL DEFAULT FALSE,
     value DOUBLE PRECISION NOT NULL,
     date_sent DATE NOT NULL,
     date_cleared DATE,
@@ -89,9 +91,12 @@ CREATE TABLE IF NOT EXISTS checking_records (
 
 ALTER TABLE checking_records ADD COLUMN IF NOT EXISTS category_id UUID REFERENCES categories(id) ON DELETE SET NULL;
 ALTER TABLE checking_records ADD COLUMN IF NOT EXISTS reconcile_report_id UUID REFERENCES reconcile_reports(id) ON DELETE SET NULL;
+ALTER TABLE checking_records ADD COLUMN IF NOT EXISTS recurring_transaction_id UUID;
+ALTER TABLE checking_records ADD COLUMN IF NOT EXISTS exclude_from_budget BOOLEAN NOT NULL DEFAULT FALSE;
 CREATE INDEX IF NOT EXISTS idx_checking_records_account_datesent ON checking_records(account_id, date_sent DESC);
 CREATE INDEX IF NOT EXISTS idx_checking_records_category_id ON checking_records(category_id);
 CREATE INDEX IF NOT EXISTS idx_checking_records_reconcile_report_id ON checking_records(reconcile_report_id);
+CREATE INDEX IF NOT EXISTS idx_checking_records_recurring_tx_id ON checking_records(recurring_transaction_id);
 
 CREATE TABLE IF NOT EXISTS assets (
     id UUID PRIMARY KEY,
@@ -363,6 +368,59 @@ CREATE TABLE IF NOT EXISTS perspective_recurring_transactions (
 
 CREATE INDEX IF NOT EXISTS idx_perspective_recurring_tx_perspective_id ON perspective_recurring_transactions(perspective_id);
 CREATE INDEX IF NOT EXISTS idx_perspective_recurring_tx_recurring_id ON perspective_recurring_transactions(recurring_transaction_id);
+
+-- Ensure checking_records.recurring_transaction_id references recurring_transactions with ON DELETE SET NULL
+ALTER TABLE checking_records DROP CONSTRAINT IF EXISTS fk_checking_records_recurring_tx;
+ALTER TABLE checking_records ADD CONSTRAINT fk_checking_records_recurring_tx FOREIGN KEY (recurring_transaction_id) REFERENCES recurring_transactions(id) ON DELETE SET NULL;
+
+-- Budgets: track daily discretionary spending limits and historical periods (no DB constraint on income > bills)
+CREATE TABLE IF NOT EXISTS budgets (
+    id UUID PRIMARY KEY,
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name VARCHAR(100) NOT NULL,
+    description VARCHAR(255) NOT NULL DEFAULT '',
+    start_date DATE NOT NULL,
+    custom_daily_spend DOUBLE PRECISION,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_budgets_user_id ON budgets(user_id);
+
+CREATE TABLE IF NOT EXISTS budget_accounts (
+    id UUID PRIMARY KEY,
+    budget_id UUID NOT NULL REFERENCES budgets(id) ON DELETE CASCADE,
+    account_id UUID NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT uq_budget_accounts_budget_account UNIQUE (budget_id, account_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_budget_accounts_budget_id ON budget_accounts(budget_id);
+CREATE INDEX IF NOT EXISTS idx_budget_accounts_account_id ON budget_accounts(account_id);
+
+CREATE TABLE IF NOT EXISTS budget_recurring_transactions (
+    id UUID PRIMARY KEY,
+    budget_id UUID NOT NULL REFERENCES budgets(id) ON DELETE CASCADE,
+    recurring_transaction_id UUID NOT NULL REFERENCES recurring_transactions(id) ON DELETE CASCADE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT uq_budget_recurring_tx UNIQUE (budget_id, recurring_transaction_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_budget_recurring_tx_budget_id ON budget_recurring_transactions(budget_id);
+CREATE INDEX IF NOT EXISTS idx_budget_recurring_tx_recurring_id ON budget_recurring_transactions(recurring_transaction_id);
+
+CREATE TABLE IF NOT EXISTS budget_history (
+    id UUID PRIMARY KEY,
+    budget_id UUID NOT NULL REFERENCES budgets(id) ON DELETE CASCADE,
+    start_date DATE NOT NULL,
+    end_date DATE,
+    daily_income DOUBLE PRECISION NOT NULL DEFAULT 0,
+    daily_bills DOUBLE PRECISION NOT NULL DEFAULT 0,
+    daily_spend_limit DOUBLE PRECISION NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_budget_history_budget_dates ON budget_history(budget_id, start_date ASC, created_at ASC);
 
 DROP INDEX IF EXISTS idx_bills_category_id;
 DROP INDEX IF EXISTS idx_bills_account_id;

@@ -106,8 +106,8 @@ func validatePinnedBalances(raw []models.PinnedBalanceRef) ([]models.PinnedBalan
 	for _, ref := range raw {
 		kind := strings.ToLower(strings.TrimSpace(ref.Kind))
 		parsed, err := uuid.Parse(strings.TrimSpace(ref.ID))
-		if (kind != "account" && kind != "perspective") || err != nil {
-			return nil, NewAppError(http.StatusBadRequest, "INVALID_PINNED_BALANCE", "Pinned balance requires kind ('account' or 'perspective') and a valid UUID.")
+		if (kind != "account" && kind != "perspective" && kind != "budget") || err != nil {
+			return nil, NewAppError(http.StatusBadRequest, "INVALID_PINNED_BALANCE", "Pinned balance requires kind ('account', 'perspective', or 'budget') and a valid UUID.")
 		}
 		id := parsed.String()
 		key := kind + ":" + id

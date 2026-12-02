@@ -69,7 +69,7 @@ func (p *PostgresRepository) CreateReconcileReport(ctx context.Context, report *
 }
 
 func (p *PostgresRepository) listRecordsForAccountReconciled(ctx context.Context, accountID string) (map[string][]*models.CheckingRecord, error) {
-	query := `SELECT id, account_id, category_id, reconcile_report_id, value, TO_CHAR(date_sent, 'YYYY-MM-DD'), TO_CHAR(date_cleared, 'YYYY-MM-DD'), entity, description, created_at, updated_at
+	query := `SELECT id, account_id, category_id, reconcile_report_id, recurring_transaction_id, exclude_from_budget, value, TO_CHAR(date_sent, 'YYYY-MM-DD'), TO_CHAR(date_cleared, 'YYYY-MM-DD'), entity, description, created_at, updated_at
 	          FROM checking_records
 	          WHERE account_id = $1 AND reconcile_report_id IS NOT NULL
 	          ORDER BY date_sent DESC, created_at DESC`

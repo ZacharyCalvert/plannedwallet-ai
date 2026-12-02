@@ -112,6 +112,16 @@ func (m *MemoryRepository) DeleteRecurringTransaction(_ context.Context, userID,
 		return ErrNotFound
 	}
 	delete(m.recurringTransactions, recurringID)
+	for k, br := range m.budgetRecurringTxs {
+		if br.RecurringTransactionID == recurringID {
+			delete(m.budgetRecurringTxs, k)
+		}
+	}
+	for _, rec := range m.checkingRecords {
+		if rec.RecurringTransactionID != nil && *rec.RecurringTransactionID == recurringID {
+			rec.RecurringTransactionID = nil
+		}
+	}
 	return nil
 }
 

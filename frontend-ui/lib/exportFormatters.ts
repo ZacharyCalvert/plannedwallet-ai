@@ -96,6 +96,8 @@ export function formatCheckingRecordsCsv(
     'description',
     'category',
     'reconcile_report_id',
+    'recurring_transaction_id',
+    'exclude_from_budget',
   ];
   const rows = sorted.map((r) => [
     r.date_sent,
@@ -105,6 +107,8 @@ export function formatCheckingRecordsCsv(
     r.description ?? '',
     r.category_id ? (categoryMap.get(r.category_id) ?? '') : '',
     r.reconcile_report_id ?? '',
+    r.recurring_transaction_id ?? '',
+    r.exclude_from_budget ? 'true' : 'false',
   ]);
   return buildCsv(headers, rows);
 }

@@ -13,6 +13,7 @@ interface AccountRecordsTableProps {
   selectedRecordId: string | null;
   loading: boolean;
   isCreditCard: boolean;
+  hasLinkedBudget?: boolean;
   onSelectRecord: (rec: AccountRecord) => void;
   onMarkCleared: (recordId: string) => void;
   onOpenCsvModal: () => void;
@@ -69,6 +70,7 @@ export const AccountRecordsTable = memo(function AccountRecordsTable({
   selectedRecordId,
   loading,
   isCreditCard,
+  hasLinkedBudget = false,
   onSelectRecord,
   onMarkCleared,
   onOpenCsvModal,
@@ -241,6 +243,16 @@ export const AccountRecordsTable = memo(function AccountRecordsTable({
                           </button>
                         ) : (
                           <span className="badge-cleared-check">Cleared</span>
+                        )}
+                        {hasLinkedBudget && rec.exclude_from_budget && (
+                          <span className="badge-pending" style={{ marginLeft: '0.35rem' }} title="Excluded from budget">
+                            Excluded
+                          </span>
+                        )}
+                        {hasLinkedBudget && !rec.exclude_from_budget && rec.recurring_transaction_id && (
+                          <span className="badge-account-type badge-budget" style={{ marginLeft: '0.35rem' }} title="Linked to recurring bill/income">
+                            Bill
+                          </span>
                         )}
                       </td>
                     </tr>

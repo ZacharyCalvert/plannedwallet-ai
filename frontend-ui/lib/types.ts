@@ -106,6 +106,8 @@ export interface AccountRecord {
   account_id: string;
   category_id?: string | null;
   reconcile_report_id?: string | null;
+  recurring_transaction_id?: string | null;
+  exclude_from_budget?: boolean;
   value: number;
   date_sent: string;
   date_cleared: string | null;
@@ -142,6 +144,8 @@ export interface CreateRecordRequest {
   date_sent: string;
   date_cleared?: string | null;
   category_id?: string | null;
+  recurring_transaction_id?: string | null;
+  exclude_from_budget?: boolean;
   entity: string;
   description?: string;
 }
@@ -464,7 +468,7 @@ export interface RecurringTransactionApplyResponse {
 }
 
 export interface PinnedBalanceRef {
-  kind: 'account' | 'perspective';
+  kind: 'account' | 'perspective' | 'budget';
   id: string;
 }
 
@@ -501,3 +505,5 @@ export interface ChangePasswordResponse {
   message: string;
   updated_at: string;
 }
+
+export * from './budgetTypes';

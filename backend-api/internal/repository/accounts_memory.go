@@ -106,6 +106,11 @@ func (m *MemoryRepository) cascadeDeleteAccountData(id string) {
 			delete(m.perspectiveAccounts, k)
 		}
 	}
+	for k, ba := range m.budgetAccounts {
+		if ba.AccountID == id {
+			delete(m.budgetAccounts, k)
+		}
+	}
 	now := time.Now().UTC()
 	for _, rt := range m.recurringTransactions {
 		if rt.AccountID != nil && *rt.AccountID == id {

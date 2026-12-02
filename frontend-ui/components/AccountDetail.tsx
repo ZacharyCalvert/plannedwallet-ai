@@ -5,6 +5,7 @@ import { Account, AccountRecord, Category, RecurringTransaction } from '../lib/t
 import { computeAccountEarmarkSummary } from '../lib/earmarks';
 import {
   accountRecordsKey,
+  invalidateAllBudgets,
   invalidateAllPerspectives,
   peekAccountRecords,
   sessionDataCache,
@@ -32,6 +33,8 @@ interface AccountDetailProps {
   token: string;
   categories?: Category[];
   earmarkedBills?: RecurringTransaction[];
+  recurringTransactions?: RecurringTransaction[];
+  hasLinkedBudget?: boolean;
   onCategoriesChange?: Dispatch<SetStateAction<Category[]>>;
   urlTab?: string;
   onTabChange?: (tab: string, replace?: boolean) => void;
@@ -55,6 +58,8 @@ export function AccountDetail({
   token,
   categories: propCategories,
   earmarkedBills = [],
+  recurringTransactions = [],
+  hasLinkedBudget = false,
   onCategoriesChange,
   urlTab,
   onTabChange,
@@ -92,6 +97,7 @@ export function AccountDetail({
       const next = updater(prev);
       sessionDataCache.set(accountRecordsKey(account.id), next);
       invalidateAllPerspectives();
+      invalidateAllBudgets();
       return next;
     });
   };
@@ -448,6 +454,8 @@ export function AccountDetail({
             isCreditCard={isCreditCard}
             records={records}
             categories={categories}
+            recurringTransactions={recurringTransactions}
+            hasLinkedBudget={hasLinkedBudget}
             selectedRecord={selectedRecord}
             focusTrigger={focusCounter}
             onRecordCreated={(newRecord) => updateRecords((prev) => [newRecord, ...prev])}
@@ -473,6 +481,7 @@ export function AccountDetail({
             selectedRecordId={selectedRecordId}
             loading={loading}
             isCreditCard={isCreditCard}
+            hasLinkedBudget={hasLinkedBudget}
             onSelectRecord={handleSelectRecord}
             onMarkCleared={handleMarkCleared}
             onOpenCsvModal={handleOpenCsvModal}

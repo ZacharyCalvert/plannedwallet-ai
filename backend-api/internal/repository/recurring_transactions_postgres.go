@@ -154,9 +154,9 @@ func (p *PostgresRepository) DeleteRecurringTransaction(ctx context.Context, use
 func insertCheckingRecordTx(ctx context.Context, tx *sql.Tx, rec *models.CheckingRecord) error {
 	_, err := tx.ExecContext(
 		ctx,
-		`INSERT INTO checking_records (id, account_id, category_id, reconcile_report_id, value, date_sent, date_cleared, entity, description, created_at, updated_at)
-		 VALUES ($1, $2, $3, $4, $5, $6::date, $7::date, $8, $9, $10, $11)`,
-		rec.ID, rec.AccountID, rec.CategoryID, rec.ReconcileReportID, rec.Value,
+		`INSERT INTO checking_records (id, account_id, category_id, reconcile_report_id, recurring_transaction_id, exclude_from_budget, value, date_sent, date_cleared, entity, description, created_at, updated_at)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8::date, $9::date, $10, $11, $12, $13)`,
+		rec.ID, rec.AccountID, rec.CategoryID, rec.ReconcileReportID, rec.RecurringTransactionID, rec.ExcludeFromBudget, rec.Value,
 		rec.DateSent, rec.DateCleared, rec.Entity, rec.Description, rec.CreatedAt, rec.UpdatedAt,
 	)
 	return err

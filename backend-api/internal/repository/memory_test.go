@@ -1162,3 +1162,87 @@ func TestMemoryRepo_TokenVersionAndTOTPStepReplay(t *testing.T) {
 		t.Fatalf("expected newer step 101 to succeed: %v", err)
 	}
 }
+
+func TestMemoryRepo_BudgetsCRUDAndCascades(t *testing.T) {
+	repo := repository.NewMemoryRepository()
+	ctx := context.Background()
+	now := time.Now().UTC()
+
+	u := &models.User{ID: "u-bud-1", Username: "buduser", Email: "bud@example.com", PasswordHash: "h", TOTPSecret: "S", CreatedAt: now}
+	_ = repo.CreateUser(ctx, u)
+	acc := &models.Account{ID: "acc-bud-1", AdminID: u.ID, Name: "Primary Checking", Type: "checking", CreatedAt: now, UpdatedAt: now}
+	_ = repo.CreateAccount(ctx, acc)
+	rt := &models.RecurringTransaction{ID: "rt-bud-1", UserID: u.ID, AccountID: &acc.ID, Amount: -150, Frequency: models.RecurringFrequencyMonthly, Interval: 1, Entity: "Electric Utility", CreatedAt: now, UpdatedAt: now}
+	_ = repo.CreateRecurringTransaction(ctx, rt)
+	rec := &models.CheckingRecord{ID: "rec-bud-1", AccountID: acc.ID, RecurringTransactionID: &rt.ID, ExcludeFromBudget: true, Value: -150, DateSent: "2026-11-10", Entity: "Electric Utility", CreatedAt: now, UpdatedAt: now}
+	_ = repo.CreateCheckingRecord(ctx, rec)
+
+	custom := 80.0
+	b := &models.Budget{ID: "bud-1", UserID: u.ID, Name: "Household Spending", Description: "Daily budget", StartDate: "2026-11-01", CustomDailySpend: &custom, CreatedAt: now, UpdatedAt: now}
+	h1 := &models.BudgetHistoryEntry{ID: "bh-1", BudgetID: b.ID, StartDate: "2026-11-01", DailyIncome: 150, DailyBills: 50, DailySpendLimit: 80, CreatedAt: now}
+	if err := repo.CreateBudget(ctx, b, h1); err != nil {
+		t.Fatalf("CreateBudget failed: %v", err)
+	}
+	got, err := repo.GetBudgetByID(ctx, b.ID)
+	if err != nil || got.Name != "Household Spending" || got.CustomDailySpend == nil || *got.CustomDailySpend != 80.0 {
+		t.Fatalf("GetBudgetByID unexpected: %+v err=%v", got, err)
+	}
+
+	if err := repo.AddBudgetAccount(ctx, &models.BudgetAccount{ID: "ba-1", BudgetID: b.ID, AccountID: acc.ID, CreatedAt: now}); err != nil {
+		t.Fatalf("AddBudgetAccount failed: %v", err)
+	}
+	if err := repo.AddBudgetAccount(ctx, &models.BudgetAccount{ID: "ba-2", BudgetID: b.ID, AccountID: acc.ID, CreatedAt: now}); !errors.Is(err, repository.ErrConflict) {
+		t.Fatalf("expected ErrConflict on duplicate budget account link, got %v", err)
+	}
+	if err := repo.AddBudgetRecurringTransaction(ctx, &models.BudgetRecurringTransaction{ID: "br-1", BudgetID: b.ID, RecurringTransactionID: rt.ID, CreatedAt: now}); err != nil {
+		t.Fatalf("AddBudgetRecurringTransaction failed: %v", err)
+	}
+	if err := repo.AddBudgetRecurringTransaction(ctx, &models.BudgetRecurringTransaction{ID: "br-2", BudgetID: b.ID, RecurringTransactionID: rt.ID, CreatedAt: now}); !errors.Is(err, repository.ErrConflict) {
+		t.Fatalf("expected ErrConflict on duplicate budget recurring link, got %v", err)
+	}
+
+	endDate := "2026-11-15"
+	h1.EndDate = &endDate
+	h1.DailySpendLimit = 90
+	if err := repo.UpdateBudgetHistoryEntry(ctx, h1); err != nil {
+		t.Fatalf("UpdateBudgetHistoryEntry failed: %v", err)
+	}
+	hist, err := repo.ListBudgetHistory(ctx, b.ID)
+	if err != nil || len(hist) != 1 || hist[0].EndDate == nil || *hist[0].EndDate != endDate || hist[0].DailySpendLimit != 90 {
+		t.Fatalf("ListBudgetHistory unexpected: %+v err=%v", hist, err)
+	}
+
+	// Deleting recurring transaction cascades budget_recurring_transactions and sets checking_records.recurring_transaction_id = NULL
+	if err := repo.DeleteRecurringTransaction(ctx, u.ID, rt.ID); err != nil {
+		t.Fatalf("DeleteRecurringTransaction failed: %v", err)
+	}
+	rtIDs, _ := repo.ListBudgetRecurringTransactionIDs(ctx, b.ID)
+	if len(rtIDs) != 0 {
+		t.Fatalf("expected 0 budget recurring links after recurring delete, got %d", len(rtIDs))
+	}
+	gotRec, _ := repo.GetCheckingRecordByID(ctx, acc.ID, rec.ID)
+	if gotRec.RecurringTransactionID != nil || !gotRec.ExcludeFromBudget {
+		t.Fatalf("expected RecurringTransactionID nil & ExcludeFromBudget true after recurring delete, got %+v", gotRec)
+	}
+
+	// Deleting account cascades budget_accounts
+	if err := repo.DeleteAccount(ctx, acc.ID, u.ID); err != nil {
+		t.Fatalf("DeleteAccount failed: %v", err)
+	}
+	accIDs, _ := repo.ListBudgetAccountIDs(ctx, b.ID)
+	if len(accIDs) != 0 {
+		t.Fatalf("expected 0 budget accounts after account delete, got %d", len(accIDs))
+	}
+
+	// Deleting budget cascades history
+	if err := repo.DeleteBudget(ctx, b.ID); err != nil {
+		t.Fatalf("DeleteBudget failed: %v", err)
+	}
+	if _, err := repo.GetBudgetByID(ctx, b.ID); !errors.Is(err, repository.ErrNotFound) {
+		t.Fatalf("expected ErrNotFound after DeleteBudget, got %v", err)
+	}
+	histAfter, _ := repo.ListBudgetHistory(ctx, b.ID)
+	if len(histAfter) != 0 {
+		t.Fatalf("expected 0 history entries after DeleteBudget, got %d", len(histAfter))
+	}
+}

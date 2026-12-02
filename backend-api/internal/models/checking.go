@@ -6,17 +6,19 @@ import (
 
 // CheckingRecord domain model
 type CheckingRecord struct {
-	ID                string    `json:"id"`
-	AccountID         string    `json:"account_id"`
-	CategoryID        *string   `json:"category_id"`
-	ReconcileReportID *string   `json:"reconcile_report_id"`
-	Value             float64   `json:"value"`
-	DateSent          string    `json:"date_sent"`
-	DateCleared       *string   `json:"date_cleared"`
-	Entity            string    `json:"entity"`
-	Description       string    `json:"description"`
-	CreatedAt         time.Time `json:"created_at"`
-	UpdatedAt         time.Time `json:"updated_at"`
+	ID                     string    `json:"id"`
+	AccountID              string    `json:"account_id"`
+	CategoryID             *string   `json:"category_id"`
+	ReconcileReportID      *string   `json:"reconcile_report_id"`
+	RecurringTransactionID *string   `json:"recurring_transaction_id"`
+	ExcludeFromBudget      bool      `json:"exclude_from_budget"`
+	Value                  float64   `json:"value"`
+	DateSent               string    `json:"date_sent"`
+	DateCleared            *string   `json:"date_cleared"`
+	Entity                 string    `json:"entity"`
+	Description            string    `json:"description"`
+	CreatedAt              time.Time `json:"created_at"`
+	UpdatedAt              time.Time `json:"updated_at"`
 }
 
 // MaxBulkCheckingRecords is the hard maximum number of records accepted in a single bulk upload request.
@@ -24,12 +26,14 @@ const MaxBulkCheckingRecords = 1000
 
 // CheckingRecordCreateRequest represents payload to create a checking record.
 type CheckingRecordCreateRequest struct {
-	Value       *float64 `json:"value" binding:"required"`
-	DateSent    string   `json:"date_sent" binding:"required"`
-	DateCleared *string  `json:"date_cleared"`
-	CategoryID  *string  `json:"category_id"`
-	Entity      string   `json:"entity" binding:"required,min=1,max=255"`
-	Description string   `json:"description" binding:"max=500"`
+	Value                  *float64 `json:"value" binding:"required"`
+	DateSent               string   `json:"date_sent" binding:"required"`
+	DateCleared            *string  `json:"date_cleared"`
+	CategoryID             *string  `json:"category_id"`
+	RecurringTransactionID *string  `json:"recurring_transaction_id"`
+	ExcludeFromBudget      *bool    `json:"exclude_from_budget"`
+	Entity                 string   `json:"entity" binding:"required,min=1,max=255"`
+	Description            string   `json:"description" binding:"max=500"`
 }
 
 // CheckingRecordBulkCreateRequest represents payload to bulk create checking records (max 1000).
@@ -45,37 +49,43 @@ type CheckingRecordBulkCreateResponse struct {
 
 // CheckingRecordUpdateRequest represents payload to fully update a checking record.
 type CheckingRecordUpdateRequest struct {
-	Value       *float64 `json:"value" binding:"required"`
-	DateSent    string   `json:"date_sent" binding:"required"`
-	DateCleared *string  `json:"date_cleared"`
-	CategoryID  *string  `json:"category_id"`
-	Entity      string   `json:"entity" binding:"required,min=1,max=255"`
-	Description string   `json:"description" binding:"max=500"`
+	Value                  *float64 `json:"value" binding:"required"`
+	DateSent               string   `json:"date_sent" binding:"required"`
+	DateCleared            *string  `json:"date_cleared"`
+	CategoryID             *string  `json:"category_id"`
+	RecurringTransactionID *string  `json:"recurring_transaction_id"`
+	ExcludeFromBudget      *bool    `json:"exclude_from_budget"`
+	Entity                 string   `json:"entity" binding:"required,min=1,max=255"`
+	Description            string   `json:"description" binding:"max=500"`
 }
 
 // CheckingRecordPatchRequest represents payload to partially update a checking record.
 type CheckingRecordPatchRequest struct {
-	Value       *float64 `json:"value,omitempty"`
-	DateSent    *string  `json:"date_sent,omitempty"`
-	DateCleared *string  `json:"date_cleared,omitempty"`
-	CategoryID  *string  `json:"category_id,omitempty"`
-	Entity      *string  `json:"entity,omitempty"`
-	Description *string  `json:"description,omitempty"`
+	Value                  *float64 `json:"value,omitempty"`
+	DateSent               *string  `json:"date_sent,omitempty"`
+	DateCleared            *string  `json:"date_cleared,omitempty"`
+	CategoryID             *string  `json:"category_id,omitempty"`
+	RecurringTransactionID *string  `json:"recurring_transaction_id,omitempty"`
+	ExcludeFromBudget      *bool    `json:"exclude_from_budget,omitempty"`
+	Entity                 *string  `json:"entity,omitempty"`
+	Description            *string  `json:"description,omitempty"`
 }
 
 // CheckingRecordResponse represents the checking record returned by the API.
 type CheckingRecordResponse struct {
-	ID                string    `json:"id"`
-	AccountID         string    `json:"account_id"`
-	CategoryID        *string   `json:"category_id"`
-	ReconcileReportID *string   `json:"reconcile_report_id"`
-	Value             float64   `json:"value"`
-	DateSent          string    `json:"date_sent"`
-	DateCleared       *string   `json:"date_cleared"`
-	Entity            string    `json:"entity"`
-	Description       string    `json:"description"`
-	CreatedAt         time.Time `json:"created_at"`
-	UpdatedAt         time.Time `json:"updated_at"`
+	ID                     string    `json:"id"`
+	AccountID              string    `json:"account_id"`
+	CategoryID             *string   `json:"category_id"`
+	ReconcileReportID      *string   `json:"reconcile_report_id"`
+	RecurringTransactionID *string   `json:"recurring_transaction_id"`
+	ExcludeFromBudget      bool      `json:"exclude_from_budget"`
+	Value                  float64   `json:"value"`
+	DateSent               string    `json:"date_sent"`
+	DateCleared            *string   `json:"date_cleared"`
+	Entity                 string    `json:"entity"`
+	Description            string    `json:"description"`
+	CreatedAt              time.Time `json:"created_at"`
+	UpdatedAt              time.Time `json:"updated_at"`
 }
 
 // ReconcileReport domain model representing a completed account reconciliation.

@@ -44,18 +44,37 @@ func (c *Controller) verifyCheckingAccountAccess(ctx context.Context, userID, ac
 
 func toCheckingRecordResponse(r *models.CheckingRecord) models.CheckingRecordResponse {
 	return models.CheckingRecordResponse{
-		ID:                r.ID,
-		AccountID:         r.AccountID,
-		CategoryID:        r.CategoryID,
-		ReconcileReportID: r.ReconcileReportID,
-		Value:             r.Value,
-		DateSent:          r.DateSent,
-		DateCleared:       r.DateCleared,
-		Entity:            r.Entity,
-		Description:       r.Description,
-		CreatedAt:         r.CreatedAt,
-		UpdatedAt:         r.UpdatedAt,
+		ID:                     r.ID,
+		AccountID:              r.AccountID,
+		CategoryID:             r.CategoryID,
+		ReconcileReportID:      r.ReconcileReportID,
+		RecurringTransactionID: r.RecurringTransactionID,
+		ExcludeFromBudget:      r.ExcludeFromBudget,
+		Value:                  r.Value,
+		DateSent:               r.DateSent,
+		DateCleared:            r.DateCleared,
+		Entity:                 r.Entity,
+		Description:            r.Description,
+		CreatedAt:              r.CreatedAt,
+		UpdatedAt:              r.UpdatedAt,
 	}
+}
+
+func (c *Controller) resolveRecurringTxIDForUser(ctx context.Context, userID string, raw *string) (*string, error) {
+	if raw == nil || strings.TrimSpace(*raw) == "" {
+		return nil, nil
+	}
+	id := strings.TrimSpace(*raw)
+	if err := validateUUID(id, "recurring_transaction_id"); err != nil {
+		return nil, err
+	}
+	if _, err := c.repo.GetRecurringTransactionByID(ctx, userID, id); err != nil {
+		if errors.Is(err, repository.ErrNotFound) {
+			return nil, ErrRecurringTransactionNotFound
+		}
+		return nil, NewAppError(http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to verify recurring transaction.")
+	}
+	return &id, nil
 }
 
 // CreateCheckingRecord creates a checking transaction record under the specified account.
@@ -74,19 +93,25 @@ func (c *Controller) CreateCheckingRecord(ctx context.Context, userID, accountID
 	if err != nil {
 		return nil, err
 	}
+	rtID, err := c.resolveRecurringTxIDForUser(ctx, userID, req.RecurringTransactionID)
+	if err != nil {
+		return nil, err
+	}
 
 	now := time.Now().UTC()
 	record := &models.CheckingRecord{
-		ID:          uuid.New().String(),
-		AccountID:   accountID,
-		CategoryID:  catID,
-		Value:       *req.Value,
-		DateSent:    req.DateSent,
-		DateCleared: req.DateCleared,
-		Entity:      entity,
-		Description: strings.TrimSpace(req.Description),
-		CreatedAt:   now,
-		UpdatedAt:   now,
+		ID:                     uuid.New().String(),
+		AccountID:              accountID,
+		CategoryID:             catID,
+		RecurringTransactionID: rtID,
+		ExcludeFromBudget:      req.ExcludeFromBudget != nil && *req.ExcludeFromBudget,
+		Value:                  *req.Value,
+		DateSent:               req.DateSent,
+		DateCleared:            req.DateCleared,
+		Entity:                 entity,
+		Description:            strings.TrimSpace(req.Description),
+		CreatedAt:              now,
+		UpdatedAt:              now,
 	}
 
 	if err := c.repo.CreateCheckingRecord(ctx, record); err != nil {
@@ -159,8 +184,16 @@ func (c *Controller) UpdateCheckingRecord(ctx context.Context, userID, accountID
 	if err != nil {
 		return nil, err
 	}
+	rtID, err := c.resolveRecurringTxIDForUser(ctx, userID, req.RecurringTransactionID)
+	if err != nil {
+		return nil, err
+	}
 
 	existing.CategoryID = catID
+	existing.RecurringTransactionID = rtID
+	if req.ExcludeFromBudget != nil {
+		existing.ExcludeFromBudget = *req.ExcludeFromBudget
+	}
 	existing.Value = *req.Value
 	existing.DateSent = req.DateSent
 	existing.DateCleared = req.DateCleared
@@ -200,6 +233,9 @@ func (c *Controller) applyCheckingRecordPatch(ctx context.Context, userID string
 		}
 		existing.CategoryID = catID
 	}
+	if err := c.applyCheckingRecordBudgetPatch(ctx, userID, existing, req); err != nil {
+		return err
+	}
 	if req.Entity != nil {
 		entity := strings.TrimSpace(*req.Entity)
 		if entity == "" {
@@ -211,6 +247,20 @@ func (c *Controller) applyCheckingRecordPatch(ctx context.Context, userID string
 		existing.Description = strings.TrimSpace(*req.Description)
 	}
 	existing.UpdatedAt = time.Now().UTC()
+	return nil
+}
+
+func (c *Controller) applyCheckingRecordBudgetPatch(ctx context.Context, userID string, existing *models.CheckingRecord, req models.CheckingRecordPatchRequest) error {
+	if req.RecurringTransactionID != nil {
+		rtID, err := c.resolveRecurringTxIDForUser(ctx, userID, req.RecurringTransactionID)
+		if err != nil {
+			return err
+		}
+		existing.RecurringTransactionID = rtID
+	}
+	if req.ExcludeFromBudget != nil {
+		existing.ExcludeFromBudget = *req.ExcludeFromBudget
+	}
 	return nil
 }
 

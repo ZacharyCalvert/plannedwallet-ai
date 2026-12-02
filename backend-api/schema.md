@@ -64,6 +64,8 @@ Stores transaction line items for `checking`, `savings`, and `credit card` accou
 - `account_id` (UUID, Not Null, FK -> `accounts(id)` ON DELETE CASCADE)
 - `category_id` (UUID, Nullable, FK -> `categories(id)` ON DELETE SET NULL) - Optional transaction category; set to `NULL` if a user-owned category is deleted
 - `reconcile_report_id` (UUID, Nullable, FK -> `reconcile_reports(id)` ON DELETE SET NULL) - Links a record to at most one reconcile report; reconciled records lock `value`, `date_sent`, `date_cleared`, and `entity` (`409 Conflict` on edits)
+- `recurring_transaction_id` (UUID, Nullable, FK -> `recurring_transactions(id)` ON DELETE SET NULL) - Optional link to a recurring bill or income (auto-populated on recurring Apply; used for symmetric variable bill variance in budgets)
+- `exclude_from_budget` (BOOLEAN, Not Null, Default `FALSE`) - When `TRUE`, excludes the transaction from budget discretionary spend calculations (auto-set to `TRUE` on recurring transfer legs)
 - `value` (DOUBLE PRECISION, Not Null) - Positive (credits/deposits) or negative (debits/expenses)
 - `date_sent` (DATE, Not Null)
 - `date_cleared` (DATE, Nullable)
@@ -71,7 +73,7 @@ Stores transaction line items for `checking`, `savings`, and `credit card` accou
 - `description` (VARCHAR(500), Not Null, Default '')
 - `created_at` (TIMESTAMPTZ, Not Null, Default NOW())
 - `updated_at` (TIMESTAMPTZ, Not Null, Default NOW())
-- **Indexes**: `idx_checking_records_account_datesent (account_id, date_sent DESC)`, `idx_checking_records_category_id (category_id)`, `idx_checking_records_reconcile_report_id (reconcile_report_id)`
+- **Indexes**: `idx_checking_records_account_datesent (account_id, date_sent DESC)`, `idx_checking_records_category_id (category_id)`, `idx_checking_records_reconcile_report_id (reconcile_report_id)`, `idx_checking_records_recurring_tx_id (recurring_transaction_id)`
 
 ### 1.5 `assets`
 Stores asset definitions (e.g. Bitcoin, Silver, Stocks).
@@ -275,6 +277,48 @@ Unified user-scoped schedule ledger for recurring bills (`amount < 0`) and incom
 - `updated_at` (TIMESTAMPTZ, Not Null, Default NOW())
 - **Indexes**: `idx_recurring_transactions_user_id`, `idx_recurring_transactions_account_id`, `idx_recurring_transactions_transfer_account_id`, `idx_recurring_transactions_category_id`
 
+### 1.21 `budgets`
+Stores user-scoped daily spending budgets. No database `CHECK` constraint enforces `income > bills`; auto vs. explicit daily-limit rules are enforced strictly in the controller and UI contract.
+- `id` (UUID, Primary Key)
+- `user_id` (UUID, Not Null, FK -> `users(id)` ON DELETE CASCADE)
+- `name` (VARCHAR(100), Not Null)
+- `description` (VARCHAR(255), Not Null, Default `''`)
+- `start_date` (DATE, Not Null, Default `CURRENT_DATE`) - Inclusive start date for daily budget tracking
+- `custom_daily_spend` (DOUBLE PRECISION, Nullable) - Explicit positive daily spend limit; when `NULL`, computed automatically as `daily_income - daily_bills`
+- `created_at` (TIMESTAMPTZ, Not Null, Default NOW())
+- `updated_at` (TIMESTAMPTZ, Not Null, Default NOW())
+- **Index**: `idx_budgets_user_id (user_id)`
+
+### 1.22 `budget_accounts`
+Maps transactional accounts (`checking`, `savings`, `credit card`) into a budget.
+- `id` (UUID, Primary Key)
+- `budget_id` (UUID, Not Null, FK -> `budgets(id)` ON DELETE CASCADE)
+- `account_id` (UUID, Not Null, FK -> `accounts(id)` ON DELETE CASCADE)
+- `created_at` (TIMESTAMPTZ, Not Null, Default NOW())
+- **Constraint**: `CONSTRAINT uq_budget_accounts_budget_account UNIQUE (budget_id, account_id)`
+- **Indexes**: `idx_budget_accounts_budget_id`, `idx_budget_accounts_account_id`
+
+### 1.23 `budget_recurring_transactions`
+Maps recurring bills (`amount < 0`) and income (`amount > 0`) into a budget.
+- `id` (UUID, Primary Key)
+- `budget_id` (UUID, Not Null, FK -> `budgets(id)` ON DELETE CASCADE)
+- `recurring_transaction_id` (UUID, Not Null, FK -> `recurring_transactions(id)` ON DELETE CASCADE)
+- `created_at` (TIMESTAMPTZ, Not Null, Default NOW())
+- **Constraint**: `CONSTRAINT uq_budget_recurring_tx UNIQUE (budget_id, recurring_transaction_id)`
+- **Indexes**: `idx_budget_recurring_tx_budget_id`, `idx_budget_recurring_tx_recurring_id`
+
+### 1.24 `budget_history`
+Records historical and current daily budget limit periods whenever a budget's daily limit, linked bills, or linked income change.
+- `id` (UUID, Primary Key)
+- `budget_id` (UUID, Not Null, FK -> `budgets(id)` ON DELETE CASCADE)
+- `start_date` (DATE, Not Null)
+- `end_date` (DATE, Nullable) - `NULL` for the active period; set to `yesterday` when closed by a new period
+- `daily_income` (DOUBLE PRECISION, Not Null, Default `0`)
+- `daily_bills` (DOUBLE PRECISION, Not Null, Default `0`)
+- `daily_spend_limit` (DOUBLE PRECISION, Not Null)
+- `created_at` (TIMESTAMPTZ, Not Null, Default NOW())
+- **Index**: `idx_budget_history_budget_dates (budget_id, start_date ASC, created_at ASC)`
+
 ---
 
 ## 2. Account Types & Behavior
@@ -416,6 +460,23 @@ All HTTP requests require the `X-Client-ID` header. Protected endpoints require 
 - `POST /api/v1/mobile/token`: Exchange a standard user Bearer JWT and `X-Mobile-Identifier` header for a 6-month device-bound mobile widget token.
 - `GET /api/v1/mobile/accounts`: Return editable transactional accounts (`checking`, `savings`, `credit card`; `id`, `name`, `type` only, without balances or history) and categories.
 - `POST /api/v1/mobile/accounts/{accountId}/records`: Add a minimal transaction record (`value`, `date_sent`, `entity`, optional `category_id`) on an editable `checking`, `savings`, or `credit card` account, returning only `{ id, account_id, created_at }`.
+
+### 3.13 Budgets (`/api/v1/budgets/*`)
+- Available to both Basic and Premium users (pinning a budget in `pinned_balances` with `kind: "budget"` requires Premium).
+- Tracks daily discretionary spending from `budget.start_date` through today using `checking_records.date_sent` across linked `checking`, `savings`, and `credit card` accounts:
+  - **Symmetric Variable Bill Variance**: Records linked via `recurring_transaction_id` to a budgeted bill contribute `bill.amount - record.value` (overages add spend; underages grant credit). Records linked to a budgeted income contribute `0`.
+  - **Unlinked Refunds/Credits**: Unlinked positive records not matched as transfers offset discretionary spend on `date_sent`.
+  - **Internal Transfer Exclusion**: 1-to-1 pair matching excludes matching `-X` / `+X` records across two distinct budgeted accounts within `±5` days on `date_sent` (preventing checking-to-credit-card double counting), alongside manual/transfer `exclude_from_budget = true` flags.
+- `POST /api/v1/budgets`: Create a budget (rejects auto mode with `400 BUDGET_EXCEEDS_INCOME` if linked `daily_bills >= daily_income`; explicit `custom_daily_spend > 0` allowed even with zero income).
+- `GET /api/v1/budgets`: List user-owned budgets with computed daily income, bills, spend limit, and linked IDs.
+- `GET /api/v1/budgets/{budgetId}`: Get budget metadata and computed daily limits.
+- `PUT /api/v1/budgets/{budgetId}`: Update budget name, description, and optional `custom_daily_spend` (records a `budget_history` segment on limit change).
+- `DELETE /api/v1/budgets/{budgetId}`: Hard-delete a budget and cascade its links and history.
+- `GET /api/v1/budgets/{budgetId}/view`: Retrieve full budget analytics (`daily_points`, `history`, `total_variance`, `total_net_savings`, daily & cumulative pass/fail day counts). Accepts optional `?as_of_date=YYYY-MM-DD` to align the inclusive end date with the client's local calendar date (defaults to UTC today).
+- `POST /api/v1/budgets/{budgetId}/accounts`: Link a `checking`, `savings`, or `credit card` account to a budget.
+- `DELETE /api/v1/budgets/{budgetId}/accounts/{accountId}`: Unlink an account from a budget.
+- `POST /api/v1/budgets/{budgetId}/recurring-transactions`: Link a recurring bill or income to a budget (accepts optional `custom_daily_spend` fallback).
+- `DELETE /api/v1/budgets/{budgetId}/recurring-transactions/{recurringId}`: Unlink a recurring bill or income (accepts optional `?custom_daily_spend=` fallback).
 
 
 

@@ -45,6 +45,9 @@ tags:
   - name: Recurring Transactions
     summary: Recurring transaction automation and reminders
     description: Private user-scoped recurring transactions (negative amounts represent bills; positive amounts represent income) with schedule rules, optional account/category linking, reminders, and apply-to-account transaction generation.
+  - name: Budgets
+    summary: Daily spending budgets and variance tracking
+    description: User-scoped budgets tracking discretionary daily spend against linked transactional accounts, recurring bills and income, historical daily limits, symmetric bill variance, and automatic internal transfer exclusion.
   - name: Health
     summary: Service health check
     description: Smoke test and liveness endpoints.
@@ -4861,6 +4864,336 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
 
+  /api/v1/budgets:
+    post:
+      tags:
+        - Budgets
+      summary: Create a budget
+      description: Creates a user-scoped budget with linked transactional accounts (checking, savings, credit card), recurring bills and income, and an optional explicit custom daily spend limit. In auto mode (custom_daily_spend null), linked daily income must exceed daily bills (400 BUDGET_EXCEEDS_INCOME otherwise).
+      operationId: createBudget
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BudgetCreateRequest'
+      responses:
+        '201':
+          description: Budget created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BudgetResponse'
+        '400':
+          description: Validation error, non-transactional account, or bills exceed income in auto mode.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    get:
+      tags:
+        - Budgets
+      summary: List user budgets
+      description: Returns all budgets owned by the authenticated user with computed daily income, daily bills, daily spend limit, and linked IDs.
+      operationId: listBudgets
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: List of budgets.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/BudgetResponse'
+
+  /api/v1/budgets/{budgetId}:
+    parameters:
+      - name: budgetId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags:
+        - Budgets
+      summary: Get a budget
+      operationId: getBudget
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Budget details.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BudgetResponse'
+        '404':
+          description: Budget not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    put:
+      tags:
+        - Budgets
+      summary: Update a budget
+      description: Updates budget name, description, and optional custom_daily_spend. Records a budget_history period change when the effective daily spend limit changes.
+      operationId: updateBudget
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BudgetUpdateRequest'
+      responses:
+        '200':
+          description: Budget updated.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BudgetResponse'
+        '400':
+          description: Validation error or bills exceed income in auto mode.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Budget not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    delete:
+      tags:
+        - Budgets
+      summary: Delete a budget
+      description: Hard-deletes a budget and cascades its linked accounts, linked recurring transactions, and history entries.
+      operationId: deleteBudget
+      security:
+        - BearerAuth: []
+      responses:
+        '204':
+          description: Budget deleted.
+        '404':
+          description: Budget not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/budgets/{budgetId}/view:
+    parameters:
+      - name: budgetId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: as_of_date
+        in: query
+        required: false
+        description: Optional client-local calendar date (YYYY-MM-DD) used as the inclusive end date for the daily budget timeline; defaults to today UTC.
+        schema:
+          type: string
+          format: date
+    get:
+      tags:
+        - Budgets
+      summary: Get full budget analytics view
+      description: Computes daily discretionary spend from budget.start_date through today with symmetric variable bill variance, unlinked positive refund credits, +/-5 day 1-to-1 internal transfer pair exclusion, manual exclude_from_budget exclusions, historical daily limits, and daily/cumulative pass-fail metrics.
+      operationId: getBudgetView
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Budget analytics view.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BudgetViewResponse'
+        '404':
+          description: Budget not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/budgets/{budgetId}/accounts:
+    parameters:
+      - name: budgetId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      tags:
+        - Budgets
+      summary: Link transactional account to budget
+      operationId: linkBudgetAccount
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BudgetAccountLinkRequest'
+      responses:
+        '201':
+          description: Account linked.
+        '400':
+          description: Account type is not checking, savings, or credit card.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Budget or account not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Account already linked to budget.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/budgets/{budgetId}/accounts/{accountId}:
+    parameters:
+      - name: budgetId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: accountId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    delete:
+      tags:
+        - Budgets
+      summary: Unlink transactional account from budget
+      operationId: unlinkBudgetAccount
+      security:
+        - BearerAuth: []
+      responses:
+        '204':
+          description: Account unlinked.
+        '404':
+          description: Budget or account link not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/budgets/{budgetId}/recurring-transactions:
+    parameters:
+      - name: budgetId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      tags:
+        - Budgets
+      summary: Link recurring bill or income to budget
+      operationId: linkBudgetRecurringTransaction
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BudgetRecurringLinkRequest'
+      responses:
+        '201':
+          description: Recurring transaction linked and budget history updated.
+        '400':
+          description: Validation error or bills exceed income in auto mode without custom_daily_spend fallback.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Budget or recurring transaction not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Recurring transaction already linked to budget.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/budgets/{budgetId}/recurring-transactions/{recurringId}:
+    parameters:
+      - name: budgetId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: recurringId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: custom_daily_spend
+        in: query
+        required: false
+        description: Optional explicit daily spend limit to adopt if unlinking causes bills to meet or exceed income in auto mode.
+        schema:
+          type: number
+          format: double
+      - name: as_of_date
+        in: query
+        required: false
+        description: Optional client-local calendar date (YYYY-MM-DD) for recording the budget_history transition; defaults to today UTC.
+        schema:
+          type: string
+          format: date
+    delete:
+      tags:
+        - Budgets
+      summary: Unlink recurring bill or income from budget
+      operationId: unlinkBudgetRecurringTransaction
+      security:
+        - BearerAuth: []
+      responses:
+        '204':
+          description: Recurring transaction unlinked and budget history updated.
+        '400':
+          description: Invalid custom_daily_spend or bills exceed income in auto mode without fallback.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Budget or recurring link not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
 components:
   securitySchemes:
     BearerAuth:
@@ -5227,7 +5560,7 @@ components:
       properties:
         kind:
           type: string
-          enum: [account, perspective]
+          enum: [account, perspective, budget]
         id:
           type: string
 
@@ -5631,6 +5964,16 @@ components:
           nullable: true
           description: Optional category UUID assigned to the transaction.
           example: "00000000-0000-4000-8000-000000000003"
+        recurring_transaction_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: Optional recurring transaction UUID linking this record to a bill or income for budget variance tracking.
+          example: null
+        exclude_from_budget:
+          type: boolean
+          description: When true, excludes this record from budget discretionary spend calculations (for manual transfers or reimbursements).
+          default: false
         entity:
           type: string
           minLength: 1
@@ -5672,6 +6015,16 @@ components:
           nullable: true
           description: Optional category UUID assigned to the transaction.
           example: "00000000-0000-4000-8000-000000000003"
+        recurring_transaction_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: Optional recurring transaction UUID linking this record to a bill or income for budget variance tracking.
+          example: null
+        exclude_from_budget:
+          type: boolean
+          description: When true, excludes this record from budget discretionary spend calculations.
+          default: false
         entity:
           type: string
           minLength: 1
@@ -5710,6 +6063,15 @@ components:
           nullable: true
           description: Updated category UUID, or empty string to clear.
           example: "00000000-0000-4000-8000-000000000003"
+        recurring_transaction_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: Updated recurring transaction UUID, or empty string to clear.
+          example: null
+        exclude_from_budget:
+          type: boolean
+          description: Updated flag to exclude this record from budget spend calculations.
         entity:
           type: string
           minLength: 1
@@ -5755,6 +6117,16 @@ components:
           nullable: true
           description: Reconcile report UUID if this transaction has been reconciled, or null otherwise.
           example: null
+        recurring_transaction_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: Optional recurring transaction UUID linking this record to a bill or income.
+          example: null
+        exclude_from_budget:
+          type: boolean
+          description: Whether this record is manually excluded from budget spend calculations.
+          default: false
         value:
           type: number
           format: double
@@ -7138,6 +7510,277 @@ components:
         transfer_snapshot_flow:
           $ref: '#/components/schemas/AccountSnapshotFlowResponse'
           description: Positive money-in cash flow created on the destination snapshot account when transfer_account_id targets a snapshot account.
+
+    BudgetCreateRequest:
+      type: object
+      required:
+        - name
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          example: "Household Spending"
+        description:
+          type: string
+          maxLength: 255
+          example: "Daily discretionary budget tracking"
+        start_date:
+          type: string
+          format: date
+          description: Optional start date (YYYY-MM-DD); defaults to today UTC.
+        custom_daily_spend:
+          type: number
+          format: double
+          nullable: true
+          description: Optional explicit positive daily spend limit (overrides auto income - bills calculation; enables zero-income or stricter budgets).
+        account_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+        recurring_transaction_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+
+    BudgetUpdateRequest:
+      type: object
+      required:
+        - name
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        description:
+          type: string
+          maxLength: 255
+        custom_daily_spend:
+          type: number
+          format: double
+          nullable: true
+        as_of_date:
+          type: string
+          format: date
+          description: Optional client-local calendar date (YYYY-MM-DD) for recording history changes.
+
+    BudgetAccountLinkRequest:
+      type: object
+      required:
+        - account_id
+      properties:
+        account_id:
+          type: string
+          format: uuid
+
+    BudgetRecurringLinkRequest:
+      type: object
+      required:
+        - recurring_transaction_id
+      properties:
+        recurring_transaction_id:
+          type: string
+          format: uuid
+        custom_daily_spend:
+          type: number
+          format: double
+          nullable: true
+        as_of_date:
+          type: string
+          format: date
+          description: Optional client-local calendar date (YYYY-MM-DD) for recording history changes.
+
+    BudgetHistoryEntry:
+      type: object
+      required:
+        - id
+        - budget_id
+        - start_date
+        - daily_income
+        - daily_bills
+        - daily_spend_limit
+        - created_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        budget_id:
+          type: string
+          format: uuid
+        start_date:
+          type: string
+          format: date
+        end_date:
+          type: string
+          format: date
+          nullable: true
+        daily_income:
+          type: number
+          format: double
+        daily_bills:
+          type: number
+          format: double
+        daily_spend_limit:
+          type: number
+          format: double
+        created_at:
+          type: string
+          format: date-time
+
+    BudgetResponse:
+      type: object
+      required:
+        - id
+        - user_id
+        - name
+        - description
+        - start_date
+        - daily_income
+        - daily_bills
+        - daily_spend_limit
+        - account_ids
+        - recurring_transaction_ids
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        user_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        description:
+          type: string
+        start_date:
+          type: string
+          format: date
+        custom_daily_spend:
+          type: number
+          format: double
+          nullable: true
+        daily_income:
+          type: number
+          format: double
+        daily_bills:
+          type: number
+          format: double
+        daily_spend_limit:
+          type: number
+          format: double
+        account_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+        recurring_transaction_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    BudgetDailyPoint:
+      type: object
+      required:
+        - date
+        - daily_limit
+        - daily_income
+        - daily_bills
+        - spend
+        - day_variance
+        - cumulative_variance
+        - cumulative_net_savings
+        - under_budget_daily
+        - under_budget_cumulative
+      properties:
+        date:
+          type: string
+          format: date
+        daily_limit:
+          type: number
+          format: double
+        daily_income:
+          type: number
+          format: double
+        daily_bills:
+          type: number
+          format: double
+        spend:
+          type: number
+          format: double
+        day_variance:
+          type: number
+          format: double
+        cumulative_variance:
+          type: number
+          format: double
+        cumulative_net_savings:
+          type: number
+          format: double
+        under_budget_daily:
+          type: boolean
+        under_budget_cumulative:
+          type: boolean
+
+    BudgetViewResponse:
+      type: object
+      required:
+        - budget
+        - accounts
+        - recurring_transactions
+        - history
+        - daily_points
+        - total_days
+        - days_under_daily
+        - days_failed_daily
+        - days_under_cumulative
+        - days_failed_cumulative
+        - total_variance
+        - total_net_savings
+      properties:
+        budget:
+          $ref: '#/components/schemas/BudgetResponse'
+        accounts:
+          type: array
+          items:
+            $ref: '#/components/schemas/AccountResponse'
+        recurring_transactions:
+          type: array
+          items:
+            $ref: '#/components/schemas/RecurringTransactionResponse'
+        history:
+          type: array
+          items:
+            $ref: '#/components/schemas/BudgetHistoryEntry'
+        daily_points:
+          type: array
+          items:
+            $ref: '#/components/schemas/BudgetDailyPoint'
+        total_days:
+          type: integer
+        days_under_daily:
+          type: integer
+        days_failed_daily:
+          type: integer
+        days_under_cumulative:
+          type: integer
+        days_failed_cumulative:
+          type: integer
+        total_variance:
+          type: number
+          format: double
+        total_net_savings:
+          type: number
+          format: double
 
 
 
