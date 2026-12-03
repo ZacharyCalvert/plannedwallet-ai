@@ -203,6 +203,7 @@ var uuidPathParams = map[string]bool{
 	"categoryId":    true,
 	"perspectiveId": true,
 	"budgetId":      true,
+	"entryId":       true,
 	"recurringId":   true,
 	"userId":        true,
 }

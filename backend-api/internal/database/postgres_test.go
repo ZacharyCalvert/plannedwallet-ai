@@ -286,11 +286,14 @@ func TestInitSQLEmbedded_Budgets(t *testing.T) {
 		"CREATE TABLE IF NOT EXISTS budgets",
 		"budget_type VARCHAR(20) NOT NULL DEFAULT 'spend' CHECK (budget_type IN ('spend', 'ledger'))",
 		"daily_spend_limit DOUBLE PRECISION NOT NULL CHECK (daily_spend_limit > 0)",
+		"ALTER TABLE budgets ADD COLUMN IF NOT EXISTS start_date DATE",
 		"CREATE TABLE IF NOT EXISTS budget_accounts",
 		"CREATE TABLE IF NOT EXISTS budget_excluded_categories",
+		"CREATE TABLE IF NOT EXISTS budget_ledger_entries",
 		"idx_budgets_user_id",
 		"idx_budget_accounts_account_id",
 		"idx_budget_excluded_categories_category_id",
+		"idx_budget_ledger_entries_budget_date",
 	}
 	for _, snippet := range expectedSnippets {
 		if !strings.Contains(initSQL, snippet) {

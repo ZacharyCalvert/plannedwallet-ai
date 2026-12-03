@@ -9,6 +9,10 @@ import (
 
 func cloneBudget(b *models.Budget) *models.Budget {
 	copied := *b
+	if b.StartDate != nil {
+		sd := *b.StartDate
+		copied.StartDate = &sd
+	}
 	copied.AccountIDs = append([]string{}, b.AccountIDs...)
 	copied.ExcludedCategoryIDs = append([]string{}, b.ExcludedCategoryIDs...)
 	sort.Strings(copied.AccountIDs)
@@ -30,11 +34,21 @@ func (m *MemoryRepository) cascadeUnlinkBudgetAccount(accountID string) {
 	for _, b := range m.budgets {
 		b.AccountIDs = removeStringFromSlice(b.AccountIDs, accountID)
 	}
+	for _, e := range m.budgetLedgerEntries {
+		if e.SourceAccountID != nil && *e.SourceAccountID == accountID {
+			e.SourceAccountID = nil
+		}
+	}
 }
 
 func (m *MemoryRepository) cascadeUnlinkBudgetCategory(categoryID string) {
 	for _, b := range m.budgets {
 		b.ExcludedCategoryIDs = removeStringFromSlice(b.ExcludedCategoryIDs, categoryID)
+	}
+	for _, e := range m.budgetLedgerEntries {
+		if e.CategoryID != nil && *e.CategoryID == categoryID {
+			e.CategoryID = nil
+		}
 	}
 }
 
@@ -102,5 +116,10 @@ func (m *MemoryRepository) DeleteBudget(_ context.Context, userID, budgetID stri
 		return ErrNotFound
 	}
 	delete(m.budgets, budgetID)
+	for id, e := range m.budgetLedgerEntries {
+		if e.BudgetID == budgetID {
+			delete(m.budgetLedgerEntries, id)
+		}
+	}
 	return nil
 }

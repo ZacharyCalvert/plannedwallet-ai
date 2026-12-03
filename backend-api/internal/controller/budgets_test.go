@@ -40,9 +40,9 @@ func TestBudgets_CreateUpdateDeleteAndSharedReadAccounts(t *testing.T) {
 	})
 	assertAlertAppError(t, err, http.StatusBadRequest, "INVALID_ACCOUNT_TYPE")
 
-	// Unsupported budget_type rejected
+	// Invalid budget_type rejected
 	_, err = ctrl.CreateBudget(ctx, ownerID, models.BudgetRequest{
-		Name: "Ledger", Description: "Future", BudgetType: "ledger", DailySpendLimit: 50,
+		Name: "Invalid", Description: "Unknown", BudgetType: "envelope", DailySpendLimit: 50,
 	})
 	assertAlertAppError(t, err, http.StatusBadRequest, "INVALID_BUDGET_TYPE")
 
@@ -89,4 +89,75 @@ func TestBudgets_CreateUpdateDeleteAndSharedReadAccounts(t *testing.T) {
 	}
 	_, err = ctrl.GetBudget(ctx, readerID, budget.ID)
 	assertAlertAppError(t, err, http.StatusNotFound, "BUDGET_NOT_FOUND")
+}
+
+func TestBudgets_LedgerBudgetAndEntriesCRUD(t *testing.T) {
+	now := time.Date(2026, 4, 15, 12, 0, 0, 0, time.UTC)
+	ctrl, _, ownerID, _, otherID := setupAlertTestController(t, now)
+	ctx := context.Background()
+
+	chk, err := ctrl.CreateAccount(ctx, ownerID, models.AccountCreationRequest{
+		Name: "Everyday Checking", Type: "checking", Description: "Checking",
+	})
+	if err != nil {
+		t.Fatalf("CreateAccount failed: %v", err)
+	}
+
+	// Spend budget rejects ledger entry operations
+	spendBudget, err := ctrl.CreateBudget(ctx, ownerID, models.BudgetRequest{
+		Name: "Spend Only", DailySpendLimit: 40, AccountIDs: []string{chk.ID},
+	})
+	if err != nil {
+		t.Fatalf("CreateBudget spend failed: %v", err)
+	}
+	if spendBudget.StartDate != nil {
+		t.Fatalf("expected nil start_date on spend budget, got %v", *spendBudget.StartDate)
+	}
+	_, err = ctrl.CreateBudgetLedgerEntry(ctx, ownerID, spendBudget.ID, models.BudgetLedgerEntryRequest{
+		Amount: -10, EntryDate: "2026-04-15", Entity: "Coffee",
+	})
+	assertAlertAppError(t, err, http.StatusBadRequest, "INVALID_BUDGET_TYPE")
+
+	// Ledger budget requires/sets start_date and supports independent mutable entries
+	startDate := "2026-04-01"
+	ledgerBudget, err := ctrl.CreateBudget(ctx, ownerID, models.BudgetRequest{
+		Name: "Ledger Budget", BudgetType: "ledger", DailySpendLimit: 60, StartDate: &startDate, AccountIDs: []string{chk.ID},
+	})
+	if err != nil {
+		t.Fatalf("CreateBudget ledger failed: %v", err)
+	}
+	if ledgerBudget.StartDate == nil || *ledgerBudget.StartDate != "2026-04-01" {
+		t.Fatalf("expected start_date=2026-04-01, got %v", ledgerBudget.StartDate)
+	}
+
+	entry, err := ctrl.CreateBudgetLedgerEntry(ctx, ownerID, ledgerBudget.ID, models.BudgetLedgerEntryRequest{
+		SourceAccountID: &chk.ID, Amount: -22.50, EntryDate: "2026-04-15", Entity: "Corner Market", Description: "Snacks",
+	})
+	if err != nil {
+		t.Fatalf("CreateBudgetLedgerEntry failed: %v", err)
+	}
+	if entry.SourceAccountID == nil || *entry.SourceAccountID != chk.ID {
+		t.Fatalf("expected source_account_id=%s, got %v", chk.ID, entry.SourceAccountID)
+	}
+
+	// Mutating ledger entry succeeds and does not touch account records
+	updatedEntry, err := ctrl.UpdateBudgetLedgerEntry(ctx, ownerID, ledgerBudget.ID, entry.ID, models.BudgetLedgerEntryRequest{
+		SourceAccountID: &chk.ID, Amount: -15.00, EntryDate: "2026-04-15", Entity: "Corner Market", Description: "Adjusted",
+	})
+	if err != nil || updatedEntry.Amount != -15.00 {
+		t.Fatalf("UpdateBudgetLedgerEntry failed: %+v err=%v", updatedEntry, err)
+	}
+
+	// Non-owner rejected
+	_, err = ctrl.ListBudgetLedgerEntries(ctx, otherID, ledgerBudget.ID)
+	assertAlertAppError(t, err, http.StatusNotFound, "BUDGET_NOT_FOUND")
+
+	// Deleting source account leaves ledger budget & entry intact with source_account_id=nil
+	if err := ctrl.DeleteAccount(ctx, ownerID, chk.ID); err != nil {
+		t.Fatalf("DeleteAccount failed: %v", err)
+	}
+	entries, err := ctrl.ListBudgetLedgerEntries(ctx, ownerID, ledgerBudget.ID)
+	if err != nil || len(entries) != 1 || entries[0].SourceAccountID != nil {
+		t.Fatalf("expected preserved entry with nil source_account_id, got %+v err=%v", entries, err)
+	}
 }

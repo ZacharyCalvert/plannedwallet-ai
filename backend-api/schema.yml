@@ -5045,6 +5045,120 @@ paths:
         '204':
           description: Budget deleted
 
+  /api/v1/budgets/{budgetId}/entries:
+    parameters:
+      - $ref: '#/components/parameters/XClientId'
+      - name: budgetId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      tags:
+        - Budgets
+      summary: Add a mutable ledger entry to a Budget by Ledger
+      description: |
+        Creates an independent ledger entry on a `ledger` budget. Modifying or deleting
+        this entry does not affect any source account's records, and modifying or deleting
+        the source account does not alter or delete this ledger entry.
+      operationId: createBudgetLedgerEntry
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BudgetLedgerEntryRequest'
+      responses:
+        '201':
+          description: Ledger entry created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BudgetLedgerEntryResponse'
+        '400':
+          description: Validation error or non-ledger budget
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Budget not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    get:
+      tags:
+        - Budgets
+      summary: List mutable ledger entries for a Budget by Ledger
+      operationId: listBudgetLedgerEntries
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Ledger entries ordered newest-first
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/BudgetLedgerEntryResponse'
+
+  /api/v1/budgets/{budgetId}/entries/{entryId}:
+    parameters:
+      - $ref: '#/components/parameters/XClientId'
+      - name: budgetId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: entryId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    put:
+      tags:
+        - Budgets
+      summary: Update a mutable ledger entry in a Budget by Ledger
+      operationId: updateBudgetLedgerEntry
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BudgetLedgerEntryRequest'
+      responses:
+        '200':
+          description: Ledger entry updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BudgetLedgerEntryResponse'
+        '404':
+          description: Budget or entry not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    delete:
+      tags:
+        - Budgets
+      summary: Delete a mutable ledger entry from a Budget by Ledger
+      operationId: deleteBudgetLedgerEntry
+      security:
+        - BearerAuth: []
+      responses:
+        '204':
+          description: Ledger entry deleted
+
 components:
   securitySchemes:
     BearerAuth:
@@ -7404,6 +7518,15 @@ components:
           type: number
           format: double
           exclusiveMinimum: 0
+        start_date:
+          type: string
+          format: date
+          nullable: true
+          description: Start date (`YYYY-MM-DD`) required/used for `ledger` budgets.
+        as_of_date:
+          type: string
+          format: date
+          description: Optional client-local date (`YYYY-MM-DD`) fallback for `ledger` `start_date`.
         account_ids:
           type: array
           items:
@@ -7445,6 +7568,10 @@ components:
         daily_spend_limit:
           type: number
           format: double
+        start_date:
+          type: string
+          format: date
+          nullable: true
         account_ids:
           type: array
           items:
@@ -7455,6 +7582,77 @@ components:
           items:
             type: string
             format: uuid
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    BudgetLedgerEntryRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - amount
+        - entry_date
+      properties:
+        source_account_id:
+          type: string
+          format: uuid
+          nullable: true
+        category_id:
+          type: string
+          format: uuid
+          nullable: true
+        amount:
+          type: number
+          format: double
+        entry_date:
+          type: string
+          format: date
+        entity:
+          type: string
+          maxLength: 255
+        description:
+          type: string
+          maxLength: 255
+
+    BudgetLedgerEntryResponse:
+      type: object
+      required:
+        - id
+        - budget_id
+        - amount
+        - entry_date
+        - entity
+        - description
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        budget_id:
+          type: string
+          format: uuid
+        source_account_id:
+          type: string
+          format: uuid
+          nullable: true
+        category_id:
+          type: string
+          format: uuid
+          nullable: true
+        amount:
+          type: number
+          format: double
+        entry_date:
+          type: string
+          format: date
+        entity:
+          type: string
+        description:
+          type: string
         created_at:
           type: string
           format: date-time

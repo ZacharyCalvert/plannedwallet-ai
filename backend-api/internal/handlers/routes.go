@@ -172,6 +172,10 @@ func (h *Handler) registerBudgetRoutes(p *gin.RouterGroup) {
 	p.GET("/budgets/:budgetId", h.GetBudget)
 	p.PUT("/budgets/:budgetId", h.UpdateBudget)
 	p.DELETE("/budgets/:budgetId", h.DeleteBudget)
+	p.POST("/budgets/:budgetId/entries", h.CreateBudgetLedgerEntry)
+	p.GET("/budgets/:budgetId/entries", h.ListBudgetLedgerEntries)
+	p.PUT("/budgets/:budgetId/entries/:entryId", h.UpdateBudgetLedgerEntry)
+	p.DELETE("/budgets/:budgetId/entries/:entryId", h.DeleteBudgetLedgerEntry)
 }
 
 func (h *Handler) registerRecurringTransactionRoutes(p *gin.RouterGroup) {

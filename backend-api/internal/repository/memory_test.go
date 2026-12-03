@@ -1272,3 +1272,56 @@ func TestMemoryRepo_BudgetCRUDAndCascades(t *testing.T) {
 		t.Fatalf("expected ErrNotFound after DeleteBudget, got %v", err)
 	}
 }
+
+func TestMemoryRepo_BudgetLedgerEntriesAndSetNullCascades(t *testing.T) {
+	repo := repository.NewMemoryRepository()
+	ctx := context.Background()
+	now := time.Now().UTC()
+
+	acc := &models.Account{
+		ID: "acc-led-1", AdminID: "u-1", Name: "Checking", Type: "checking",
+		Description: "Operating", CreatedAt: now, UpdatedAt: now,
+	}
+	if err := repo.CreateAccount(ctx, acc); err != nil {
+		t.Fatalf("CreateAccount failed: %v", err)
+	}
+	catOwner := "u-1"
+	cat := &models.Category{ID: "cat-led-1", UserID: &catOwner, Name: "Dining", CreatedAt: now, UpdatedAt: now}
+	if err := repo.CreateCategory(ctx, cat); err != nil {
+		t.Fatalf("CreateCategory failed: %v", err)
+	}
+	sd := "2026-04-01"
+	b := &models.Budget{
+		ID: "b-led-1", UserID: "u-1", Name: "Ledger Budget", Description: "",
+		BudgetType: models.BudgetTypeLedger, DailySpendLimit: 60, StartDate: &sd,
+		AccountIDs: []string{acc.ID}, ExcludedCategoryIDs: []string{},
+		CreatedAt: now, UpdatedAt: now,
+	}
+	if err := repo.CreateBudget(ctx, b); err != nil {
+		t.Fatalf("CreateBudget failed: %v", err)
+	}
+
+	e := &models.BudgetLedgerEntry{
+		ID: "e-1", BudgetID: b.ID, SourceAccountID: &acc.ID, CategoryID: &cat.ID,
+		Amount: -24.50, EntryDate: "2026-04-10", Entity: "Cafe", Description: "Lunch",
+		CreatedAt: now, UpdatedAt: now,
+	}
+	if err := repo.CreateBudgetLedgerEntry(ctx, e); err != nil {
+		t.Fatalf("CreateBudgetLedgerEntry failed: %v", err)
+	}
+
+	// Deleting source account or category sets FK pointers to nil without deleting ledger entry
+	if err := repo.DeleteAccount(ctx, acc.ID, "u-1"); err != nil {
+		t.Fatalf("DeleteAccount failed: %v", err)
+	}
+	if err := repo.DeleteCategory(ctx, cat.ID); err != nil {
+		t.Fatalf("DeleteCategory failed: %v", err)
+	}
+	got, err := repo.GetBudgetLedgerEntryByID(ctx, b.ID, e.ID)
+	if err != nil {
+		t.Fatalf("GetBudgetLedgerEntryByID failed: %v", err)
+	}
+	if got.SourceAccountID != nil || got.CategoryID != nil || got.Amount != -24.50 {
+		t.Fatalf("expected source_account_id and category_id nullified, got %+v", got)
+	}
+}

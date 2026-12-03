@@ -382,12 +382,16 @@ All HTTP requests require the `X-Client-ID` header. Protected endpoints require 
 - `PUT /api/v1/perspectives/{perspectiveId}`: Update perspective name or description.
 - `DELETE /api/v1/perspectives/{perspectiveId}`: Delete perspective (admin only).
 
-### 3.10 Decoupled Budgets (`Budget by Spend`)
-- `POST /api/v1/budgets`: Create a budget (`name`, `description`, `budget_type`: `spend`, `daily_spend_limit > 0`, `account_ids` for `checking`/`savings`/`credit card` with at least `read` access, `excluded_category_ids`).
+### 3.10 Decoupled Budgets (`Budget by Spend` & `Budget by Ledger`)
+- `POST /api/v1/budgets`: Create a budget (`name`, optional `description`, `budget_type`: `spend` or `ledger`, `daily_spend_limit > 0`, optional `start_date` / `as_of_date` for `ledger` budgets, `account_ids` for `checking`/`savings`/`credit card` with at least `read` access, `excluded_category_ids`).
 - `GET /api/v1/budgets`: List budgets owned by the authenticated user.
 - `GET /api/v1/budgets/{budgetId}`: Get a budget configuration.
-- `PUT /api/v1/budgets/{budgetId}`: Update budget metadata, daily spend limit, linked accounts, and excluded categories.
+- `PUT /api/v1/budgets/{budgetId}`: Update budget metadata, daily spend limit, `start_date` (for `ledger`), linked accounts, and excluded categories.
 - `DELETE /api/v1/budgets/{budgetId}`: Delete budget (deleting an account or category unlinks only the association without deleting the budget).
+- `POST /api/v1/budgets/{budgetId}/entries`: Add an independent mutable ledger entry to a `ledger` budget (`amount != 0`, `entry_date`, optional `source_account_id`, `category_id`, `entity`, `description`).
+- `GET /api/v1/budgets/{budgetId}/entries`: List ledger entries for a `ledger` budget ordered newest-first.
+- `PUT /api/v1/budgets/{budgetId}/entries/{entryId}`: Update a mutable ledger entry without affecting any source account record.
+- `DELETE /api/v1/budgets/{budgetId}/entries/{entryId}`: Delete a mutable ledger entry without affecting any source account record.
 - `GET /api/v1/perspectives/{perspectiveId}/settings`: Get perspective settings.
 - `PUT /api/v1/perspectives/{perspectiveId}/settings`: Update calculation and display toggles (`show_financial_trend`, `show_categories`, `show_earmarks`, `calculate_average_daily_spend`, `track_ruined_date`, `custom_daily_spend`).
 - `GET /api/v1/perspectives/{perspectiveId}/recurring-transactions`: List recurring transactions (bills and income) linked to a perspective.

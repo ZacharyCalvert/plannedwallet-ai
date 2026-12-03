@@ -35,11 +35,11 @@ func (p *PostgresRepository) CreateBudget(ctx context.Context, budget *models.Bu
 	}
 	defer tx.Rollback()
 
-	query := `INSERT INTO budgets (id, user_id, name, description, budget_type, daily_spend_limit, created_at, updated_at)
-	          VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`
+	query := `INSERT INTO budgets (id, user_id, name, description, budget_type, daily_spend_limit, start_date, created_at, updated_at)
+	          VALUES ($1, $2, $3, $4, $5, $6, $7::date, $8, $9)`
 	if _, err := tx.ExecContext(ctx, query,
 		budget.ID, budget.UserID, budget.Name, budget.Description,
-		budget.BudgetType, budget.DailySpendLimit, budget.CreatedAt, budget.UpdatedAt,
+		budget.BudgetType, budget.DailySpendLimit, budget.StartDate, budget.CreatedAt, budget.UpdatedAt,
 	); err != nil {
 		return err
 	}
@@ -83,27 +83,34 @@ func (p *PostgresRepository) populateBudgetLinks(ctx context.Context, b *models.
 	return nil
 }
 
-func (p *PostgresRepository) GetBudgetByID(ctx context.Context, userID, budgetID string) (*models.Budget, error) {
-	query := `SELECT id, user_id, name, description, budget_type, daily_spend_limit, created_at, updated_at
-	          FROM budgets WHERE id = $1 AND user_id = $2`
+func scanBudgetRow(scanner interface{ Scan(...interface{}) error }) (*models.Budget, error) {
 	var b models.Budget
-	err := p.db.QueryRowContext(ctx, query, budgetID, userID).Scan(
-		&b.ID, &b.UserID, &b.Name, &b.Description, &b.BudgetType, &b.DailySpendLimit, &b.CreatedAt, &b.UpdatedAt,
-	)
+	var startDate sql.NullString
+	if err := scanner.Scan(&b.ID, &b.UserID, &b.Name, &b.Description, &b.BudgetType, &b.DailySpendLimit, &startDate, &b.CreatedAt, &b.UpdatedAt); err != nil {
+		return nil, err
+	}
+	b.StartDate = nullStringPtr(startDate)
+	return &b, nil
+}
+
+func (p *PostgresRepository) GetBudgetByID(ctx context.Context, userID, budgetID string) (*models.Budget, error) {
+	query := `SELECT id, user_id, name, description, budget_type, daily_spend_limit, TO_CHAR(start_date, 'YYYY-MM-DD'), created_at, updated_at
+	          FROM budgets WHERE id = $1 AND user_id = $2`
+	b, err := scanBudgetRow(p.db.QueryRowContext(ctx, query, budgetID, userID))
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrNotFound
 		}
 		return nil, err
 	}
-	if err := p.populateBudgetLinks(ctx, &b); err != nil {
+	if err := p.populateBudgetLinks(ctx, b); err != nil {
 		return nil, err
 	}
-	return &b, nil
+	return b, nil
 }
 
 func (p *PostgresRepository) ListBudgetsByUserID(ctx context.Context, userID string) ([]*models.Budget, error) {
-	query := `SELECT id, user_id, name, description, budget_type, daily_spend_limit, created_at, updated_at
+	query := `SELECT id, user_id, name, description, budget_type, daily_spend_limit, TO_CHAR(start_date, 'YYYY-MM-DD'), created_at, updated_at
 	          FROM budgets WHERE user_id = $1 ORDER BY created_at ASC, id ASC`
 	rows, err := p.db.QueryContext(ctx, query, userID)
 	if err != nil {
@@ -113,11 +120,11 @@ func (p *PostgresRepository) ListBudgetsByUserID(ctx context.Context, userID str
 
 	budgets := []*models.Budget{}
 	for rows.Next() {
-		var b models.Budget
-		if err := rows.Scan(&b.ID, &b.UserID, &b.Name, &b.Description, &b.BudgetType, &b.DailySpendLimit, &b.CreatedAt, &b.UpdatedAt); err != nil {
+		b, err := scanBudgetRow(rows)
+		if err != nil {
 			return nil, err
 		}
-		budgets = append(budgets, &b)
+		budgets = append(budgets, b)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -138,10 +145,10 @@ func (p *PostgresRepository) UpdateBudget(ctx context.Context, budget *models.Bu
 	defer tx.Rollback()
 
 	query := `UPDATE budgets
-	          SET name = $1, description = $2, budget_type = $3, daily_spend_limit = $4, updated_at = $5
-	          WHERE id = $6 AND user_id = $7`
+	          SET name = $1, description = $2, budget_type = $3, daily_spend_limit = $4, start_date = $5::date, updated_at = $6
+	          WHERE id = $7 AND user_id = $8`
 	res, err := tx.ExecContext(ctx, query,
-		budget.Name, budget.Description, budget.BudgetType, budget.DailySpendLimit, budget.UpdatedAt, budget.ID, budget.UserID,
+		budget.Name, budget.Description, budget.BudgetType, budget.DailySpendLimit, budget.StartDate, budget.UpdatedAt, budget.ID, budget.UserID,
 	)
 	if err != nil {
 		return err

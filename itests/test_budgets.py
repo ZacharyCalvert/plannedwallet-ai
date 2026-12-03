@@ -128,3 +128,71 @@ def test_budget_by_spend_crud_shared_accounts_and_decoupled_deletes(api_context:
     # Delete budgets cleanly
     assert api_context.delete(f"/api/v1/budgets/{owner_budget['id']}", headers=owner_headers).status == 204
     assert api_context.delete(f"/api/v1/budgets/{reader_budget['id']}", headers=reader_headers).status == 204
+
+
+def test_budget_by_ledger_start_date_entries_and_decoupling(api_context: APIRequestContext):
+    """Verify Budget by Ledger start_date, mutable entries, and ON DELETE SET NULL decoupling."""
+    _, owner_headers = _create_user_and_headers(api_context)
+
+    chk = api_context.post(
+        "/api/v1/accounts",
+        data={"name": "Ledger Checking", "type": "checking", "description": "Checking"},
+        headers=owner_headers,
+    ).json()
+
+    # Create ledger budget with start_date
+    ledger_res = api_context.post(
+        "/api/v1/budgets",
+        data={
+            "name": "Ledger Discretionary",
+            "budget_type": "ledger",
+            "daily_spend_limit": 60,
+            "start_date": "2026-04-01",
+            "account_ids": [chk["id"]],
+            "excluded_category_ids": [],
+        },
+        headers=owner_headers,
+    )
+    assert ledger_res.status == 201, ledger_res.text()
+    ledger_budget = ledger_res.json()
+    assert ledger_budget["budget_type"] == "ledger"
+    assert ledger_budget["start_date"] == "2026-04-01"
+
+    # Create, update, list ledger entry
+    entry_res = api_context.post(
+        f"/api/v1/budgets/{ledger_budget['id']}/entries",
+        data={
+            "source_account_id": chk["id"],
+            "amount": -25.00,
+            "entry_date": "2026-04-15",
+            "entity": "Coffee Shop",
+            "description": "Morning coffee",
+        },
+        headers=owner_headers,
+    )
+    assert entry_res.status == 201, entry_res.text()
+    entry_id = entry_res.json()["id"]
+
+    upd_res = api_context.put(
+        f"/api/v1/budgets/{ledger_budget['id']}/entries/{entry_id}",
+        data={
+            "source_account_id": chk["id"],
+            "amount": -18.50,
+            "entry_date": "2026-04-15",
+            "entity": "Coffee Shop",
+            "description": "Adjusted coffee",
+        },
+        headers=owner_headers,
+    )
+    assert upd_res.status == 200, upd_res.text()
+    assert upd_res.json()["amount"] == -18.50
+
+    # Deleting source account preserves ledger budget and entry with source_account_id=None
+    assert api_context.delete(f"/api/v1/accounts/{chk['id']}", headers=owner_headers).status == 204
+    entries = api_context.get(f"/api/v1/budgets/{ledger_budget['id']}/entries", headers=owner_headers).json()
+    assert len(entries) == 1
+    assert entries[0].get("source_account_id") is None
+    assert entries[0]["amount"] == -18.50
+
+    assert api_context.delete(f"/api/v1/budgets/{ledger_budget['id']}/entries/{entry_id}", headers=owner_headers).status == 204
+    assert api_context.delete(f"/api/v1/budgets/{ledger_budget['id']}", headers=owner_headers).status == 204

@@ -36,8 +36,9 @@ type MemoryRepository struct {
 	policyAgreements        map[string]*models.PolicyAgreement
 	recoveryKeys            map[string]*models.UserRecoveryKey
 	userSettings            map[string]*models.UserSettings // userID -> UserSettings
-	mobileTokens            map[string]*models.MobileToken  // tokenID -> MobileToken
-	budgets                 map[string]*models.Budget       // id -> Budget
+	mobileTokens            map[string]*models.MobileToken        // tokenID -> MobileToken
+	budgets                 map[string]*models.Budget             // id -> Budget
+	budgetLedgerEntries     map[string]*models.BudgetLedgerEntry  // id -> BudgetLedgerEntry
 }
 
 type memoryCaptcha struct {
@@ -103,6 +104,7 @@ func NewMemoryRepository() *MemoryRepository {
 		userSettings:            make(map[string]*models.UserSettings),
 		mobileTokens:            make(map[string]*models.MobileToken),
 		budgets:                 make(map[string]*models.Budget),
+		budgetLedgerEntries:     make(map[string]*models.BudgetLedgerEntry),
 	}
 }
 

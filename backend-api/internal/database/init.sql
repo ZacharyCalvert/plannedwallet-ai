@@ -412,9 +412,12 @@ CREATE TABLE IF NOT EXISTS budgets (
     description VARCHAR(255) NOT NULL DEFAULT '',
     budget_type VARCHAR(20) NOT NULL DEFAULT 'spend' CHECK (budget_type IN ('spend', 'ledger')),
     daily_spend_limit DOUBLE PRECISION NOT NULL CHECK (daily_spend_limit > 0),
+    start_date DATE,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+ALTER TABLE budgets ADD COLUMN IF NOT EXISTS start_date DATE;
 
 CREATE INDEX IF NOT EXISTS idx_budgets_user_id ON budgets(user_id);
 
@@ -435,6 +438,21 @@ CREATE TABLE IF NOT EXISTS budget_excluded_categories (
 );
 
 CREATE INDEX IF NOT EXISTS idx_budget_excluded_categories_category_id ON budget_excluded_categories(category_id);
+
+CREATE TABLE IF NOT EXISTS budget_ledger_entries (
+    id UUID PRIMARY KEY,
+    budget_id UUID NOT NULL REFERENCES budgets(id) ON DELETE CASCADE,
+    source_account_id UUID REFERENCES accounts(id) ON DELETE SET NULL,
+    category_id UUID REFERENCES categories(id) ON DELETE SET NULL,
+    amount DOUBLE PRECISION NOT NULL CHECK (amount <> 0),
+    entry_date DATE NOT NULL,
+    entity VARCHAR(255) NOT NULL DEFAULT '',
+    description VARCHAR(255) NOT NULL DEFAULT '',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_budget_ledger_entries_budget_date ON budget_ledger_entries(budget_id, entry_date DESC, created_at DESC);
 
 
 

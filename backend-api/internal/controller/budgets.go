@@ -6,6 +6,7 @@ import (
 	"math"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/plannedwallet/internal/models"
@@ -33,8 +34,8 @@ func validateBudgetMetadata(req models.BudgetRequest) (string, string, string, f
 	if bType == "" {
 		bType = models.BudgetTypeSpend
 	}
-	if bType != models.BudgetTypeSpend {
-		return "", "", "", 0, NewAppError(http.StatusBadRequest, "INVALID_BUDGET_TYPE", "Only 'spend' budget_type is currently supported.")
+	if bType != models.BudgetTypeSpend && bType != models.BudgetTypeLedger {
+		return "", "", "", 0, NewAppError(http.StatusBadRequest, "INVALID_BUDGET_TYPE", "budget_type must be 'spend' or 'ledger'.")
 	}
 	if math.IsNaN(req.DailySpendLimit) || math.IsInf(req.DailySpendLimit, 0) || req.DailySpendLimit <= 0 {
 		return "", "", "", 0, NewAppError(http.StatusBadRequest, "INVALID_DAILY_LIMIT", "daily_spend_limit must be greater than 0.")
@@ -95,6 +96,32 @@ func (c *Controller) validateBudgetExcludedCategories(ctx context.Context, userI
 	return ids, nil
 }
 
+func resolveBudgetStartDate(bType string, req models.BudgetRequest, existingStart *string, now time.Time) (*string, error) {
+	if bType != models.BudgetTypeLedger {
+		return nil, nil
+	}
+	if req.StartDate != nil && strings.TrimSpace(*req.StartDate) != "" {
+		_, formatted, err := parseISODateStrict(*req.StartDate, "INVALID_DATE", "start_date must be formatted as YYYY-MM-DD.")
+		if err != nil {
+			return nil, err
+		}
+		return &formatted, nil
+	}
+	if existingStart != nil && strings.TrimSpace(*existingStart) != "" {
+		s := *existingStart
+		return &s, nil
+	}
+	if strings.TrimSpace(req.AsOfDate) != "" {
+		_, formatted, err := parseISODateStrict(req.AsOfDate, "INVALID_DATE", "as_of_date must be formatted as YYYY-MM-DD.")
+		if err != nil {
+			return nil, err
+		}
+		return &formatted, nil
+	}
+	today := now.Format("2006-01-02")
+	return &today, nil
+}
+
 func toBudgetResponse(b *models.Budget) *models.BudgetResponse {
 	accIDs := b.AccountIDs
 	if accIDs == nil {
@@ -111,6 +138,7 @@ func toBudgetResponse(b *models.Budget) *models.BudgetResponse {
 		Description:         b.Description,
 		BudgetType:          b.BudgetType,
 		DailySpendLimit:     b.DailySpendLimit,
+		StartDate:           b.StartDate,
 		AccountIDs:          accIDs,
 		ExcludedCategoryIDs: catIDs,
 		CreatedAt:           b.CreatedAt,
@@ -134,6 +162,10 @@ func (c *Controller) CreateBudget(ctx context.Context, userID string, req models
 	}
 
 	now := c.nowUTC()
+	startDate, err := resolveBudgetStartDate(bType, req, nil, now)
+	if err != nil {
+		return nil, err
+	}
 	budget := &models.Budget{
 		ID:                  uuid.New().String(),
 		UserID:              userID,
@@ -141,6 +173,7 @@ func (c *Controller) CreateBudget(ctx context.Context, userID string, req models
 		Description:         desc,
 		BudgetType:          bType,
 		DailySpendLimit:     limit,
+		StartDate:           startDate,
 		AccountIDs:          accIDs,
 		ExcludedCategoryIDs: catIDs,
 		CreatedAt:           now,
@@ -201,6 +234,11 @@ func (c *Controller) UpdateBudget(ctx context.Context, userID, budgetID string, 
 		return nil, err
 	}
 
+	now := c.nowUTC()
+	startDate, err := resolveBudgetStartDate(bType, req, existing.StartDate, now)
+	if err != nil {
+		return nil, err
+	}
 	updated := &models.Budget{
 		ID:                  existing.ID,
 		UserID:              existing.UserID,
@@ -208,10 +246,11 @@ func (c *Controller) UpdateBudget(ctx context.Context, userID, budgetID string, 
 		Description:         desc,
 		BudgetType:          bType,
 		DailySpendLimit:     limit,
+		StartDate:           startDate,
 		AccountIDs:          accIDs,
 		ExcludedCategoryIDs: catIDs,
 		CreatedAt:           existing.CreatedAt,
-		UpdatedAt:           c.nowUTC(),
+		UpdatedAt:           now,
 	}
 	if err := c.repo.UpdateBudget(ctx, updated); err != nil {
 		return nil, NewAppError(http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to update budget.")
