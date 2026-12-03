@@ -13,7 +13,7 @@ local: stop
 	DATA_DIR=local-data docker compose up -d --build
 
 clean: stop
-	rm -rf ./$(DATA_DIR) 2>/dev/null || (sleep 2 && docker compose down --remove-orphans && (rm -rf ./$(DATA_DIR) 2>/dev/null || docker run --rm -v "$(CURDIR):/work" postgres:16.15 rm -rf "/work/$(DATA_DIR)")) && echo "Cleaned directory"
+	rm -rf ./$(DATA_DIR) 2>/dev/null || (sleep 2 && docker compose down --remove-orphans && (rm -rf ./$(DATA_DIR) 2>/dev/null || docker run --rm -v "$(CURDIR):/work" postgres:16.16 rm -rf "/work/$(DATA_DIR)")) && echo "Cleaned directory"
 
 stop:
 	docker compose down --remove-orphans
