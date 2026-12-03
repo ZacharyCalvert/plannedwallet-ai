@@ -3,6 +3,7 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Account,
+  Budget,
   Category,
   PatchUserSettingsRequest,
   Perspective,
@@ -17,6 +18,7 @@ import {
   createRecurringTransaction,
   deleteRecurringTransaction,
   fetchAccounts,
+  fetchBudgets,
   fetchCategories,
   fetchPerspectives,
   fetchRecurringTransactions,
@@ -61,6 +63,7 @@ export function Dashboard({
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [accountsLoaded, setAccountsLoaded] = useState(false);
   const [perspectives, setPerspectives] = useState<Perspective[]>([]);
+  const [budgets, setBudgets] = useState<Budget[]>([]);
   const [recurringTransactions, setRecurringTransactions] = useState<RecurringTransaction[]>([]);
   const [billsActivated, setBillsActivated] = useState(false);
   const [incomesActivated, setIncomesActivated] = useState(false);
@@ -237,6 +240,14 @@ export function Dashboard({
       })
       .catch(() => {
         // Perspectives load failure handled gracefully
+      });
+
+    fetchBudgets(session.token)
+      .then((list) => {
+        if (!cancelled) setBudgets(list);
+      })
+      .catch(() => {
+        // Budgets load failure handled gracefully
       });
 
     return () => {
@@ -478,6 +489,10 @@ export function Dashboard({
         selectedPerspectiveId={selectedPerspectiveId}
         onSelectPerspective={(p) => setView({ kind: 'perspective', perspectiveId: p.id })}
         onNewPerspectiveClick={() => setView({ kind: 'new-perspective' })}
+        budgets={budgets}
+        selectedBudgetId={view.kind === 'budget' ? view.budgetId : null}
+        onSelectBudget={(b) => setView({ kind: 'budget', budgetId: b.id })}
+        onNewBudgetClick={() => setView({ kind: 'new-budget' })}
         showBills={showBills}
         billsSelected={billsMatch}
         billsCount={bills.length}
@@ -532,6 +547,7 @@ export function Dashboard({
           accounts={accounts}
           accountsLoaded={accountsLoaded}
           perspectives={perspectives}
+          budgets={budgets}
           recurringTransactions={recurringTransactions}
           bills={bills}
           incomes={incomes}
@@ -543,6 +559,7 @@ export function Dashboard({
           pinnedBalances={userSettings.pinned_balances}
           onSetView={setView}
           onSetPerspectives={setPerspectives}
+          onSetBudgets={setBudgets}
           onSetCategories={setCategories}
           onSessionTokenChange={onSessionTokenChange}
           onUserDeleted={onUserDeleted}

@@ -81,6 +81,28 @@ export interface Account {
   updated_at: string;
 }
 
+export interface Budget {
+  id: string;
+  user_id: string;
+  name: string;
+  description: string;
+  budget_type: 'spend' | 'ledger';
+  daily_spend_limit: number;
+  account_ids: string[];
+  excluded_category_ids: string[];
+  created_at: string;
+  updated_at: string;
+}
+
+export interface BudgetRequest {
+  name: string;
+  description?: string;
+  budget_type?: 'spend' | 'ledger';
+  daily_spend_limit: number;
+  account_ids: string[];
+  excluded_category_ids: string[];
+}
+
 export interface Category {
   id: string;
   user_id?: string | null;

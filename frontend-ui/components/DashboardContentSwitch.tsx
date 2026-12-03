@@ -3,6 +3,7 @@
 import type { Dispatch, SetStateAction } from 'react';
 import type {
   Account,
+  Budget,
   Category,
   Perspective,
   PinnedBalanceRef,
@@ -13,6 +14,8 @@ import type {
 import { isPinnedBalance } from '../lib/userSettings';
 import { AccountRouteView } from './AccountRouteView';
 import { BillsPane } from './BillsPane';
+import { BudgetDetail } from './budgets/BudgetDetail';
+import { BudgetForm } from './budgets/BudgetForm';
 import { IncomesPane } from './IncomesPane';
 import { NewAccountForm } from './NewAccountForm';
 import { NewPerspectiveForm } from './NewPerspectiveForm';
@@ -25,6 +28,8 @@ export type DashboardView =
   | { kind: 'new-account' }
   | { kind: 'new-perspective' }
   | { kind: 'perspective'; perspectiveId: string }
+  | { kind: 'new-budget' }
+  | { kind: 'budget'; budgetId: string }
   | { kind: 'bills' }
   | { kind: 'incomes' }
   | { kind: 'account'; accountId: string; tab?: string };
@@ -35,6 +40,7 @@ interface DashboardContentSwitchProps {
   accounts: Account[];
   accountsLoaded: boolean;
   perspectives: Perspective[];
+  budgets: Budget[];
   recurringTransactions: RecurringTransaction[];
   bills: RecurringTransaction[];
   incomes: RecurringTransaction[];
@@ -46,6 +52,7 @@ interface DashboardContentSwitchProps {
   pinnedBalances: PinnedBalanceRef[];
   onSetView: (next: DashboardView) => void;
   onSetPerspectives: Dispatch<SetStateAction<Perspective[]>>;
+  onSetBudgets: Dispatch<SetStateAction<Budget[]>>;
   onSetCategories: Dispatch<SetStateAction<Category[]>>;
   onSessionTokenChange?: (nextToken: string) => void;
   onUserDeleted: () => void;
@@ -66,6 +73,7 @@ export function DashboardContentSwitch({
   accounts,
   accountsLoaded,
   perspectives,
+  budgets,
   recurringTransactions,
   bills,
   incomes,
@@ -77,6 +85,7 @@ export function DashboardContentSwitch({
   pinnedBalances,
   onSetView,
   onSetPerspectives,
+  onSetBudgets,
   onSetCategories,
   onSessionTokenChange,
   onUserDeleted,
@@ -151,6 +160,52 @@ export function DashboardContentSwitch({
         isSubscriber={isSubscriber}
         isPinned={isPinnedBalance(pinnedBalances, 'perspective', view.perspectiveId)}
         onTogglePin={() => onTogglePin({ kind: 'perspective', id: view.perspectiveId })}
+      />
+    );
+  }
+  if (view.kind === 'new-budget') {
+    return (
+      <BudgetForm
+        token={session.token}
+        accounts={accounts}
+        categories={categories}
+        recurringTransactions={recurringTransactions}
+        onSuccess={(created) => {
+          onSetBudgets((prev) => [...prev, created]);
+          onSetView({ kind: 'budget', budgetId: created.id });
+        }}
+        onCancel={onCancelCreate}
+      />
+    );
+  }
+  if (view.kind === 'budget') {
+    const selectedBudget = budgets.find((b) => b.id === view.budgetId);
+    if (!selectedBudget) {
+      return (
+        <div className="card empty-prompt">
+          <p>Budget not found.</p>
+        </div>
+      );
+    }
+    return (
+      <BudgetDetail
+        budget={selectedBudget}
+        token={session.token}
+        accounts={accounts}
+        categories={categories}
+        recurringTransactions={recurringTransactions}
+        onBudgetUpdated={(updated) =>
+          onSetBudgets((prev) => prev.map((b) => (b.id === updated.id ? updated : b)))
+        }
+        onBudgetDeleted={(deletedId) => {
+          const remaining = budgets.filter((b) => b.id !== deletedId);
+          onSetBudgets(remaining);
+          if (remaining.length > 0) {
+            onSetView({ kind: 'budget', budgetId: remaining[0].id });
+          } else {
+            onCancelCreate();
+          }
+        }}
       />
     );
   }

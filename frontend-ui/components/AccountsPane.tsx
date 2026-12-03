@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
-import { Account, Perspective } from '../lib/types';
+import { Account, Budget, Perspective } from '../lib/types';
 import { reorderItems } from '../lib/userSettings';
 
 interface AccountsPaneProps {
@@ -13,6 +13,10 @@ interface AccountsPaneProps {
   selectedPerspectiveId?: string | null;
   onSelectPerspective?: (perspective: Perspective) => void;
   onNewPerspectiveClick?: () => void;
+  budgets?: Budget[];
+  selectedBudgetId?: string | null;
+  onSelectBudget?: (budget: Budget) => void;
+  onNewBudgetClick?: () => void;
   showBills?: boolean;
   billsSelected?: boolean;
   billsCount?: number;
@@ -40,6 +44,10 @@ export function AccountsPane({
   selectedPerspectiveId = null,
   onSelectPerspective,
   onNewPerspectiveClick,
+  budgets = [],
+  selectedBudgetId = null,
+  onSelectBudget,
+  onNewBudgetClick,
   showBills = false,
   billsSelected = false,
   billsCount = 0,
@@ -62,6 +70,7 @@ export function AccountsPane({
   const [accountsCollapsed, setAccountsCollapsed] = useState(false);
   const [recurringCollapsed, setRecurringCollapsed] = useState(false);
   const [perspectivesCollapsed, setPerspectivesCollapsed] = useState(false);
+  const [budgetsCollapsed, setBudgetsCollapsed] = useState(false);
   const [addMenuOpen, setAddMenuOpen] = useState(false);
   const [draggedAccountIndex, setDraggedAccountIndex] = useState<number | null>(null);
   const [dragOverAccountIndex, setDragOverAccountIndex] = useState<number | null>(null);
@@ -71,7 +80,8 @@ export function AccountsPane({
   const canOfferBills = !showBills && Boolean(onAddBillsClick);
   const canOfferIncomes = !showIncomes && Boolean(onAddIncomesClick);
   const canOfferPerspective = Boolean(onNewPerspectiveClick);
-  const hasMenuChoices = canOfferBills || canOfferIncomes || canOfferPerspective;
+  const canOfferBudget = Boolean(onNewBudgetClick);
+  const hasMenuChoices = canOfferBills || canOfferIncomes || canOfferPerspective || canOfferBudget;
 
   useEffect(() => {
     if (!hasMenuChoices) {
@@ -142,6 +152,11 @@ export function AccountsPane({
     onNewPerspectiveClick?.();
   };
 
+  const handleChooseBudget = () => {
+    setAddMenuOpen(false);
+    onNewBudgetClick?.();
+  };
+
   const plusTitle = hasMenuChoices ? 'Add Account, Perspective, Bills, or Income' : 'Create New Account';
 
   const renderAddPopup = (rail = false) =>
@@ -167,6 +182,16 @@ export function AccountsPane({
             onClick={handleChoosePerspective}
           >
             Perspective
+          </button>
+        )}
+        {canOfferBudget && (
+          <button
+            type="button"
+            className="add-choice-item"
+            role="menuitem"
+            onClick={handleChooseBudget}
+          >
+            Budget
           </button>
         )}
         {canOfferBills && (
@@ -460,6 +485,36 @@ export function AccountsPane({
                       <span className="badge-account-type badge-perspective">perspective</span>
                     </div>
                     <p className="account-card-desc">{p.description || 'Aggregated viewing window'}</p>
+                  </button>
+                ))}
+            </>
+          )}
+          {budgets.length > 0 && onSelectBudget && (
+            <>
+              <button
+                type="button"
+                className="accounts-section-toggle"
+                onClick={() => setBudgetsCollapsed((prev) => !prev)}
+                aria-expanded={!budgetsCollapsed}
+              >
+                <span>Budgets ({budgets.length})</span>
+                <span className="accounts-section-chevron" aria-hidden="true">
+                  {budgetsCollapsed ? '▸' : '▾'}
+                </span>
+              </button>
+              {!budgetsCollapsed &&
+                budgets.map((b) => (
+                  <button
+                    key={b.id}
+                    type="button"
+                    className={`account-card account-card-perspective ${selectedBudgetId === b.id ? 'selected' : ''}`}
+                    onClick={() => onSelectBudget(b)}
+                  >
+                    <div className="account-card-header">
+                      <span className="account-card-name">{b.name}</span>
+                      <span className="badge-account-type badge-perspective">budget</span>
+                    </div>
+                    <p className="account-card-desc">{b.description || 'Budget by spend'}</p>
                   </button>
                 ))}
             </>

@@ -4,3 +4,4 @@ export * from './api/snapshots';
 export * from './api/assets';
 export * from './api/recurring';
 export * from './api/perspectives';
+export * from './api/budgets';

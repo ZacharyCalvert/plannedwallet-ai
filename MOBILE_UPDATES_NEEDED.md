@@ -107,3 +107,11 @@ This file tracks API contract updates, validation changes, and web UI workflows 
   - Add `alertOn: String?` (`alert_on`) and `alertDay: Int?` (`alert_day`) to Swift `Account` / `AccountCreationRequest` / `AccountPatchRequest` DTOs.
   - On Credit Card creation and Account Detail header, add optional monthly payment reminder toggle + day-of-month (`1..31`) editor and a **Paid** action when due/overdue (`today >= alert_on`).
   - Surface due/overdue credit card reminder banners (including for `read`-only shared accounts) with **Paid** and session **Hide** buttons, sending client-local `as_of_date`.
+
+### 10. Decoupled Budgets — Phase 1: Budget by Spend (`budgets`, `budget_accounts`, `budget_excluded_categories`)
+- **Backend / API Changes (`POST/GET /api/v1/budgets`, `GET/PUT/DELETE /api/v1/budgets/{budgetId}`)**:
+  - Added decoupled `budgets` CRUD endpoints available to both basic and premium users (`budget_type: "spend"` in Phase 1; `"ledger"` reserved for Phase 2).
+  - Accounts (`checking`, `savings`, `credit card`, including shared `read`-only accounts) and categories remain unaware of budgets; deleting an account or category unlinks only the association without deleting the budget.
+  - Window slicing (`7d`/`30d`/`90d`/`1y`), spend ledger filtering (`value < 0` excluding `excluded_category_ids`), and daily/cumulative savings vs overspend calculations run client-side from loaded account records.
+- **Required Mobile UI Changes**:
+  - Add Swift `Budget` and `BudgetRequest` DTOs and a dedicated Budgets view (Phase 1: Budget by Spend) once the web UI phase is complete.
