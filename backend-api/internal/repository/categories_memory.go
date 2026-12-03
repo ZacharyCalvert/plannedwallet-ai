@@ -108,5 +108,6 @@ func (m *MemoryRepository) DeleteCategory(_ context.Context, id string) error {
 			rt.UpdatedAt = now
 		}
 	}
+	m.cascadeUnlinkBudgetCategory(id)
 	return nil
 }

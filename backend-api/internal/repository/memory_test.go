@@ -1216,3 +1216,59 @@ func TestMemoryRepo_AccountAlertsAndUpdateAccountAlert(t *testing.T) {
 		t.Fatalf("expected ErrNotFound for missing account, got %v", err)
 	}
 }
+
+func TestMemoryRepo_BudgetCRUDAndCascades(t *testing.T) {
+	repo := repository.NewMemoryRepository()
+	ctx := context.Background()
+	now := time.Now().UTC()
+
+	acc := &models.Account{
+		ID: "acc-b-1", AdminID: "u-1", Name: "Checking", Type: "checking",
+		Description: "Operating", CreatedAt: now, UpdatedAt: now,
+	}
+	if err := repo.CreateAccount(ctx, acc); err != nil {
+		t.Fatalf("CreateAccount failed: %v", err)
+	}
+	catOwner := "u-1"
+	cat := &models.Category{ID: "cat-b-1", UserID: &catOwner, Name: "Rent", CreatedAt: now, UpdatedAt: now}
+	if err := repo.CreateCategory(ctx, cat); err != nil {
+		t.Fatalf("CreateCategory failed: %v", err)
+	}
+
+	b := &models.Budget{
+		ID: "b-1", UserID: "u-1", Name: "Everyday Spend", Description: "Daily cap",
+		BudgetType: models.BudgetTypeSpend, DailySpendLimit: 75.50,
+		AccountIDs: []string{acc.ID}, ExcludedCategoryIDs: []string{cat.ID},
+		CreatedAt: now, UpdatedAt: now,
+	}
+	if err := repo.CreateBudget(ctx, b); err != nil {
+		t.Fatalf("CreateBudget failed: %v", err)
+	}
+
+	got, err := repo.GetBudgetByID(ctx, "u-1", "b-1")
+	if err != nil || len(got.AccountIDs) != 1 || len(got.ExcludedCategoryIDs) != 1 {
+		t.Fatalf("unexpected GetBudgetByID: %+v err=%v", got, err)
+	}
+	if _, err := repo.GetBudgetByID(ctx, "u-other", "b-1"); err != repository.ErrNotFound {
+		t.Fatalf("expected ErrNotFound for other user, got %v", err)
+	}
+
+	// Deleting account or category unlinks without deleting budget
+	if err := repo.DeleteAccount(ctx, acc.ID, "u-1"); err != nil {
+		t.Fatalf("DeleteAccount failed: %v", err)
+	}
+	if err := repo.DeleteCategory(ctx, cat.ID); err != nil {
+		t.Fatalf("DeleteCategory failed: %v", err)
+	}
+	got, err = repo.GetBudgetByID(ctx, "u-1", "b-1")
+	if err != nil || len(got.AccountIDs) != 0 || len(got.ExcludedCategoryIDs) != 0 {
+		t.Fatalf("expected links unlinked after deletes while preserving budget, got %+v err=%v", got, err)
+	}
+
+	if err := repo.DeleteBudget(ctx, "u-1", "b-1"); err != nil {
+		t.Fatalf("DeleteBudget failed: %v", err)
+	}
+	if _, err := repo.GetBudgetByID(ctx, "u-1", "b-1"); err != repository.ErrNotFound {
+		t.Fatalf("expected ErrNotFound after DeleteBudget, got %v", err)
+	}
+}

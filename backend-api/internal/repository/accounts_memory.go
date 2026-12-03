@@ -151,6 +151,7 @@ func (m *MemoryRepository) cascadeDeleteAccountData(id string) {
 	m.cascadeDeleteAccountStores(id)
 	m.cascadeDeleteAccountSnapshotFlows(id)
 	m.cascadeUnlinkTransferAccount(id)
+	m.cascadeUnlinkBudgetAccount(id)
 }
 
 func (m *MemoryRepository) cascadeUnlinkTransferAccount(accountID string) {

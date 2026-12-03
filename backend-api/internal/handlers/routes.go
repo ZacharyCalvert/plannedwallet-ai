@@ -32,6 +32,7 @@ func (h *Handler) RegisterRoutes(r *gin.Engine) {
 	h.registerAssetRoutes(protected)
 	h.registerCategoryRoutes(protected)
 	h.registerPerspectiveRoutes(protected)
+	h.registerBudgetRoutes(protected)
 	h.registerRecurringTransactionRoutes(protected)
 
 	mobile := api.Group("/mobile")
@@ -163,6 +164,14 @@ func (h *Handler) registerPerspectiveRoutes(p *gin.RouterGroup) {
 	p.DELETE("/perspectives/:perspectiveId/access/:userId", h.RevokePerspectiveAccess)
 
 	p.GET("/perspectives/:perspectiveId/view", h.GetPerspectiveView)
+}
+
+func (h *Handler) registerBudgetRoutes(p *gin.RouterGroup) {
+	p.POST("/budgets", h.CreateBudget)
+	p.GET("/budgets", h.ListBudgets)
+	p.GET("/budgets/:budgetId", h.GetBudget)
+	p.PUT("/budgets/:budgetId", h.UpdateBudget)
+	p.DELETE("/budgets/:budgetId", h.DeleteBudget)
 }
 
 func (h *Handler) registerRecurringTransactionRoutes(p *gin.RouterGroup) {

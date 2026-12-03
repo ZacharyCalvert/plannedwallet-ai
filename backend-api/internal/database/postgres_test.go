@@ -280,3 +280,21 @@ func TestInitSQLEmbedded_AccountAlertColumns(t *testing.T) {
 		}
 	}
 }
+
+func TestInitSQLEmbedded_Budgets(t *testing.T) {
+	expectedSnippets := []string{
+		"CREATE TABLE IF NOT EXISTS budgets",
+		"budget_type VARCHAR(20) NOT NULL DEFAULT 'spend' CHECK (budget_type IN ('spend', 'ledger'))",
+		"daily_spend_limit DOUBLE PRECISION NOT NULL CHECK (daily_spend_limit > 0)",
+		"CREATE TABLE IF NOT EXISTS budget_accounts",
+		"CREATE TABLE IF NOT EXISTS budget_excluded_categories",
+		"idx_budgets_user_id",
+		"idx_budget_accounts_account_id",
+		"idx_budget_excluded_categories_category_id",
+	}
+	for _, snippet := range expectedSnippets {
+		if !strings.Contains(initSQL, snippet) {
+			t.Errorf("expected initSQL to contain %q", snippet)
+		}
+	}
+}

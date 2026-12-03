@@ -381,6 +381,13 @@ All HTTP requests require the `X-Client-ID` header. Protected endpoints require 
 - `GET /api/v1/perspectives/{perspectiveId}`: Get perspective details and settings.
 - `PUT /api/v1/perspectives/{perspectiveId}`: Update perspective name or description.
 - `DELETE /api/v1/perspectives/{perspectiveId}`: Delete perspective (admin only).
+
+### 3.10 Decoupled Budgets (`Budget by Spend`)
+- `POST /api/v1/budgets`: Create a budget (`name`, `description`, `budget_type`: `spend`, `daily_spend_limit > 0`, `account_ids` for `checking`/`savings`/`credit card` with at least `read` access, `excluded_category_ids`).
+- `GET /api/v1/budgets`: List budgets owned by the authenticated user.
+- `GET /api/v1/budgets/{budgetId}`: Get a budget configuration.
+- `PUT /api/v1/budgets/{budgetId}`: Update budget metadata, daily spend limit, linked accounts, and excluded categories.
+- `DELETE /api/v1/budgets/{budgetId}`: Delete budget (deleting an account or category unlinks only the association without deleting the budget).
 - `GET /api/v1/perspectives/{perspectiveId}/settings`: Get perspective settings.
 - `PUT /api/v1/perspectives/{perspectiveId}/settings`: Update calculation and display toggles (`show_financial_trend`, `show_categories`, `show_earmarks`, `calculate_average_daily_spend`, `track_ruined_date`, `custom_daily_spend`).
 - `GET /api/v1/perspectives/{perspectiveId}/recurring-transactions`: List recurring transactions (bills and income) linked to a perspective.

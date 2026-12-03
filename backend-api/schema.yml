@@ -4922,6 +4922,129 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
 
+  /api/v1/budgets:
+    parameters:
+      - $ref: '#/components/parameters/XClientId'
+    post:
+      tags:
+        - Budgets
+      summary: Create a decoupled Budget by Spend configuration
+      description: |
+        Creates a budget with name, description, daily spend limit, mutable list of
+        checking/savings/credit card account IDs (including shared read-only accounts),
+        and mutable list of excluded category IDs. Accounts and categories remain
+        unaware of budgets.
+      operationId: createBudget
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BudgetRequest'
+      responses:
+        '201':
+          description: Budget created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BudgetResponse'
+        '400':
+          description: Validation error (name/description/limit/account type/budget type)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    get:
+      tags:
+        - Budgets
+      summary: List budgets owned by the authenticated user
+      operationId: listBudgets
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: List of budgets
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/BudgetResponse'
+
+  /api/v1/budgets/{budgetId}:
+    parameters:
+      - $ref: '#/components/parameters/XClientId'
+      - name: budgetId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags:
+        - Budgets
+      summary: Get a budget by ID
+      operationId: getBudget
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Budget configuration
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BudgetResponse'
+        '404':
+          description: Budget not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    put:
+      tags:
+        - Budgets
+      summary: Update a budget configuration
+      operationId: updateBudget
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BudgetRequest'
+      responses:
+        '200':
+          description: Budget updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BudgetResponse'
+        '400':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Budget not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    delete:
+      tags:
+        - Budgets
+      summary: Delete a budget
+      operationId: deleteBudget
+      security:
+        - BearerAuth: []
+      responses:
+        '204':
+          description: Budget deleted
+
 components:
   securitySchemes:
     BearerAuth:
@@ -7258,6 +7381,86 @@ components:
         transfer_snapshot_flow:
           $ref: '#/components/schemas/AccountSnapshotFlowResponse'
           description: Positive money-in cash flow created on the destination snapshot account when transfer_account_id targets a snapshot account.
+
+    BudgetRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - name
+        - daily_spend_limit
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        description:
+          type: string
+          maxLength: 255
+        budget_type:
+          type: string
+          enum: [spend, ledger]
+          default: spend
+        daily_spend_limit:
+          type: number
+          format: double
+          exclusiveMinimum: 0
+        account_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+        excluded_category_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+
+    BudgetResponse:
+      type: object
+      required:
+        - id
+        - user_id
+        - name
+        - description
+        - budget_type
+        - daily_spend_limit
+        - account_ids
+        - excluded_category_ids
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        user_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        description:
+          type: string
+        budget_type:
+          type: string
+          enum: [spend, ledger]
+        daily_spend_limit:
+          type: number
+          format: double
+        account_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+        excluded_category_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
 
 
 

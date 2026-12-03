@@ -196,6 +196,15 @@ type MobileTokenRepository interface {
 	DeleteExpiredMobileTokens(ctx context.Context, now time.Time) (int64, error)
 }
 
+// BudgetRepository manages decoupled user budgets, account links, and excluded categories.
+type BudgetRepository interface {
+	CreateBudget(ctx context.Context, budget *models.Budget) error
+	GetBudgetByID(ctx context.Context, userID, budgetID string) (*models.Budget, error)
+	ListBudgetsByUserID(ctx context.Context, userID string) ([]*models.Budget, error)
+	UpdateBudget(ctx context.Context, budget *models.Budget) error
+	DeleteBudget(ctx context.Context, userID, budgetID string) error
+}
+
 // Repository composes all domain persistence interfaces into a single backend storage contract.
 type Repository interface {
 	HealthRepository
@@ -215,4 +224,5 @@ type Repository interface {
 	RecoveryRepository
 	SettingsRepository
 	MobileTokenRepository
+	BudgetRepository
 }

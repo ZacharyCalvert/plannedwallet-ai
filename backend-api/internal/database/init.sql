@@ -405,6 +405,37 @@ CREATE INDEX IF NOT EXISTS idx_mobile_tokens_user_id ON mobile_tokens(user_id);
 CREATE INDEX IF NOT EXISTS idx_mobile_tokens_user_active ON mobile_tokens(user_id) WHERE revoked_at IS NULL;
 CREATE INDEX IF NOT EXISTS idx_mobile_tokens_expires_at ON mobile_tokens(expires_at);
 
+CREATE TABLE IF NOT EXISTS budgets (
+    id UUID PRIMARY KEY,
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name VARCHAR(100) NOT NULL,
+    description VARCHAR(255) NOT NULL DEFAULT '',
+    budget_type VARCHAR(20) NOT NULL DEFAULT 'spend' CHECK (budget_type IN ('spend', 'ledger')),
+    daily_spend_limit DOUBLE PRECISION NOT NULL CHECK (daily_spend_limit > 0),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_budgets_user_id ON budgets(user_id);
+
+CREATE TABLE IF NOT EXISTS budget_accounts (
+    budget_id UUID NOT NULL REFERENCES budgets(id) ON DELETE CASCADE,
+    account_id UUID NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (budget_id, account_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_budget_accounts_account_id ON budget_accounts(account_id);
+
+CREATE TABLE IF NOT EXISTS budget_excluded_categories (
+    budget_id UUID NOT NULL REFERENCES budgets(id) ON DELETE CASCADE,
+    category_id UUID NOT NULL REFERENCES categories(id) ON DELETE CASCADE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (budget_id, category_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_budget_excluded_categories_category_id ON budget_excluded_categories(category_id);
+
 
 
 
