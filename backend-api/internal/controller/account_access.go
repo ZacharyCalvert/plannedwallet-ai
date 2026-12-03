@@ -20,15 +20,7 @@ func (c *Controller) ListAccounts(ctx context.Context, userID string) ([]*models
 
 	res := make([]*models.AccountResponse, len(accounts))
 	for i, acc := range accounts {
-		res[i] = &models.AccountResponse{
-			ID:          acc.ID,
-			AdminID:     acc.AdminID,
-			Name:        acc.Name,
-			Type:        acc.Type,
-			Description: acc.Description,
-			CreatedAt:   acc.CreatedAt,
-			UpdatedAt:   acc.UpdatedAt,
-		}
+		res[i] = toAccountResponse(acc)
 	}
 	return res, nil
 }
@@ -50,15 +42,7 @@ func (c *Controller) GetAccount(ctx context.Context, userID, accountID string) (
 		}
 	}
 
-	return &models.AccountResponse{
-		ID:          account.ID,
-		AdminID:     account.AdminID,
-		Name:        account.Name,
-		Type:        account.Type,
-		Description: account.Description,
-		CreatedAt:   account.CreatedAt,
-		UpdatedAt:   account.UpdatedAt,
-	}, nil
+	return toAccountResponse(account), nil
 }
 
 // GrantAccountAccess allows an account admin to grant or update access permissions for another user.

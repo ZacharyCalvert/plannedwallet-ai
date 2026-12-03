@@ -96,3 +96,14 @@ This file tracks API contract updates, validation changes, and web UI workflows 
   - Display a session tier pill (**Premium** gold / **Basic** green) near the signed-in username indicator.
   - On the Account Settings screen (alongside Change Password), show a **"Hide Premium Features"** action only when JWT `subscriber == true`, with a confirmation alert explaining that downgrading hides premium features for the current session and requires signing out and signing back in to reclaim premium features.
   - On confirmation, call `POST /api/v1/users/{username}/token/refresh` with `{"downgrade": true}`, replace the active session JWT, and immediately hide premium-only UI elements.
+
+### 9. Credit Card Monthly Payment Alert Reminders (`accounts.alert_on`, `accounts.alert_day`)
+- **Backend / API Changes (`POST /api/v1/accounts`, `PATCH /api/v1/accounts/{accountId}`, `POST /api/v1/accounts/{accountId}/alert/paid`)**:
+  - Added nullable `alert_on` (`YYYY-MM-DD` date) and `alert_day` (`1..31` integer) to `Account` / `AccountResponse`, plus optional `as_of_date` (`YYYY-MM-DD`) on create/patch/paid.
+  - Only `credit card` accounts support alert fields (`400 INVALID_ACCOUNT_TYPE` on other account types); `alert_day` outside `1..31` returns `400 INVALID_ALERT_DAY`.
+  - Setting `alert_on: null` or `alert_day: null` on `PATCH /api/v1/accounts/{accountId}` clears both fields and disables the reminder.
+  - `POST /api/v1/accounts/{accountId}/alert/paid` requires `edit` or `admin` access (`403 FORBIDDEN` for `read`-only shared users) and advances `alert_on` by **strictly 1 calendar month** while preserving `alert_day` clamped to the target month's last day (e.g., `2026-01-31` → `2026-02-28` → `2026-03-31`).
+- **Required Mobile UI Changes**:
+  - Add `alertOn: String?` (`alert_on`) and `alertDay: Int?` (`alert_day`) to Swift `Account` / `AccountCreationRequest` / `AccountPatchRequest` DTOs.
+  - On Credit Card creation and Account Detail header, add optional monthly payment reminder toggle + day-of-month (`1..31`) editor and a **Paid** action when due/overdue (`today >= alert_on`).
+  - Surface due/overdue credit card reminder banners (including for `read`-only shared accounts) with **Paid** and session **Hide** buttons, sending client-local `as_of_date`.

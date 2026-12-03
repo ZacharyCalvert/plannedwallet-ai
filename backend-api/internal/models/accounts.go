@@ -1,6 +1,7 @@
 package models
 
 import (
+	"encoding/json"
 	"time"
 )
 
@@ -19,6 +20,46 @@ var ValidAccessLevels = map[AccessLevel]bool{
 	AccessLevelAdmin: true,
 }
 
+// NullableString distinguishes omitted JSON fields from explicit null or string values.
+type NullableString struct {
+	Set   bool
+	Value *string
+}
+
+func (n *NullableString) UnmarshalJSON(data []byte) error {
+	n.Set = true
+	if string(data) == "null" {
+		n.Value = nil
+		return nil
+	}
+	var s string
+	if err := json.Unmarshal(data, &s); err != nil {
+		return err
+	}
+	n.Value = &s
+	return nil
+}
+
+// NullableInt distinguishes omitted JSON fields from explicit null or integer values.
+type NullableInt struct {
+	Set   bool
+	Value *int
+}
+
+func (n *NullableInt) UnmarshalJSON(data []byte) error {
+	n.Set = true
+	if string(data) == "null" {
+		n.Value = nil
+		return nil
+	}
+	var v int
+	if err := json.Unmarshal(data, &v); err != nil {
+		return err
+	}
+	n.Value = &v
+	return nil
+}
+
 // Account domain model
 type Account struct {
 	ID          string    `json:"id"`
@@ -26,6 +67,8 @@ type Account struct {
 	Name        string    `json:"name"`
 	Type        string    `json:"type"`
 	Description string    `json:"description"`
+	AlertOn     *string   `json:"alert_on"`
+	AlertDay    *int      `json:"alert_day"`
 	CreatedAt   time.Time `json:"created_at"`
 	UpdatedAt   time.Time `json:"updated_at"`
 }
@@ -42,15 +85,26 @@ type AccountAccess struct {
 
 // AccountCreationRequest represents the request to create a financial account.
 type AccountCreationRequest struct {
-	Name        string `json:"name" binding:"required,min=1,max=100"`
-	Type        string `json:"type" binding:"required"`
-	Description string `json:"description" binding:"required,min=1,max=255"`
+	Name        string  `json:"name" binding:"required,min=1,max=100"`
+	Type        string  `json:"type" binding:"required"`
+	Description string  `json:"description" binding:"required,min=1,max=255"`
+	AlertOn     *string `json:"alert_on,omitempty"`
+	AlertDay    *int    `json:"alert_day,omitempty"`
+	AsOfDate    string  `json:"as_of_date,omitempty"`
 }
 
-// AccountPatchRequest represents the payload to patch an account's name and/or description.
+// AccountPatchRequest represents the payload to patch an account's name, description, or credit card alert settings.
 type AccountPatchRequest struct {
-	Name        *string `json:"name,omitempty"`
-	Description *string `json:"description,omitempty"`
+	Name        *string        `json:"name,omitempty"`
+	Description *string        `json:"description,omitempty"`
+	AlertOn     NullableString `json:"alert_on,omitempty"`
+	AlertDay    NullableInt    `json:"alert_day,omitempty"`
+	AsOfDate    string         `json:"as_of_date,omitempty"`
+}
+
+// AccountAlertPaidRequest optionally supplies client-local as_of_date when marking a credit card alert paid.
+type AccountAlertPaidRequest struct {
+	AsOfDate string `json:"as_of_date,omitempty"`
 }
 
 // AccountResponse represents the account returned by the API.
@@ -60,6 +114,8 @@ type AccountResponse struct {
 	Name        string    `json:"name"`
 	Type        string    `json:"type"`
 	Description string    `json:"description"`
+	AlertOn     *string   `json:"alert_on"`
+	AlertDay    *int      `json:"alert_day"`
 	CreatedAt   time.Time `json:"created_at"`
 	UpdatedAt   time.Time `json:"updated_at"`
 }

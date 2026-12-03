@@ -92,13 +92,19 @@ func (c *Controller) CreateAccount(ctx context.Context, userID string, req model
 		return nil, err
 	}
 
-	now := time.Now().UTC()
+	now := c.nowUTC()
+	alertOn, alertDay, err := resolveCreateAccountAlert(accType, req, now)
+	if err != nil {
+		return nil, err
+	}
 	account := &models.Account{
 		ID:          uuid.New().String(),
 		AdminID:     userID,
 		Name:        name,
 		Type:        accType,
 		Description: description,
+		AlertOn:     alertOn,
+		AlertDay:    alertDay,
 		CreatedAt:   now,
 		UpdatedAt:   now,
 	}
@@ -121,6 +127,8 @@ func toAccountResponse(account *models.Account) *models.AccountResponse {
 		Name:        account.Name,
 		Type:        account.Type,
 		Description: account.Description,
+		AlertOn:     account.AlertOn,
+		AlertDay:    account.AlertDay,
 		CreatedAt:   account.CreatedAt,
 		UpdatedAt:   account.UpdatedAt,
 	}
@@ -148,8 +156,8 @@ func resolveOptionalField(ptr *string, fallback string, maxRunes int, missingCod
 }
 
 func resolveAccountPatchFields(existing *models.Account, req models.AccountPatchRequest) (string, string, error) {
-	if req.Name == nil && req.Description == nil {
-		return "", "", NewAppError(http.StatusBadRequest, "MISSING_PATCH_FIELDS", "At least one of name or description must be provided.")
+	if req.Name == nil && req.Description == nil && !req.AlertOn.Set && !req.AlertDay.Set {
+		return "", "", NewAppError(http.StatusBadRequest, "MISSING_PATCH_FIELDS", "At least one patchable field must be provided.")
 	}
 	name, err := resolveOptionalField(req.Name, existing.Name, 100, "MISSING_NAME", "INVALID_NAME", "Account name")
 	if err != nil {
@@ -162,7 +170,7 @@ func resolveAccountPatchFields(existing *models.Account, req models.AccountPatch
 	return name, desc, nil
 }
 
-// PatchAccount updates an existing account's name and/or description. Requires edit or admin access.
+// PatchAccount updates an existing account's name, description, and/or credit card alert. Requires edit or admin access.
 func (c *Controller) PatchAccount(ctx context.Context, userID, accountID string, req models.AccountPatchRequest) (*models.AccountResponse, error) {
 	existing, err := c.verifyAccountAccess(ctx, userID, accountID, models.AccessLevelEdit)
 	if err != nil {
@@ -172,18 +180,45 @@ func (c *Controller) PatchAccount(ctx context.Context, userID, accountID string,
 	if err != nil {
 		return nil, err
 	}
-
-	updated, err := c.repo.UpdateAccount(ctx, accountID, name, desc, time.Now().UTC())
+	now := c.nowUTC()
+	alertOn, alertDay, alertChanged, err := resolvePatchAlertFields(existing, req, now)
 	if err != nil {
-		if errors.Is(err, repository.ErrNotFound) {
-			return nil, ErrAccountNotFound
-		}
-		trace.LogError(ctx, err, "Failed to update account %s", accountID)
-		return nil, NewAppError(http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to update account.")
+		return nil, err
+	}
+
+	updated, err := c.applyAccountPatch(ctx, accountID, name, desc, req.Name != nil || req.Description != nil, alertOn, alertDay, alertChanged, now, existing)
+	if err != nil {
+		return nil, err
 	}
 
 	trace.LogInfo(ctx, "Account %s updated (name=%q) by user %s", accountID, name, userID)
 	return toAccountResponse(updated), nil
+}
+
+func (c *Controller) applyAccountPatch(ctx context.Context, accountID, name, desc string, nameDescChanged bool, alertOn *string, alertDay *int, alertChanged bool, now time.Time, fallback *models.Account) (*models.Account, error) {
+	updated := fallback
+	var err error
+	if nameDescChanged {
+		updated, err = c.repo.UpdateAccount(ctx, accountID, name, desc, now)
+		if err != nil {
+			return nil, mapAccountUpdateError(ctx, err, accountID)
+		}
+	}
+	if alertChanged {
+		updated, err = c.repo.UpdateAccountAlert(ctx, accountID, alertOn, alertDay, now)
+		if err != nil {
+			return nil, mapAccountUpdateError(ctx, err, accountID)
+		}
+	}
+	return updated, nil
+}
+
+func mapAccountUpdateError(ctx context.Context, err error, accountID string) error {
+	if errors.Is(err, repository.ErrNotFound) {
+		return ErrAccountNotFound
+	}
+	trace.LogError(ctx, err, "Failed to update account %s", accountID)
+	return NewAppError(http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to update account.")
 }
 
 // DeleteAccount deletes an account. Enforces that only the creator (admin_id) can delete it.

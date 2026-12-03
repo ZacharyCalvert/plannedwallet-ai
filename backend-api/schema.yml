@@ -1182,6 +1182,67 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
 
+  /api/v1/accounts/{accountId}/alert/paid:
+    parameters:
+      - $ref: '#/components/parameters/XClientId'
+      - name: accountId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      tags:
+        - Accounts
+      summary: Mark a credit card monthly payment alert as paid
+      description: |
+        Advances a credit card account's `alert_on` date by strictly one calendar month
+        (preserving `alert_day` and clamping to the target month's last day when needed,
+        e.g., Jan 31 -> Feb 28 -> Mar 31). Requires `edit` or `admin` access (`403 FORBIDDEN`
+        for `read`-only users) and an active alert on a `credit card` account.
+      operationId: markAccountAlertPaid
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AccountAlertPaidRequest'
+      responses:
+        '200':
+          summary: Credit card payment alert advanced by one month
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountResponse'
+        '400':
+          summary: Bad request
+          description: Account is not a `credit card` (`INVALID_ACCOUNT_TYPE`), has no configured alert (`ALERT_NOT_CONFIGURED`), or invalid `as_of_date`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          summary: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          summary: Forbidden
+          description: User has read-only access and cannot mark the alert paid.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          summary: Account not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
   /api/v1/accounts/{accountId}/records:
     parameters:
       - $ref: '#/components/parameters/XClientId'
@@ -5446,6 +5507,24 @@ components:
           maxLength: 255
           description: Human-readable description or label for the account. Must contain at most 4 digits (`0-9`) to prevent storing account, routing, credit card, or Social Security numbers.
           example: "Primary Everyday Checking Account"
+        alert_on:
+          type: string
+          format: date
+          nullable: true
+          description: Optional first alert date (`YYYY-MM-DD`) for `credit card` accounts only.
+          example: "2026-04-15"
+        alert_day:
+          type: integer
+          minimum: 1
+          maximum: 31
+          nullable: true
+          description: Optional recurring day of month (`1..31`) for `credit card` payment alerts.
+          example: 15
+        as_of_date:
+          type: string
+          format: date
+          description: Optional client-local date (`YYYY-MM-DD`) used when computing the initial `alert_on` from `alert_day`.
+          example: "2026-04-10"
 
     AccountPatchRequest:
       type: object
@@ -5464,6 +5543,34 @@ components:
           maxLength: 255
           description: Updated human-readable description or label for the account. Must contain at most 4 digits (`0-9`).
           example: "Shared monthly household bills and expenses"
+        alert_on:
+          type: string
+          format: date
+          nullable: true
+          description: Updated next alert date (`YYYY-MM-DD`) for `credit card` accounts, or `null` to disable.
+          example: "2026-04-15"
+        alert_day:
+          type: integer
+          minimum: 1
+          maximum: 31
+          nullable: true
+          description: Updated monthly anchor day (`1..31`) for `credit card` accounts, or `null` to disable.
+          example: 15
+        as_of_date:
+          type: string
+          format: date
+          description: Optional client-local date (`YYYY-MM-DD`) used when computing `alert_on` from `alert_day`.
+          example: "2026-04-10"
+
+    AccountAlertPaidRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        as_of_date:
+          type: string
+          format: date
+          description: Optional client-local date (`YYYY-MM-DD`).
+          example: "2026-04-15"
 
     AccountResponse:
       type: object
@@ -5496,6 +5603,19 @@ components:
           type: string
           description: Human-readable description of the account.
           example: "Primary Everyday Checking Account"
+        alert_on:
+          type: string
+          format: date
+          nullable: true
+          description: Next monthly payment alert date (`YYYY-MM-DD`) for `credit card` accounts, or `null` when disabled.
+          example: "2026-04-15"
+        alert_day:
+          type: integer
+          minimum: 1
+          maximum: 31
+          nullable: true
+          description: Anchor day of month (`1..31`) for `credit card` payment alerts, or `null` when disabled.
+          example: 15
         created_at:
           type: string
           format: date-time

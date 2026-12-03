@@ -75,6 +75,8 @@ export interface Account {
   name: string;
   type: string;
   description: string;
+  alert_on?: string | null;
+  alert_day?: number | null;
   created_at: string;
   updated_at: string;
 }

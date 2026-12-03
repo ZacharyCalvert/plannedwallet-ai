@@ -1162,3 +1162,57 @@ func TestMemoryRepo_TokenVersionAndTOTPStepReplay(t *testing.T) {
 		t.Fatalf("expected newer step 101 to succeed: %v", err)
 	}
 }
+
+func TestMemoryRepo_AccountAlertsAndUpdateAccountAlert(t *testing.T) {
+	repo := repository.NewMemoryRepository()
+	ctx := context.Background()
+	now := time.Now().UTC()
+
+	alertOn := "2026-01-31"
+	alertDay := 31
+	acc := &models.Account{
+		ID: "acc-cc-1", AdminID: "u-1", Name: "Rewards Card", Type: "credit card",
+		Description: "Monthly card", AlertOn: &alertOn, AlertDay: &alertDay,
+		CreatedAt: now, UpdatedAt: now,
+	}
+	if err := repo.CreateAccount(ctx, acc); err != nil {
+		t.Fatalf("CreateAccount failed: %v", err)
+	}
+	got, err := repo.GetAccountByID(ctx, acc.ID)
+	if err != nil {
+		t.Fatalf("GetAccountByID failed: %v", err)
+	}
+	if got.AlertOn == nil || *got.AlertOn != "2026-01-31" || got.AlertDay == nil || *got.AlertDay != 31 {
+		t.Fatalf("expected alert fields persisted, got alert_on=%v alert_day=%v", got.AlertOn, got.AlertDay)
+	}
+
+	// UpdateAccount (name/description only) must preserve alert fields.
+	updated, err := repo.UpdateAccount(ctx, acc.ID, "Renamed Card", "Updated desc", now.Add(time.Minute))
+	if err != nil {
+		t.Fatalf("UpdateAccount failed: %v", err)
+	}
+	if updated.AlertOn == nil || *updated.AlertOn != "2026-01-31" || updated.AlertDay == nil || *updated.AlertDay != 31 {
+		t.Fatalf("expected UpdateAccount to preserve alert fields, got alert_on=%v alert_day=%v", updated.AlertOn, updated.AlertDay)
+	}
+
+	nextOn := "2026-02-28"
+	updated, err = repo.UpdateAccountAlert(ctx, acc.ID, &nextOn, &alertDay, now.Add(2*time.Minute))
+	if err != nil {
+		t.Fatalf("UpdateAccountAlert failed: %v", err)
+	}
+	if updated.AlertOn == nil || *updated.AlertOn != "2026-02-28" {
+		t.Fatalf("expected alert_on=2026-02-28, got %v", updated.AlertOn)
+	}
+
+	// Clear alert
+	cleared, err := repo.UpdateAccountAlert(ctx, acc.ID, nil, nil, now.Add(3*time.Minute))
+	if err != nil {
+		t.Fatalf("UpdateAccountAlert clear failed: %v", err)
+	}
+	if cleared.AlertOn != nil || cleared.AlertDay != nil {
+		t.Fatalf("expected nil alert fields after clear, got alert_on=%v alert_day=%v", cleared.AlertOn, cleared.AlertDay)
+	}
+	if _, err := repo.UpdateAccountAlert(ctx, "missing", nil, nil, now); err != repository.ErrNotFound {
+		t.Fatalf("expected ErrNotFound for missing account, got %v", err)
+	}
+}

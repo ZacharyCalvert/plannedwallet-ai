@@ -16,16 +16,30 @@ export async function fetchAccounts(token: string): Promise<Account[]> {
   });
 }
 
+export interface CreateAccountOptions {
+  alert_on?: string;
+  alert_day?: number;
+  as_of_date?: string;
+}
+
 export async function createAccount(
   token: string,
   name: string,
   type: string,
-  description: string
+  description: string,
+  options?: CreateAccountOptions
 ): Promise<Account> {
   return apiRequest<Account>('/api/v1/accounts', {
     method: 'POST',
     token,
-    body: { name, type, description },
+    body: {
+      name,
+      type,
+      description,
+      ...(options?.alert_on ? { alert_on: options.alert_on } : {}),
+      ...(options?.alert_day !== undefined ? { alert_day: options.alert_day } : {}),
+      ...(options?.as_of_date ? { as_of_date: options.as_of_date } : {}),
+    },
     fallbackError: 'Failed to create account',
   });
 }
@@ -49,16 +63,37 @@ export async function deleteAccount(
   });
 }
 
+export interface PatchAccountPayload {
+  name?: string;
+  description?: string;
+  alert_on?: string | null;
+  alert_day?: number | null;
+  as_of_date?: string;
+}
+
 export async function patchAccount(
   token: string,
   accountId: string,
-  payload: { name?: string; description?: string }
+  payload: PatchAccountPayload
 ): Promise<Account> {
   return apiRequest<Account>(`/api/v1/accounts/${encodeURIComponent(accountId)}`, {
     method: 'PATCH',
     token,
     body: payload,
     fallbackError: 'Failed to update account',
+  });
+}
+
+export async function markAccountAlertPaid(
+  token: string,
+  accountId: string,
+  asOfDate?: string
+): Promise<Account> {
+  return apiRequest<Account>(`/api/v1/accounts/${encodeURIComponent(accountId)}/alert/paid`, {
+    method: 'POST',
+    token,
+    body: asOfDate ? { as_of_date: asOfDate } : {},
+    fallbackError: 'Failed to mark credit card payment alert as paid',
   });
 }
 

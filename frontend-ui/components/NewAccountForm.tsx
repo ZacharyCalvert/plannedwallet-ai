@@ -7,6 +7,8 @@ import {
   ACCOUNT_DIGITS_WARNING_TEXT,
   hasAccountDigitsWarning,
 } from '../lib/accountValidation';
+import { getLocalTodayIso } from '../lib/bills';
+import { parseValidAlertDay } from '../lib/creditCardAlerts';
 
 interface NewAccountFormProps {
   token: string;
@@ -18,15 +20,26 @@ export function NewAccountForm({ token, onSuccess, onCancel }: NewAccountFormPro
   const [name, setName] = useState('');
   const [accountType, setAccountType] = useState('checking');
   const [description, setDescription] = useState('');
+  const [alertEnabled, setAlertEnabled] = useState(false);
+  const [alertDayInput, setAlertDayInput] = useState('15');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+    let options: { alert_day?: number; as_of_date?: string } | undefined;
+    if (accountType === 'credit card' && alertEnabled) {
+      const parsedDay = parseValidAlertDay(alertDayInput);
+      if (parsedDay === null) {
+        setError('Payment alert day must be a whole number from 1 to 31.');
+        return;
+      }
+      options = { alert_day: parsedDay, as_of_date: getLocalTodayIso() };
+    }
     setLoading(true);
     try {
-      const created = await createAccount(token, name.trim(), accountType, description.trim());
+      const created = await createAccount(token, name.trim(), accountType, description.trim(), options);
       onSuccess(created);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to create account');
@@ -104,6 +117,33 @@ export function NewAccountForm({ token, onSuccess, onCancel }: NewAccountFormPro
             }
           />
         </div>
+        {accountType === 'credit card' && (
+          <div className="form-group">
+            <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', cursor: 'pointer' }}>
+              <input
+                id="account-alert-enabled"
+                type="checkbox"
+                checked={alertEnabled}
+                onChange={(e) => setAlertEnabled(e.target.checked)}
+              />
+              <span>Enable monthly payment reminder</span>
+            </label>
+            {alertEnabled && (
+              <div style={{ marginTop: '0.5rem' }}>
+                <label htmlFor="account-alert-day">Payment alert day of month (1–31)</label>
+                <input
+                  id="account-alert-day"
+                  type="number"
+                  min={1}
+                  max={31}
+                  required
+                  value={alertDayInput}
+                  onChange={(e) => setAlertDayInput(e.target.value)}
+                />
+              </div>
+            )}
+          </div>
+        )}
         <div className="form-actions">
           <button type="button" className="btn-secondary" onClick={onCancel}>
             Cancel

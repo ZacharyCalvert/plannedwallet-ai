@@ -86,6 +86,31 @@ func (h *Handler) PatchAccount(c *gin.Context) {
 	c.JSON(http.StatusOK, res)
 }
 
+// MarkAccountAlertPaid handles POST /api/v1/accounts/:accountId/alert/paid
+func (h *Handler) MarkAccountAlertPaid(c *gin.Context) {
+	userID, ok := h.getUserID(c)
+	if !ok {
+		return
+	}
+
+	accountID := strings.TrimSpace(c.Param("accountId"))
+	var req models.AccountAlertPaidRequest
+	if c.Request.ContentLength != 0 {
+		if err := bindStrictJSON(c, &req); err != nil {
+			h.sendError(c, http.StatusBadRequest, "BAD_REQUEST", err.Error())
+			return
+		}
+	}
+
+	res, err := h.ctrl.MarkAccountAlertPaid(c.Request.Context(), userID, accountID, req)
+	if err != nil {
+		h.handleError(c, err)
+		return
+	}
+
+	c.JSON(http.StatusOK, res)
+}
+
 // DeleteAccount handles DELETE /api/v1/accounts/:accountId
 func (h *Handler) DeleteAccount(c *gin.Context) {
 	userID, ok := h.getUserID(c)

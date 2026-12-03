@@ -20,9 +20,16 @@ CREATE TABLE IF NOT EXISTS accounts (
     name VARCHAR(100) NOT NULL,
     type VARCHAR(50) NOT NULL,
     description VARCHAR(255) NOT NULL,
+    alert_on DATE,
+    alert_day SMALLINT,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+ALTER TABLE accounts ADD COLUMN IF NOT EXISTS alert_on DATE;
+ALTER TABLE accounts ADD COLUMN IF NOT EXISTS alert_day SMALLINT;
+ALTER TABLE accounts DROP CONSTRAINT IF EXISTS chk_accounts_alert_day;
+ALTER TABLE accounts ADD CONSTRAINT chk_accounts_alert_day CHECK (alert_day IS NULL OR (alert_day >= 1 AND alert_day <= 31));
 
 CREATE TABLE IF NOT EXISTS account_access (
     id UUID PRIMARY KEY,

@@ -265,3 +265,18 @@ func TestInitSQLEmbedded_AlterColumnsBeforeIndexes(t *testing.T) {
 		}
 	}
 }
+
+func TestInitSQLEmbedded_AccountAlertColumns(t *testing.T) {
+	expectedSnippets := []string{
+		"alert_on DATE",
+		"alert_day SMALLINT",
+		"chk_accounts_alert_day",
+		"ALTER TABLE accounts ADD COLUMN IF NOT EXISTS alert_on DATE",
+		"ALTER TABLE accounts ADD COLUMN IF NOT EXISTS alert_day SMALLINT",
+	}
+	for _, snippet := range expectedSnippets {
+		if !strings.Contains(initSQL, snippet) {
+			t.Errorf("expected initSQL to contain %q", snippet)
+		}
+	}
+}

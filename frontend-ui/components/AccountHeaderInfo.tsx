@@ -3,6 +3,7 @@
 import { useState, useRef, useEffect, KeyboardEvent } from 'react';
 import { Account } from '../lib/types';
 import { patchAccount } from '../lib/api';
+import { CreditCardAlertControl } from './account/CreditCardAlertControl';
 import {
   ACCOUNT_DIGITS_WARNING_TEXT,
   hasAccountDigitsWarning,
@@ -237,6 +238,12 @@ export function AccountHeaderInfo({
           {editError}
         </p>
       )}
+
+      <CreditCardAlertControl
+        token={token}
+        account={account}
+        onAccountUpdated={onAccountUpdated}
+      />
     </div>
   );
 }

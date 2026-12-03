@@ -60,6 +60,7 @@ func (h *Handler) registerAccountRoutes(p *gin.RouterGroup) {
 	p.GET("/accounts", h.ListAccounts)
 	p.GET("/accounts/:accountId", h.GetAccount)
 	p.PATCH("/accounts/:accountId", h.PatchAccount)
+	p.POST("/accounts/:accountId/alert/paid", h.MarkAccountAlertPaid)
 	p.DELETE("/accounts/:accountId", h.DeleteAccount)
 	p.POST("/accounts/:accountId/access", h.GrantAccountAccess)
 	p.GET("/accounts/:accountId/access/:userId", h.GetAccountAccess)

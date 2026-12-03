@@ -35,6 +35,7 @@ type AccountRepository interface {
 	GetAccountByID(ctx context.Context, id string) (*models.Account, error)
 	ListAccountsByUserID(ctx context.Context, userID string) ([]*models.Account, error)
 	UpdateAccount(ctx context.Context, accountID, name, description string, updatedAt time.Time) (*models.Account, error)
+	UpdateAccountAlert(ctx context.Context, accountID string, alertOn *string, alertDay *int, updatedAt time.Time) (*models.Account, error)
 	DeleteAccount(ctx context.Context, accountID, adminID string) error
 	GrantAccountAccess(ctx context.Context, access *models.AccountAccess) error
 	GetAccountAccess(ctx context.Context, accountID, userID string) (*models.AccountAccess, error)

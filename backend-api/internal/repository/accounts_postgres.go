@@ -9,30 +9,44 @@ import (
 	"github.com/plannedwallet/internal/models"
 )
 
+func scanAccountRow(scanner interface{ Scan(...interface{}) error }) (*models.Account, error) {
+	var a models.Account
+	var alertOn sql.NullString
+	var alertDay sql.NullInt64
+	if err := scanner.Scan(&a.ID, &a.AdminID, &a.Name, &a.Type, &a.Description, &alertOn, &alertDay, &a.CreatedAt, &a.UpdatedAt); err != nil {
+		return nil, err
+	}
+	a.AlertOn = nullStringPtr(alertOn)
+	if alertDay.Valid {
+		v := int(alertDay.Int64)
+		a.AlertDay = &v
+	}
+	return &a, nil
+}
+
 func (p *PostgresRepository) CreateAccount(ctx context.Context, account *models.Account) error {
-	query := `INSERT INTO accounts (id, admin_id, name, type, description, created_at, updated_at)
-	          VALUES ($1, $2, $3, $4, $5, $6, $7)`
-	_, err := p.db.ExecContext(ctx, query, account.ID, account.AdminID, account.Name, account.Type, account.Description, account.CreatedAt, account.UpdatedAt)
+	query := `INSERT INTO accounts (id, admin_id, name, type, description, alert_on, alert_day, created_at, updated_at)
+	          VALUES ($1, $2, $3, $4, $5, $6::date, $7, $8, $9)`
+	_, err := p.db.ExecContext(ctx, query, account.ID, account.AdminID, account.Name, account.Type, account.Description, account.AlertOn, account.AlertDay, account.CreatedAt, account.UpdatedAt)
 	return err
 }
 
 func (p *PostgresRepository) GetAccountByID(ctx context.Context, id string) (*models.Account, error) {
-	query := `SELECT id, admin_id, name, type, description, created_at, updated_at
+	query := `SELECT id, admin_id, name, type, description, TO_CHAR(alert_on, 'YYYY-MM-DD'), alert_day, created_at, updated_at
 	          FROM accounts
 	          WHERE id = $1`
-	row := p.db.QueryRowContext(ctx, query, id)
-	var a models.Account
-	if err := row.Scan(&a.ID, &a.AdminID, &a.Name, &a.Type, &a.Description, &a.CreatedAt, &a.UpdatedAt); err != nil {
+	a, err := scanAccountRow(p.db.QueryRowContext(ctx, query, id))
+	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrNotFound
 		}
 		return nil, err
 	}
-	return &a, nil
+	return a, nil
 }
 
 func (p *PostgresRepository) ListAccountsByUserID(ctx context.Context, userID string) ([]*models.Account, error) {
-	query := `SELECT DISTINCT a.id, a.admin_id, a.name, a.type, a.description, a.created_at, a.updated_at
+	query := `SELECT DISTINCT a.id, a.admin_id, a.name, a.type, a.description, TO_CHAR(a.alert_on, 'YYYY-MM-DD'), a.alert_day, a.created_at, a.updated_at
 	          FROM accounts a
 	          LEFT JOIN account_access aa ON a.id = aa.account_id
 	          WHERE a.admin_id = $1 OR aa.user_id = $1
@@ -45,11 +59,11 @@ func (p *PostgresRepository) ListAccountsByUserID(ctx context.Context, userID st
 
 	var accounts []*models.Account
 	for rows.Next() {
-		var a models.Account
-		if err := rows.Scan(&a.ID, &a.AdminID, &a.Name, &a.Type, &a.Description, &a.CreatedAt, &a.UpdatedAt); err != nil {
+		a, err := scanAccountRow(rows)
+		if err != nil {
 			return nil, err
 		}
-		accounts = append(accounts, &a)
+		accounts = append(accounts, a)
 	}
 	return accounts, rows.Err()
 }
@@ -58,16 +72,30 @@ func (p *PostgresRepository) UpdateAccount(ctx context.Context, accountID, name,
 	query := `UPDATE accounts
 	          SET name = $1, description = $2, updated_at = $3
 	          WHERE id = $4
-	          RETURNING id, admin_id, name, type, description, created_at, updated_at`
-	row := p.db.QueryRowContext(ctx, query, name, description, updatedAt, accountID)
-	var a models.Account
-	if err := row.Scan(&a.ID, &a.AdminID, &a.Name, &a.Type, &a.Description, &a.CreatedAt, &a.UpdatedAt); err != nil {
+	          RETURNING id, admin_id, name, type, description, TO_CHAR(alert_on, 'YYYY-MM-DD'), alert_day, created_at, updated_at`
+	a, err := scanAccountRow(p.db.QueryRowContext(ctx, query, name, description, updatedAt, accountID))
+	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrNotFound
 		}
 		return nil, err
 	}
-	return &a, nil
+	return a, nil
+}
+
+func (p *PostgresRepository) UpdateAccountAlert(ctx context.Context, accountID string, alertOn *string, alertDay *int, updatedAt time.Time) (*models.Account, error) {
+	query := `UPDATE accounts
+	          SET alert_on = $1::date, alert_day = $2, updated_at = $3
+	          WHERE id = $4
+	          RETURNING id, admin_id, name, type, description, TO_CHAR(alert_on, 'YYYY-MM-DD'), alert_day, created_at, updated_at`
+	a, err := scanAccountRow(p.db.QueryRowContext(ctx, query, alertOn, alertDay, updatedAt, accountID))
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, ErrNotFound
+		}
+		return nil, err
+	}
+	return a, nil
 }
 
 func (p *PostgresRepository) DeleteAccount(ctx context.Context, accountID, adminID string) error {

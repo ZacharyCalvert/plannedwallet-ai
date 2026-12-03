@@ -41,6 +41,8 @@ import { AccountsPane } from './AccountsPane';
 import { DailyUpdatesModal } from './DailyUpdatesModal';
 import { PinnedBalancesBar } from './PinnedBalancesBar';
 import { BillReminderBanners } from './BillReminderBanners';
+import { CreditCardReminderBanners } from './CreditCardReminderBanners';
+import { markAccountAlertPaid } from '../lib/api/accounts';
 import { DashboardContentSwitch, type DashboardView } from './DashboardContentSwitch';
 
 interface DashboardProps {
@@ -64,6 +66,8 @@ export function Dashboard({
   const [incomesActivated, setIncomesActivated] = useState(false);
   const [categories, setCategories] = useState<Category[]>([]);
   const [hiddenReminderIds, setHiddenReminderIds] = useState<Record<string, boolean>>({});
+  const [hiddenCreditCardAlertIds, setHiddenCreditCardAlertIds] = useState<Set<string>>(() => new Set());
+  const [payingCreditCardId, setPayingCreditCardId] = useState<string | null>(null);
   const [applyingRecurringId, setApplyingRecurringId] = useState<string | null>(null);
   const [reminderError, setReminderError] = useState('');
   const [accountRefreshVersions, setAccountRefreshVersions] = useState<Record<string, number>>({});
@@ -369,6 +373,23 @@ export function Dashboard({
     setHiddenReminderIds((prev) => ({ ...prev, [id]: true }));
   };
 
+  const handleHideCreditCardAlert = (accountId: string) => {
+    setHiddenCreditCardAlertIds((prev) => new Set(prev).add(accountId));
+  };
+
+  const handleMarkPaidCreditCardAlert = async (account: Account) => {
+    setReminderError('');
+    setPayingCreditCardId(account.id);
+    try {
+      const updated = await markAccountAlertPaid(session.token, account.id, getLocalTodayIso());
+      setAccounts((prev) => prev.map((a) => (a.id === updated.id ? updated : a)));
+    } catch (err) {
+      setReminderError(err instanceof Error ? err.message : 'Failed to mark credit card payment alert as paid');
+    } finally {
+      setPayingCreditCardId(null);
+    }
+  };
+
   const handleMarkPaidRecurring = async (tx: RecurringTransaction) => {
     setReminderError('');
     setApplyingRecurringId(tx.id);
@@ -496,6 +517,14 @@ export function Dashboard({
           onApply={handleApplyRecurring}
           onMarkPaid={handleMarkPaidRecurring}
           onHide={handleHideReminder}
+        />
+        <CreditCardReminderBanners
+          accounts={accounts}
+          hiddenIds={hiddenCreditCardAlertIds}
+          payingAccountId={payingCreditCardId}
+          onMarkPaid={handleMarkPaidCreditCardAlert}
+          onHide={handleHideCreditCardAlert}
+          onSelectAccount={(accountId) => setView({ kind: 'account', accountId })}
         />
         <DashboardContentSwitch
           view={view}

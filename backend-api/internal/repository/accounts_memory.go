@@ -7,12 +7,24 @@ import (
 	"github.com/plannedwallet/internal/models"
 )
 
+func cloneAccount(acc *models.Account) *models.Account {
+	copied := *acc
+	if acc.AlertOn != nil {
+		v := *acc.AlertOn
+		copied.AlertOn = &v
+	}
+	if acc.AlertDay != nil {
+		v := *acc.AlertDay
+		copied.AlertDay = &v
+	}
+	return &copied
+}
+
 func (m *MemoryRepository) CreateAccount(_ context.Context, account *models.Account) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	copied := *account
-	m.accounts[account.ID] = &copied
+	m.accounts[account.ID] = cloneAccount(account)
 	return nil
 }
 
@@ -24,8 +36,7 @@ func (m *MemoryRepository) GetAccountByID(_ context.Context, id string) (*models
 	if !ok {
 		return nil, ErrNotFound
 	}
-	copied := *acc
-	return &copied, nil
+	return cloneAccount(acc), nil
 }
 
 func (m *MemoryRepository) ListAccountsByUserID(_ context.Context, userID string) ([]*models.Account, error) {
@@ -40,8 +51,7 @@ func (m *MemoryRepository) ListAccountsByUserID(_ context.Context, userID string
 			_, hasAccess = m.accountAccess[key]
 		}
 		if hasAccess {
-			copied := *acc
-			result = append(result, &copied)
+			result = append(result, cloneAccount(acc))
 		}
 	}
 	return result, nil
@@ -58,8 +68,31 @@ func (m *MemoryRepository) UpdateAccount(_ context.Context, accountID, name, des
 	acc.Name = name
 	acc.Description = description
 	acc.UpdatedAt = updatedAt
-	copied := *acc
-	return &copied, nil
+	return cloneAccount(acc), nil
+}
+
+func (m *MemoryRepository) UpdateAccountAlert(_ context.Context, accountID string, alertOn *string, alertDay *int, updatedAt time.Time) (*models.Account, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	acc, ok := m.accounts[accountID]
+	if !ok {
+		return nil, ErrNotFound
+	}
+	if alertOn != nil {
+		v := *alertOn
+		acc.AlertOn = &v
+	} else {
+		acc.AlertOn = nil
+	}
+	if alertDay != nil {
+		v := *alertDay
+		acc.AlertDay = &v
+	} else {
+		acc.AlertDay = nil
+	}
+	acc.UpdatedAt = updatedAt
+	return cloneAccount(acc), nil
 }
 
 func (m *MemoryRepository) cascadeDeleteAccountStores(accountID string) {
