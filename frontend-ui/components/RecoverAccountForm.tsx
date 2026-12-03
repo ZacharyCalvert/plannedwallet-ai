@@ -105,7 +105,9 @@ export function RecoverAccountForm({ onSuccess, onCancel }: RecoverAccountFormPr
         <label htmlFor="recover-username">Username</label>
         <input
           id="recover-username"
+          name="username"
           type="text"
+          autoComplete="username"
           required
           value={username}
           onChange={(e) => setUsername(e.target.value)}
@@ -126,10 +128,12 @@ export function RecoverAccountForm({ onSuccess, onCancel }: RecoverAccountFormPr
       </div>
 
       <div className="form-group">
-        <label htmlFor="recover-password">New Password</label>
+        <label htmlFor="password">New Password</label>
         <input
-          id="recover-password"
+          id="password"
+          name="password"
           type="password"
+          autoComplete="new-password"
           required
           maxLength={MAX_PASSWORD_BYTES}
           value={newPassword}
@@ -142,10 +146,12 @@ export function RecoverAccountForm({ onSuccess, onCancel }: RecoverAccountFormPr
       </div>
 
       <div className="form-group">
-        <label htmlFor="recover-password-confirm">Confirm New Password</label>
+        <label htmlFor="confirm-password">Confirm New Password</label>
         <input
-          id="recover-password-confirm"
+          id="confirm-password"
+          name="confirm-password"
           type="password"
+          autoComplete="new-password"
           required
           maxLength={MAX_PASSWORD_BYTES}
           value={confirmPassword}

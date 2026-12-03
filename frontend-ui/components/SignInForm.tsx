@@ -11,6 +11,8 @@ interface SignInFormProps {
 
 interface InputFieldProps {
   id: string;
+  name: string;
+  autoComplete?: string;
   label: string;
   type: string;
   value: string;
@@ -27,6 +29,8 @@ function InputField(p: InputFieldProps) {
       <label htmlFor={p.id}>{p.label}</label>
       <input
         id={p.id}
+        name={p.name}
+        autoComplete={p.autoComplete}
         type={p.type}
         required
         value={p.value}
@@ -54,6 +58,8 @@ function SignInFields(props: SignInFieldsProps) {
     <>
       <InputField
         id="signin-username"
+        name="username"
+        autoComplete="username"
         label="Username"
         type="text"
         value={props.username}
@@ -62,6 +68,8 @@ function SignInFields(props: SignInFieldsProps) {
       />
       <InputField
         id="signin-password"
+        name="password"
+        autoComplete="current-password"
         label="Password"
         type="password"
         maxLength={MAX_PASSWORD_BYTES}
@@ -71,6 +79,8 @@ function SignInFields(props: SignInFieldsProps) {
       />
       <InputField
         id="signin-totp"
+        name="totp"
+        autoComplete="one-time-code"
         label="Authenticator Code (TOTP)"
         type="text"
         inputMode="numeric"

@@ -101,7 +101,9 @@ export function ChangePasswordModal({
               <label htmlFor="change-old-password">Current Password</label>
               <input
                 id="change-old-password"
+                name="current-password"
                 type="password"
+                autoComplete="current-password"
                 required
                 maxLength={MAX_PASSWORD_BYTES}
                 value={oldPassword}
@@ -111,10 +113,12 @@ export function ChangePasswordModal({
             </div>
 
             <div className="form-group">
-              <label htmlFor="change-new-password">New Password</label>
+              <label htmlFor="password">New Password</label>
               <input
-                id="change-new-password"
+                id="password"
+                name="password"
                 type="password"
+                autoComplete="new-password"
                 required
                 maxLength={MAX_PASSWORD_BYTES}
                 value={newPassword}
@@ -127,10 +131,12 @@ export function ChangePasswordModal({
             </div>
 
             <div className="form-group">
-              <label htmlFor="change-confirm-password">Confirm New Password</label>
+              <label htmlFor="confirm-password">Confirm New Password</label>
               <input
-                id="change-confirm-password"
+                id="confirm-password"
+                name="confirm-password"
                 type="password"
+                autoComplete="new-password"
                 required
                 maxLength={MAX_PASSWORD_BYTES}
                 value={confirmPassword}

@@ -24,10 +24,12 @@ function UserFields(p: UserFieldsProps) {
   return (
     <>
       <div className="form-group">
-        <label htmlFor="signup-username">Username</label>
+        <label htmlFor="username">Username</label>
         <input
-          id="signup-username"
+          id="username"
+          name="username"
           type="text"
+          autoComplete="username"
           required
           value={p.username}
           onChange={(e) => p.onChangeUsername(e.target.value)}
@@ -35,10 +37,12 @@ function UserFields(p: UserFieldsProps) {
         />
       </div>
       <div className="form-group">
-        <label htmlFor="signup-email">Email Address</label>
+        <label htmlFor="email">Email Address</label>
         <input
-          id="signup-email"
+          id="email"
+          name="email"
           type="email"
+          autoComplete="email"
           required
           value={p.email}
           onChange={(e) => p.onChangeEmail(e.target.value)}
@@ -46,10 +50,12 @@ function UserFields(p: UserFieldsProps) {
         />
       </div>
       <div className="form-group">
-        <label htmlFor="signup-password">Password</label>
+        <label htmlFor="password">Password</label>
         <input
-          id="signup-password"
+          id="password"
+          name="password"
           type="password"
+          autoComplete="new-password"
           required
           maxLength={MAX_PASSWORD_BYTES}
           value={p.password}
