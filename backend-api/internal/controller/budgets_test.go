@@ -120,8 +120,10 @@ func TestBudgets_LedgerBudgetAndEntriesCRUD(t *testing.T) {
 
 	// Ledger budget requires/sets start_date and supports independent mutable entries
 	startDate := "2026-04-01"
+	debtCatID := "00000000-0000-4000-8000-000000000007"
 	ledgerBudget, err := ctrl.CreateBudget(ctx, ownerID, models.BudgetRequest{
-		Name: "Ledger Budget", BudgetType: "ledger", DailySpendLimit: 60, StartDate: &startDate, AccountIDs: []string{chk.ID},
+		Name: "Ledger Budget", BudgetType: "ledger", DailySpendLimit: 60, StartDate: &startDate,
+		AccountIDs: []string{chk.ID}, ExcludedCategoryIDs: []string{debtCatID},
 	})
 	if err != nil {
 		t.Fatalf("CreateBudget ledger failed: %v", err)
@@ -130,8 +132,14 @@ func TestBudgets_LedgerBudgetAndEntriesCRUD(t *testing.T) {
 		t.Fatalf("expected start_date=2026-04-01, got %v", ledgerBudget.StartDate)
 	}
 
+	// Excluded category cannot be attached to ledger entry
+	_, err = ctrl.CreateBudgetLedgerEntry(ctx, ownerID, ledgerBudget.ID, models.BudgetLedgerEntryRequest{
+		SourceAccountID: &chk.ID, CategoryID: &debtCatID, Amount: -12.00, EntryDate: "2026-04-15", Entity: "Card",
+	})
+	assertAlertAppError(t, err, http.StatusBadRequest, "EXCLUDED_CATEGORY")
+
 	entry, err := ctrl.CreateBudgetLedgerEntry(ctx, ownerID, ledgerBudget.ID, models.BudgetLedgerEntryRequest{
-		SourceAccountID: &chk.ID, Amount: -22.50, EntryDate: "2026-04-15", Entity: "Corner Market", Description: "Snacks",
+		SourceAccountID: &chk.ID, Amount: -22.50, EntryDate: "2026-04-15", Entity: "Corner Market #10482", Description: "Order 987654",
 	})
 	if err != nil {
 		t.Fatalf("CreateBudgetLedgerEntry failed: %v", err)

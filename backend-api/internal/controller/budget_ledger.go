@@ -60,13 +60,18 @@ func (c *Controller) validateOptionalLedgerAccount(ctx context.Context, userID s
 	return &id, nil
 }
 
-func (c *Controller) validateOptionalLedgerCategory(ctx context.Context, userID string, raw *string) (*string, error) {
+func (c *Controller) validateOptionalLedgerCategory(ctx context.Context, userID string, budget *models.Budget, raw *string) (*string, error) {
 	if raw == nil || strings.TrimSpace(*raw) == "" {
 		return nil, nil
 	}
 	id := strings.TrimSpace(*raw)
 	if _, err := uuid.Parse(id); err != nil {
 		return nil, NewAppError(http.StatusBadRequest, "INVALID_ID", "Invalid UUID in category_id.")
+	}
+	for _, exID := range budget.ExcludedCategoryIDs {
+		if exID == id {
+			return nil, NewAppError(http.StatusBadRequest, "EXCLUDED_CATEGORY", "Excluded categories cannot be added to this budget ledger.")
+		}
 	}
 	cat, err := c.repo.GetCategoryByID(ctx, id)
 	if err != nil {
@@ -93,22 +98,17 @@ func validateLedgerEntryFields(req models.BudgetLedgerEntryRequest) (float64, st
 	if len([]rune(entity)) > 255 {
 		return 0, "", "", "", NewAppError(http.StatusBadRequest, "INVALID_ENTITY", "Entity must not exceed 255 characters.")
 	}
-	if err := validateNoProhibitedDigits(entity, "Entity"); err != nil {
-		return 0, "", "", "", err
-	}
 	desc := strings.TrimSpace(req.Description)
 	if len([]rune(desc)) > 255 {
 		return 0, "", "", "", NewAppError(http.StatusBadRequest, "INVALID_DESCRIPTION", "Description must not exceed 255 characters.")
-	}
-	if err := validateNoProhibitedDigits(desc, "Description"); err != nil {
-		return 0, "", "", "", err
 	}
 	return req.Amount, entryDate, entity, desc, nil
 }
 
 // CreateBudgetLedgerEntry adds an independent mutable entry to a Budget by Ledger.
 func (c *Controller) CreateBudgetLedgerEntry(ctx context.Context, userID, budgetID string, req models.BudgetLedgerEntryRequest) (*models.BudgetLedgerEntryResponse, error) {
-	if _, err := c.requireLedgerBudget(ctx, userID, budgetID); err != nil {
+	budget, err := c.requireLedgerBudget(ctx, userID, budgetID)
+	if err != nil {
 		return nil, err
 	}
 	amount, entryDate, entity, desc, err := validateLedgerEntryFields(req)
@@ -119,7 +119,7 @@ func (c *Controller) CreateBudgetLedgerEntry(ctx context.Context, userID, budget
 	if err != nil {
 		return nil, err
 	}
-	catID, err := c.validateOptionalLedgerCategory(ctx, userID, req.CategoryID)
+	catID, err := c.validateOptionalLedgerCategory(ctx, userID, budget, req.CategoryID)
 	if err != nil {
 		return nil, err
 	}
@@ -162,7 +162,8 @@ func (c *Controller) ListBudgetLedgerEntries(ctx context.Context, userID, budget
 
 // UpdateBudgetLedgerEntry updates an existing mutable entry inside a Budget by Ledger.
 func (c *Controller) UpdateBudgetLedgerEntry(ctx context.Context, userID, budgetID, entryID string, req models.BudgetLedgerEntryRequest) (*models.BudgetLedgerEntryResponse, error) {
-	if _, err := c.requireLedgerBudget(ctx, userID, budgetID); err != nil {
+	budget, err := c.requireLedgerBudget(ctx, userID, budgetID)
+	if err != nil {
 		return nil, err
 	}
 	existing, err := c.repo.GetBudgetLedgerEntryByID(ctx, budgetID, entryID)
@@ -180,7 +181,7 @@ func (c *Controller) UpdateBudgetLedgerEntry(ctx context.Context, userID, budget
 	if err != nil {
 		return nil, err
 	}
-	catID, err := c.validateOptionalLedgerCategory(ctx, userID, req.CategoryID)
+	catID, err := c.validateOptionalLedgerCategory(ctx, userID, budget, req.CategoryID)
 	if err != nil {
 		return nil, err
 	}
