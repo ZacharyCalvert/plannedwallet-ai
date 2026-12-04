@@ -41,6 +41,7 @@ interface AccountDetailProps {
   showPinToggle?: boolean;
   isPinned?: boolean;
   onTogglePin?: () => void;
+  ledgerBudgets?: import('../lib/types').Budget[];
 }
 
 type AccountTab = 'records' | 'trend' | 'expenses' | 'categories' | 'reconcile';
@@ -64,6 +65,7 @@ export function AccountDetail({
   showPinToggle = false,
   isPinned = false,
   onTogglePin,
+  ledgerBudgets = [],
 }: AccountDetailProps) {
   const initialCached = peekAccountRecords(account.id);
   const [records, setRecords] = useState<AccountRecord[]>(() => initialCached ?? []);
@@ -448,6 +450,7 @@ export function AccountDetail({
             isCreditCard={isCreditCard}
             records={records}
             categories={categories}
+            ledgerBudgets={ledgerBudgets}
             selectedRecord={selectedRecord}
             focusTrigger={focusCounter}
             onRecordCreated={(newRecord) => updateRecords((prev) => [newRecord, ...prev])}

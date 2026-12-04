@@ -88,6 +88,7 @@ export interface Budget {
   description: string;
   budget_type: 'spend' | 'ledger';
   daily_spend_limit: number;
+  start_date?: string | null;
   account_ids: string[];
   excluded_category_ids: string[];
   created_at: string;
@@ -99,8 +100,32 @@ export interface BudgetRequest {
   description?: string;
   budget_type?: 'spend' | 'ledger';
   daily_spend_limit: number;
+  start_date?: string | null;
+  as_of_date?: string;
   account_ids: string[];
   excluded_category_ids: string[];
+}
+
+export interface BudgetLedgerEntry {
+  id: string;
+  budget_id: string;
+  source_account_id?: string | null;
+  category_id?: string | null;
+  amount: number;
+  entry_date: string;
+  entity: string;
+  description: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface BudgetLedgerEntryRequest {
+  source_account_id?: string | null;
+  category_id?: string | null;
+  amount: number;
+  entry_date: string;
+  entity?: string;
+  description?: string;
 }
 
 export interface Category {

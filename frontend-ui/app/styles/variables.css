@@ -23,6 +23,9 @@
   --asset: #0d9488;
   --asset-bg: #f0fdfa;
   --asset-border: #99f6e4;
+  --budget: #c2410c;
+  --budget-bg: #ffedd5;
+  --budget-border: #fdba74;
 }
 
 * {

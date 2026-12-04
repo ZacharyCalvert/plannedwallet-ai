@@ -3,6 +3,7 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Account,
+  AccountRecord,
   Budget,
   Category,
   PatchUserSettingsRequest,
@@ -89,6 +90,7 @@ export function Dashboard({
 
   const selectedId = view.kind === 'account' ? view.accountId : null;
   const selectedPerspectiveId = view.kind === 'perspective' ? view.perspectiveId : null;
+  const selectedBudgetId = view.kind === 'budget' ? view.budgetId : null;
   const billsMatch = view.kind === 'bills';
   const incomesMatch = view.kind === 'incomes';
   const bills = recurringTransactions.filter((tx) => tx.amount < 0);
@@ -177,7 +179,7 @@ export function Dashboard({
     if (typeof window !== 'undefined' && window.scrollY > 0) {
       window.scrollTo({ top: 0, behavior: 'auto' });
     }
-  }, [view.kind, selectedId, selectedPerspectiveId]);
+  }, [view.kind, selectedId, selectedPerspectiveId, selectedBudgetId]);
 
   useEffect(() => {
     setMobileDrawerOpen(false);
@@ -313,12 +315,36 @@ export function Dashboard({
     invalidateAccountData(deletedId);
     const remaining = accounts.filter((a) => a.id !== deletedId);
     setAccounts(remaining);
+    setBudgets((prev) =>
+      prev.map((b) =>
+        b.account_ids.includes(deletedId)
+          ? { ...b, account_ids: b.account_ids.filter((id) => id !== deletedId) }
+          : b
+      )
+    );
     setRecurringTransactions((prev) =>
       prev.map((tx) =>
         tx.account_id === deletedId ? { ...tx, account_id: null, category_id: null } : tx
       )
     );
     setView(remaining.length > 0 ? { kind: 'account', accountId: remaining[0].id } : { kind: 'home' });
+  };
+
+  const handleCategoriesUpdated: typeof setCategories = (updater) => {
+    setCategories((prev) => {
+      const next = typeof updater === 'function' ? updater(prev) : updater;
+      const validIds = new Set(next.map((c) => c.id));
+      if (next.length < prev.length) {
+        setBudgets((prevBudgets) =>
+          prevBudgets.map((b) =>
+            b.excluded_category_ids.some((id) => !validIds.has(id))
+              ? { ...b, excluded_category_ids: b.excluded_category_ids.filter((id) => validIds.has(id)) }
+              : b
+          )
+        );
+      }
+      return next;
+    });
   };
 
   const handleCreateRecurring = async (payload: RecurringTransactionRequest) => {
@@ -446,7 +472,7 @@ export function Dashboard({
     }
   };
 
-  const mobileHeaderTitle = getMobileHeaderTitle(view, accounts, perspectives);
+  const mobileHeaderTitle = getMobileHeaderTitle(view, accounts, perspectives, budgets);
 
   return (
     <div className="dashboard-layout">
@@ -560,7 +586,7 @@ export function Dashboard({
           onSetView={setView}
           onSetPerspectives={setPerspectives}
           onSetBudgets={setBudgets}
-          onSetCategories={setCategories}
+          onSetCategories={handleCategoriesUpdated}
           onSessionTokenChange={onSessionTokenChange}
           onUserDeleted={onUserDeleted}
           onAccountCreated={handleCreated}

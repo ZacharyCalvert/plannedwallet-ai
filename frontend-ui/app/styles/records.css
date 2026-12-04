@@ -20,6 +20,13 @@
   align-items: start;
 }
 
+.new-record-inputs-ledger {
+  display: grid;
+  grid-template-columns: 140px 145px 1fr;
+  gap: 0.85rem;
+  align-items: start;
+}
+
 .new-record-inputs-secondary {
   display: grid;
   grid-template-columns: 260px 1fr;
@@ -29,7 +36,8 @@
 }
 
 @media (max-width: 1024px) {
-  .new-record-inputs {
+  .new-record-inputs,
+  .new-record-inputs-ledger {
     grid-template-columns: 1fr 1fr;
   }
   .new-record-inputs-secondary {
@@ -39,6 +47,7 @@
 
 @media (max-width: 640px) {
   .new-record-inputs,
+  .new-record-inputs-ledger,
   .new-record-inputs-secondary {
     grid-template-columns: 1fr;
   }
@@ -194,6 +203,7 @@
 /* Add Record / Edit Record Button Row below inputs */
 .new-record-actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-start;
   align-items: center;
   gap: 0.75rem;
@@ -1245,6 +1255,28 @@
 .badge-perspective {
   background: rgba(124, 58, 237, 0.14);
   color: #6d28d9;
+}
+
+.badge-budget {
+  background-color: var(--budget-bg);
+  color: var(--budget);
+  border: 1px solid var(--budget-border);
+}
+
+.account-card-budget {
+  border-color: #fed7aa;
+  background-color: #fff7ed;
+}
+
+.account-card-budget:hover {
+  border-color: #fb923c;
+  background-color: #ffedd5;
+}
+
+.account-card-budget.selected {
+  border-color: #ea580c;
+  background-color: #ffedd5;
+  box-shadow: 0 0 0 1px #ea580c;
 }
 
 .perspective-checkbox-grid {

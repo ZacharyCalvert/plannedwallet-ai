@@ -106,7 +106,7 @@ export function CreditCardAlertControl({
           <span
             style={{
               fontSize: '0.9rem',
-              color: 'var(--text-muted)',
+              color: 'var(--muted)',
               lineHeight: 1.4,
             }}
           >

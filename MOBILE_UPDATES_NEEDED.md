@@ -108,10 +108,12 @@ This file tracks API contract updates, validation changes, and web UI workflows 
   - On Credit Card creation and Account Detail header, add optional monthly payment reminder toggle + day-of-month (`1..31`) editor and a **Paid** action when due/overdue (`today >= alert_on`).
   - Surface due/overdue credit card reminder banners (including for `read`-only shared accounts) with **Paid** and session **Hide** buttons, sending client-local `as_of_date`.
 
-### 10. Decoupled Budgets — Phase 1: Budget by Spend (`budgets`, `budget_accounts`, `budget_excluded_categories`)
-- **Backend / API Changes (`POST/GET /api/v1/budgets`, `GET/PUT/DELETE /api/v1/budgets/{budgetId}`)**:
-  - Added decoupled `budgets` CRUD endpoints available to both basic and premium users (`budget_type: "spend"` in Phase 1; `"ledger"` reserved for Phase 2).
-  - Accounts (`checking`, `savings`, `credit card`, including shared `read`-only accounts) and categories remain unaware of budgets; deleting an account or category unlinks only the association without deleting the budget.
-  - Window slicing (`7d`/`30d`/`90d`/`1y`), spend ledger filtering (`value < 0` excluding `excluded_category_ids`), and daily/cumulative savings vs overspend calculations run client-side from loaded account records.
+### 10. Decoupled Budgets (`Budget by Spend` & `Budget by Ledger`)
+- **Backend / API Changes (`POST/GET /api/v1/budgets`, `GET/PUT/DELETE /api/v1/budgets/{budgetId}`, `POST/GET/PUT/DELETE /api/v1/budgets/{budgetId}/entries*`)**:
+  - Added decoupled `budgets` CRUD endpoints available to both basic and premium users (`budget_type: "spend"` or `"ledger"`).
+  - `ledger` budgets store `start_date` (`YYYY-MM-DD`) and own independent mutable rows in `budget_ledger_entries` (`source_account_id` and `category_id` use `ON DELETE SET NULL`).
+  - Accounts (`checking`, `savings`, `credit card`, including shared `read`-only accounts) and categories remain unaware of budgets; deleting an account or category unlinks only the association without deleting the budget or historical ledger entries.
+  - Window slicing (`7d`/`30d`/`90d`/`1y`), spend ledger filtering (`value < 0` excluding `excluded_category_ids`), and daily/cumulative savings vs overspend calculations run client-side.
 - **Required Mobile UI Changes**:
-  - Add Swift `Budget` and `BudgetRequest` DTOs and a dedicated Budgets view (Phase 1: Budget by Spend) once the web UI phase is complete.
+  - Add Swift `Budget`, `BudgetRequest`, `BudgetLedgerEntry`, and `BudgetLedgerEntryRequest` DTOs and a dedicated Budgets view supporting both Budget by Spend and Budget by Ledger (with excluded categories hidden from new/edit ledger entry dropdowns, a confirmation modal warning of N ledger records to be removed and resulting adjusted spend when adding category exclusions, client-side `DELETE` cleanup + post-confirmation banner `"Removed X ledger records resulting in an adjusted spend of Y"`, and per-budget + full-archive CSV export parity).
+  - On new account record creation (`checking`, `savings`, `credit card`), when the entered record is negative spend on a linked account in a non-excluded category matching one or more `ledger` budgets, show an inline **"Skip ledger"** checkbox (no blocking modal) and automatically `POST` matching ledger entries on submit unless skipped.

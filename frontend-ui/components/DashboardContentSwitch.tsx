@@ -189,6 +189,7 @@ export function DashboardContentSwitch({
     }
     return (
       <BudgetDetail
+        key={selectedBudget.id}
         budget={selectedBudget}
         token={session.token}
         accounts={accounts}
@@ -256,6 +257,7 @@ export function DashboardContentSwitch({
       showPinToggle={isSubscriber}
       isPinned={isPinnedBalance(pinnedBalances, 'account', view.accountId)}
       onTogglePin={() => onTogglePin({ kind: 'account', id: view.accountId })}
+      ledgerBudgets={budgets.filter((b) => b.budget_type === 'ledger')}
     />
   );
 }

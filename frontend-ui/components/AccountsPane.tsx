@@ -507,14 +507,18 @@ export function AccountsPane({
                   <button
                     key={b.id}
                     type="button"
-                    className={`account-card account-card-perspective ${selectedBudgetId === b.id ? 'selected' : ''}`}
+                    className={`account-card account-card-budget ${selectedBudgetId === b.id ? 'selected' : ''}`}
                     onClick={() => onSelectBudget(b)}
                   >
                     <div className="account-card-header">
                       <span className="account-card-name">{b.name}</span>
-                      <span className="badge-account-type badge-perspective">budget</span>
+                      <span className="badge-account-type badge-budget">
+                        {b.budget_type === 'ledger' ? 'ledger' : 'spend'}
+                      </span>
                     </div>
-                    <p className="account-card-desc">{b.description || 'Budget by spend'}</p>
+                    <p className="account-card-desc">
+                      {b.description || (b.budget_type === 'ledger' ? 'Budget by ledger' : 'Budget by spend')}
+                    </p>
                   </button>
                 ))}
             </>

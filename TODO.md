@@ -5,10 +5,9 @@ Remaining TODOs:
 - [x] earmark support (monthly?)
 - [x] Show percent changes in daily updates
 - [x] trending against assets (premium feature)
-- reminder notice for credit card payments
-
-
-- Budgeting - separate from perspective
+- [x] reminder notice for credit card payments
+- [x] Budgeting - separate from perspective
+- Loan tracking
 
 Premium TODOs:
 - [x] Add save settings for ordering (accounts and daily updates)

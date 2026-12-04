@@ -1,13 +1,15 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { AccountRecord, Category } from '../../lib/types';
+import type { AccountRecord, Budget, Category } from '../../lib/types';
 import {
   createAccountRecord,
+  createBudgetLedgerEntry,
   deleteAccountRecord,
   patchAccountRecord,
   updateAccountRecord,
 } from '../../lib/api';
+import { findMatchingLedgerBudgets } from '../../lib/budgets';
 import {
   findLastCategoryForRecipient,
   findRecipientSuggestions,
@@ -24,6 +26,7 @@ interface AccountRecordFormProps {
   isCreditCard: boolean;
   records: AccountRecord[];
   categories: Category[];
+  ledgerBudgets?: Budget[];
   selectedRecord: AccountRecord | null;
   focusTrigger: number;
   onRecordCreated: (rec: AccountRecord) => void;
@@ -40,6 +43,7 @@ export function AccountRecordForm({
   isCreditCard,
   records,
   categories,
+  ledgerBudgets = [],
   selectedRecord,
   focusTrigger,
   onRecordCreated,
@@ -62,7 +66,22 @@ export function AccountRecordForm({
   const [categoryId, setCategoryId] = useState('');
   const [categoryManuallySelected, setCategoryManuallySelected] = useState(false);
   const [description, setDescription] = useState('');
+  const [skipLedger, setSkipLedger] = useState(false);
+  const [ledgerSyncWarning, setLedgerSyncWarning] = useState('');
   const [submitting, setSubmitting] = useState(false);
+
+  const matchingLedgerBudgets = useMemo(() => {
+    if (selectedRecord || ledgerBudgets.length === 0 || !dateSent.trim()) return [];
+    const parsedVal = parseAmount(amount);
+    if (isNaN(parsedVal) || parsedVal >= 0) return [];
+    return findMatchingLedgerBudgets(
+      ledgerBudgets,
+      accountId,
+      parsedVal,
+      dateSent.trim(),
+      categoryId || null
+    );
+  }, [selectedRecord, ledgerBudgets, accountId, amount, dateSent, categoryId]);
   const [formError, setFormError] = useState('');
   const [splitModalOpen, setSplitModalOpen] = useState(false);
   const [deleteTxModalOpen, setDeleteTxModalOpen] = useState(false);
@@ -91,6 +110,7 @@ export function AccountRecordForm({
     setCategoryId('');
     setCategoryManuallySelected(false);
     setDescription('');
+    setSkipLedger(false);
     setFormError('');
     setSplitModalOpen(false);
     setDeleteTxModalOpen(false);
@@ -254,9 +274,34 @@ export function AccountRecordForm({
         onClearSelection();
       } else {
         const newRecord = await createAccountRecord(token, accountId, payload);
-        // Prepend the new record and recalculate balances
+        const shouldSyncLedger = !skipLedger && matchingLedgerBudgets.length > 0;
+        const targetsToSync = matchingLedgerBudgets;
+        // Prepend the new record and reset the form immediately so a ledger sync error cannot trigger duplicate account records
         onRecordCreated(newRecord);
         resetLocalFields();
+        setLedgerSyncWarning('');
+        if (shouldSyncLedger) {
+          try {
+            await Promise.all(
+              targetsToSync.map((b) =>
+                createBudgetLedgerEntry(token, b.id, {
+                  source_account_id: accountId,
+                  category_id: newRecord.category_id ?? null,
+                  amount: newRecord.value,
+                  entry_date: newRecord.date_sent,
+                  entity: newRecord.entity,
+                  description: newRecord.description ?? '',
+                })
+              )
+            );
+          } catch (ledgerErr: unknown) {
+            setLedgerSyncWarning(
+              `Record saved to account, but failed to sync to budget ledger: ${
+                ledgerErr instanceof Error ? ledgerErr.message : 'Unknown error'
+              }`
+            );
+          }
+        }
       }
       // Move cursor focus back to Amount input box for the next new record
       setLocalFocusCounter((c) => c + 1);
@@ -284,6 +329,7 @@ export function AccountRecordForm({
         </div>
 
         {formError && <div className="alert-error mb-3">{formError}</div>}
+        {ledgerSyncWarning && <div className="warning-banner mb-3" role="alert">{ledgerSyncWarning}</div>}
         {isEditingReconciled && (
           <div className="notice-banner mb-3">
             <strong>Reconciled Record:</strong> Amount, Sent Date, Cleared Date, and Recipient are locked. Description and Category may still be edited.
@@ -479,6 +525,17 @@ export function AccountRecordForm({
                 ? 'Apply Change'
                 : 'Add Record'}
             </button>
+            {!selectedRecordId && matchingLedgerBudgets.length > 0 && (
+              <label className="uncategorized-toggle" htmlFor="record-skip-ledger">
+                <input
+                  id="record-skip-ledger"
+                  type="checkbox"
+                  checked={skipLedger}
+                  onChange={(e) => setSkipLedger(e.target.checked)}
+                />
+                <span>Skip ledger ({matchingLedgerBudgets.map((b) => b.name).join(', ')})</span>
+              </label>
+            )}
             {selectedRecordId && !isEditingReconciled && (
               <button
                 type="button"

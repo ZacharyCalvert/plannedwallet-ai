@@ -1,7 +1,7 @@
 'use client';
 
 import type { Dispatch, SetStateAction } from 'react';
-import { Account, Category, RecurringTransaction } from '../lib/types';
+import { Account, Budget, Category, RecurringTransaction } from '../lib/types';
 import { AccountDetail } from './AccountDetail';
 import { SnapshotAccountDetail } from './SnapshotAccountDetail';
 import { AssetAccountDetail } from './AssetAccountDetail';
@@ -23,6 +23,7 @@ export interface AccountRouteViewProps {
   showPinToggle?: boolean;
   isPinned?: boolean;
   onTogglePin?: () => void;
+  ledgerBudgets?: Budget[];
 }
 
 export function AccountRouteView({
@@ -42,6 +43,7 @@ export function AccountRouteView({
   showPinToggle = false,
   isPinned = false,
   onTogglePin,
+  ledgerBudgets = [],
 }: AccountRouteViewProps) {
   const account = accounts.find((a) => a.id === accountId);
 
@@ -118,6 +120,7 @@ export function AccountRouteView({
       showPinToggle={showPinToggle}
       isPinned={isPinned}
       onTogglePin={onTogglePin}
+      ledgerBudgets={ledgerBudgets}
     />
   );
 }

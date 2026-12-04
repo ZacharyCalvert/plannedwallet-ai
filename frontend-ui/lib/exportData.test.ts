@@ -2,10 +2,13 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildAccountCsvFilename,
+  buildAccountNameMap,
   buildAccountZipFilename,
+  buildBudgetLedgerCsvFilename,
   buildSnapshotFlowsCsvFilename,
   csvEscapeCell,
   formatAssetStoresCsv,
+  formatBudgetLedgerCsv,
   formatCheckingRecordsCsv,
   formatSnapshotFlowsCsv,
   formatSnapshotsCsv,
@@ -17,6 +20,8 @@ import type {
   AccountSnapshotFlow,
   AssetStore,
   AssetStoreRecord,
+  Budget,
+  BudgetLedgerEntry,
 } from './types.ts';
 
 describe('Data Export CSV Helpers', () => {
@@ -158,5 +163,84 @@ describe('Data Export CSV Helpers', () => {
     const lines = csv.trim().split('\n');
     assert.strictEqual(lines[0], 'store_label,store_description,asset_label,record_date,quantity,latest_unit_value,latest_total_value');
     assert.strictEqual(lines[1], 'Home Safe,Physical bullion,Gold,2026-11-05,2,2500,5000');
+  });
+
+  it('formats budget ledger entries CSV chronologically with resolved account and category names', () => {
+    const accounts: Account[] = [
+      {
+        id: 'a1',
+        admin_id: 'u1',
+        name: 'Everyday Checking',
+        type: 'checking',
+        description: '',
+        created_at: '',
+        updated_at: '',
+      },
+    ];
+    const entries: BudgetLedgerEntry[] = [
+      {
+        id: 'e2',
+        budget_id: 'b1',
+        source_account_id: null,
+        category_id: null,
+        amount: 40,
+        entry_date: '2026-11-12',
+        entity: 'Electric Bill Savings',
+        description: 'Under budget credit, bonus',
+        created_at: 'c2',
+        updated_at: 'u2',
+      },
+      {
+        id: 'e1',
+        budget_id: 'b1',
+        source_account_id: 'a1',
+        category_id: 'c1',
+        amount: -32.75,
+        entry_date: '2026-11-10',
+        entity: 'Corner Grocery #10482',
+        description: 'Weekly staples',
+        created_at: 'c1',
+        updated_at: 'u1',
+      },
+    ];
+    const csv = formatBudgetLedgerCsv(
+      entries,
+      buildAccountNameMap(accounts),
+      new Map([['c1', 'Groceries']])
+    );
+    const lines = csv.trim().split('\n');
+    assert.strictEqual(
+      lines[0],
+      'entry_date,amount,entity,source_account,category,description,created_at,updated_at'
+    );
+    assert.strictEqual(
+      lines[1],
+      '2026-11-10,-32.75,Corner Grocery #10482,Everyday Checking,Groceries,Weekly staples,c1,u1'
+    );
+    assert.strictEqual(
+      lines[2],
+      '2026-11-12,40,Electric Bill Savings,,,"Under budget credit, bonus",c2,u2'
+    );
+
+    const b1: Budget = {
+      id: '44444444-4444-4444-4444-444444444444',
+      user_id: 'u1',
+      name: 'Daily Ledger',
+      description: '',
+      budget_type: 'ledger',
+      daily_spend_limit: 80,
+      start_date: '2026-11-01',
+      account_ids: ['a1'],
+      excluded_category_ids: [],
+      created_at: '',
+      updated_at: '',
+    };
+    const b2: Budget = { ...b1, id: '55555555-5555-5555-5555-555555555555' };
+    const used = new Set<string>();
+    assert.strictEqual(buildBudgetLedgerCsvFilename(b1, used), 'budget_ledger_Daily_Ledger.csv');
+    assert.strictEqual(
+      buildBudgetLedgerCsvFilename(b2, used),
+      'budget_ledger_Daily_Ledger_555555.csv'
+    );
   });
 });

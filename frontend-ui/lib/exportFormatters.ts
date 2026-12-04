@@ -5,6 +5,8 @@ import type {
   AccountSnapshotFlow,
   AssetStore,
   AssetStoreRecord,
+  Budget,
+  BudgetLedgerEntry,
   Category,
 } from './types.ts';
 
@@ -78,6 +80,19 @@ export function buildSnapshotFlowsCsvFilename(account: Account, usedNames?: Set<
  */
 export function buildAccountZipFilename(account: Account): string {
   return `${sanitizeExportFilename(account.name)}.zip`;
+}
+
+/**
+ * Generates a unique CSV filename for a Budget by Ledger export.
+ */
+export function buildBudgetLedgerCsvFilename(budget: Budget, usedNames?: Set<string>): string {
+  const base = sanitizeExportFilename(budget.name);
+  let candidate = `budget_ledger_${base}.csv`;
+  if (usedNames && usedNames.has(candidate.toLowerCase())) {
+    candidate = `budget_ledger_${base}_${budget.id.slice(0, 6)}.csv`;
+  }
+  usedNames?.add(candidate.toLowerCase());
+  return candidate;
 }
 
 /**
@@ -186,6 +201,50 @@ export function formatAssetStoresCsv(
     }
   }
   return buildCsv(headers, rows);
+}
+
+/**
+ * Formats Budget by Ledger entries chronologically into CSV.
+ */
+export function formatBudgetLedgerCsv(
+  entries: BudgetLedgerEntry[],
+  accountMap: Map<string, string>,
+  categoryMap: Map<string, string>
+): string {
+  const sorted = [...entries].sort((a, b) => {
+    const cmp = a.entry_date.localeCompare(b.entry_date);
+    if (cmp !== 0) return cmp;
+    return (a.created_at || '').localeCompare(b.created_at || '');
+  });
+  const headers = [
+    'entry_date',
+    'amount',
+    'entity',
+    'source_account',
+    'category',
+    'description',
+    'created_at',
+    'updated_at',
+  ];
+  const rows = sorted.map((e) => [
+    e.entry_date,
+    e.amount,
+    e.entity ?? '',
+    e.source_account_id ? (accountMap.get(e.source_account_id) ?? '') : '',
+    e.category_id ? (categoryMap.get(e.category_id) ?? '') : '',
+    e.description ?? '',
+    e.created_at,
+    e.updated_at,
+  ]);
+  return buildCsv(headers, rows);
+}
+
+export function buildAccountNameMap(accounts: Account[]): Map<string, string> {
+  const map = new Map<string, string>();
+  for (const acc of accounts) {
+    map.set(acc.id, acc.name);
+  }
+  return map;
 }
 
 export function buildCategoryNameMap(categories: Category[]): Map<string, string> {

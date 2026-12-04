@@ -4,21 +4,26 @@ import {
   fetchAccountSnapshots,
   fetchAssetStoreRecords,
   fetchAssetStores,
+  fetchBudgetLedgerEntries,
+  fetchBudgets,
   fetchCategories,
 } from './api';
 import {
   buildAccountCsvFilename,
+  buildAccountNameMap,
   buildAccountZipFilename,
+  buildBudgetLedgerCsvFilename,
   buildCategoryNameMap,
   buildSnapshotFlowsCsvFilename,
   formatAssetStoresCsv,
+  formatBudgetLedgerCsv,
   formatCheckingRecordsCsv,
   formatSnapshotFlowsCsv,
   formatSnapshotsCsv,
   sanitizeExportFilename,
 } from './exportFormatters';
 import { isJwtSubscriber } from './tokenRefresh';
-import type { Account, AssetStoreRecord, Category } from './types';
+import type { Account, AssetStoreRecord, Budget, Category } from './types';
 import { createZipArchive, ZipEntry } from './zip';
 
 /**
@@ -115,14 +120,42 @@ export async function downloadAccountCsv(token: string, account: Account): Promi
 }
 
 /**
+ * Downloads all entries for a single Budget by Ledger as a CSV file.
+ */
+export async function downloadBudgetLedgerCsv(
+  token: string,
+  budget: Budget,
+  accounts: Account[],
+  preloadedCategories?: Category[]
+): Promise<void> {
+  const [entries, categories] = await Promise.all([
+    fetchBudgetLedgerEntries(token, budget.id),
+    preloadedCategories ? Promise.resolve(preloadedCategories) : fetchCategories(token),
+  ]);
+  const csv = formatBudgetLedgerCsv(
+    entries,
+    buildAccountNameMap(accounts),
+    buildCategoryNameMap(categories)
+  );
+  triggerBrowserDownload(
+    new Blob([csv], { type: 'text/csv;charset=utf-8' }),
+    buildBudgetLedgerCsvFilename(budget)
+  );
+}
+
+/**
  * Downloads a ZIP archive containing CSV files for all accounts (including snapshot/asset cash flows
- * when the user is a premium subscriber and an account has cash flows recorded).
+ * when the user is a premium subscriber and an account has cash flows recorded) and all Budget by
+ * Ledger entries.
  */
 export async function downloadAllAccountsZip(
   token: string,
   accounts: Account[]
 ): Promise<void> {
-  const categories = await fetchCategories(token);
+  const [categories, budgets] = await Promise.all([
+    fetchCategories(token),
+    fetchBudgets(token),
+  ]);
   const subscriber = isJwtSubscriber(token);
   const usedNames = new Set<string>();
   const entryGroups = await Promise.all(
@@ -149,7 +182,21 @@ export async function downloadAllAccountsZip(
       return [{ filename, data: csv }];
     })
   );
-  const entries = entryGroups.flat();
+
+  const accountMap = buildAccountNameMap(accounts);
+  const categoryMap = buildCategoryNameMap(categories);
+  const ledgerBudgets = budgets.filter((b) => b.budget_type === 'ledger');
+  const ledgerEntries = await Promise.all(
+    ledgerBudgets.map(async (budget): Promise<ZipEntry> => {
+      const budgetRows = await fetchBudgetLedgerEntries(token, budget.id);
+      return {
+        filename: buildBudgetLedgerCsvFilename(budget, usedNames),
+        data: formatBudgetLedgerCsv(budgetRows, accountMap, categoryMap),
+      };
+    })
+  );
+
+  const entries = [...entryGroups.flat(), ...ledgerEntries];
   const dateSuffix = new Date().toISOString().slice(0, 10);
   downloadZipEntries(entries, `planned-wallet-export-${dateSuffix}.zip`);
 }

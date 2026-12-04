@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import type { BudgetDailyPoint } from '../../lib/budgets';
-import { formatCurrency } from '../../lib/formatters';
+import { formatCurrency, formatYAxisCurrency } from '../../lib/formatters';
 
 interface BudgetSavingsChartProps {
   points: BudgetDailyPoint[];
@@ -37,6 +37,12 @@ export function BudgetSavingsChart({ points }: BudgetSavingsChartProps) {
   const toY = (val: number) => top + ((padMax - val) / padRange) * plotH;
 
   const zeroY = toY(0);
+  const topLabelY = top + 10;
+  const bottomLabelY = height - bottom;
+  const showTopLabel = Math.abs(zeroY - topLabelY) >= 16;
+  const showBottomLabel = Math.abs(bottomLabelY - zeroY) >= 16;
+  const colWidth = plotW / Math.max(1, chartValues.length - 1);
+
   const pathD = chartValues
     .map((val, i) => `${i === 0 ? 'M' : 'L'} ${toX(i).toFixed(1)} ${toY(val).toFixed(1)}`)
     .join(' ');
@@ -47,10 +53,14 @@ export function BudgetSavingsChart({ points }: BudgetSavingsChartProps) {
 
   return (
     <div style={{ width: '100%' }}>
-      <div style={{ minHeight: '1.5rem', marginBottom: '0.25rem', fontSize: '0.88rem', color: 'var(--text-muted)' }}>
+      <div style={{ minHeight: '1.5rem', marginBottom: '0.25rem', fontSize: '0.88rem', color: 'var(--muted)' }}>
         {hoveredPoint ? (
           <span>
-            <strong>{hoveredPoint.date}</strong> &middot; Spent {formatCurrency(-hoveredPoint.spend)} &middot; Day{' '}
+            <strong>{hoveredPoint.date}</strong> &middot;{' '}
+            {hoveredPoint.spend >= 0
+              ? `Spent ${formatCurrency(hoveredPoint.spend)}`
+              : `Net Credit +${formatCurrency(Math.abs(hoveredPoint.spend))}`}{' '}
+            &middot; Day{' '}
             <span style={{ color: hoveredPoint.dailyDelta >= 0 ? '#15803d' : '#dc2626', fontWeight: 600 }}>
               {hoveredPoint.dailyDelta >= 0 ? '+' : ''}
               {formatCurrency(hoveredPoint.dailyDelta)}
@@ -70,39 +80,63 @@ export function BudgetSavingsChart({ points }: BudgetSavingsChartProps) {
         style={{ width: '100%', height: 'auto', display: 'block' }}
         role="img"
         aria-label="Cumulative spend saved starting from $0"
+        onMouseLeave={() => setHoveredIdx(null)}
       >
         <line x1={left} y1={zeroY} x2={width - right} y2={zeroY} stroke="#94a3b8" strokeDasharray="4 4" strokeWidth={1} />
-        <text x={left - 8} y={top + 10} textAnchor="end" fontSize={11} fill="#64748b">
-          {formatCurrency(padMax)}
-        </text>
+        {showTopLabel && (
+          <text x={left - 8} y={topLabelY} textAnchor="end" fontSize={11} fill="#64748b">
+            {formatYAxisCurrency(padMax)}
+          </text>
+        )}
         <text x={left - 8} y={zeroY + 4} textAnchor="end" fontSize={11} fill="#475569" fontWeight={600}>
           $0
         </text>
-        <text x={left - 8} y={height - bottom} textAnchor="end" fontSize={11} fill="#64748b">
-          {formatCurrency(padMin)}
-        </text>
+        {showBottomLabel && (
+          <text x={left - 8} y={bottomLabelY} textAnchor="end" fontSize={11} fill="#64748b">
+            {formatYAxisCurrency(padMin)}
+          </text>
+        )}
 
         <path d={pathD} fill="none" stroke={lineColor} strokeWidth={2.5} strokeLinejoin="round" />
 
-        {chartValues.map((val, idx) => (
-          <circle
-            key={idx}
-            cx={toX(idx)}
-            cy={toY(val)}
-            r={hoveredIdx === idx ? 5 : points.length <= 31 ? 3 : 1.5}
-            fill={val >= 0 ? '#15803d' : '#dc2626'}
-            onMouseEnter={() => setHoveredIdx(idx)}
-            onMouseLeave={() => setHoveredIdx(null)}
-            style={{ cursor: idx > 0 ? 'pointer' : 'default' }}
-          />
-        ))}
+        {chartValues.map((val, idx) => {
+          const rectX = Math.max(left, toX(idx) - colWidth / 2);
+          const rectRight = Math.min(width - right, toX(idx) + colWidth / 2);
+          const rectW = Math.max(2, rectRight - rectX);
+          return (
+            <g key={idx}>
+              {idx > 0 && (
+                <rect
+                  x={rectX}
+                  y={top}
+                  width={rectW}
+                  height={plotH}
+                  fill="transparent"
+                  onMouseEnter={() => setHoveredIdx(idx)}
+                  style={{ cursor: 'pointer' }}
+                />
+              )}
+              {(points.length <= 31 || hoveredIdx === idx) && (
+                <circle
+                  cx={toX(idx)}
+                  cy={toY(val)}
+                  r={hoveredIdx === idx ? 5 : 3}
+                  fill={val >= 0 ? '#15803d' : '#dc2626'}
+                  style={{ pointerEvents: 'none' }}
+                />
+              )}
+            </g>
+          );
+        })}
 
         <text x={left} y={height - 8} textAnchor="start" fontSize={11} fill="#64748b">
           {points[0].date}
         </text>
-        <text x={width - right} y={height - 8} textAnchor="end" fontSize={11} fill="#64748b">
-          {points[points.length - 1].date}
-        </text>
+        {points.length > 1 && (
+          <text x={width - right} y={height - 8} textAnchor="end" fontSize={11} fill="#64748b">
+            {points[points.length - 1].date}
+          </text>
+        )}
       </svg>
     </div>
   );
