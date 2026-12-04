@@ -34,6 +34,10 @@ export function resolveInitialUnauthView(input: ResolveInitialUnauthViewInput): 
   return 'intro';
 }
 
+export function shouldShowLoginBookmarkHint(hasSkipIntroFlag: boolean): boolean {
+  return !hasSkipIntroFlag;
+}
+
 export function readSkipIntroFlag(): boolean {
   if (typeof window === 'undefined') return false;
   try {

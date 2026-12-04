@@ -80,9 +80,22 @@ export function AccountCategoryPieChart({
   const [hoveredKey, setHoveredKey] = useState<string | null>(null);
   const [disabledKeys, setDisabledKeys] = useState<Set<string>>(() => new Set());
 
+  const summaryWithUncategorized = useMemo(
+    () => computeCategoryPieData(records, categories, effectiveRange, true),
+    [records, categories, effectiveRange]
+  );
+
+  const hasUncategorizedSpend = useMemo(
+    () => summaryWithUncategorized.slices.some((s) => s.categoryId === null),
+    [summaryWithUncategorized]
+  );
+
   const allSummary = useMemo(
-    () => computeCategoryPieData(records, categories, effectiveRange, includeUncategorized),
-    [records, categories, effectiveRange, includeUncategorized]
+    () =>
+      includeUncategorized
+        ? summaryWithUncategorized
+        : computeCategoryPieData(records, categories, effectiveRange, false),
+    [records, categories, effectiveRange, includeUncategorized, summaryWithUncategorized]
   );
 
   const activeSummary = useMemo(
@@ -126,36 +139,40 @@ export function AccountCategoryPieChart({
               'Breakdown of negative (spending) transactions by category — click a row to hide or show it'}
           </p>
         </div>
-        <div className="expense-controls-right">
-          <label className="uncategorized-toggle">
-            <input
-              type="checkbox"
-              checked={includeUncategorized}
-              onChange={(e) => {
-                setHoveredKey(null);
-                setIncludeUncategorized(e.target.checked);
-              }}
-            />
-            <span>Include uncategorized spend</span>
-          </label>
-          {!hideRangeFilter && (
-            <div className="graph-range-pills" role="group" aria-label="Expense timeframe filter">
-              {RANGE_OPTIONS.map((opt) => (
-                <button
-                  key={opt.value}
-                  type="button"
-                  className={`pill-btn ${rangeFilter === opt.value ? 'active' : ''}`}
-                  onClick={() => {
+        {(hasUncategorizedSpend || !hideRangeFilter) && (
+          <div className="expense-controls-right">
+            {hasUncategorizedSpend && (
+              <label className="uncategorized-toggle">
+                <input
+                  type="checkbox"
+                  checked={includeUncategorized}
+                  onChange={(e) => {
                     setHoveredKey(null);
-                    setRangeFilter(opt.value);
+                    setIncludeUncategorized(e.target.checked);
                   }}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
+                />
+                <span>Include uncategorized spend</span>
+              </label>
+            )}
+            {!hideRangeFilter && (
+              <div className="graph-range-pills" role="group" aria-label="Expense timeframe filter">
+                {RANGE_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    className={`pill-btn ${rangeFilter === opt.value ? 'active' : ''}`}
+                    onClick={() => {
+                      setHoveredKey(null);
+                      setRangeFilter(opt.value);
+                    }}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {allSummary.slices.length === 0 ? (

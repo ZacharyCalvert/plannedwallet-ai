@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { resolveInitialUnauthView } from './introBypass.ts';
+import { resolveInitialUnauthView, shouldShowLoginBookmarkHint } from './introBypass.ts';
 
 test('shows intro for first-time visitor with bare URL and no storage flag', () => {
   assert.equal(
@@ -54,4 +54,9 @@ test('stays on signin when a session expiration or deletion notice is present', 
     resolveInitialUnauthView({ search: '', hasSkipIntroFlag: false, hasSessionNotice: true }),
     'signin'
   );
+});
+
+test('hides login bookmark hint once localStorage skip-intro flag is set', () => {
+  assert.equal(shouldShowLoginBookmarkHint(false), true);
+  assert.equal(shouldShowLoginBookmarkHint(true), false);
 });

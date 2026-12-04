@@ -21,7 +21,7 @@ const ACCOUNT_TYPE_PREVIEWS: AccountTypePreview[] = [
     badgeLabel: 'Savings',
     sampleName: 'Emergency Reserve',
     sampleValue: '$18,500.00',
-    summary: 'Dedicated cash reserves, sinking funds, and earmarked goals tracked alongside daily cash flow.',
+    summary: 'Dedicated cash reserves and sinking funds tracked alongside your daily cash flow.',
   },
   {
     slug: 'credit-card',
@@ -42,7 +42,7 @@ const ACCOUNT_TYPE_PREVIEWS: AccountTypePreview[] = [
     badgeLabel: 'Snapshot',
     sampleName: 'Brokerage Snapshot',
     sampleValue: '$94,300.00',
-    summary: 'Point-in-time investment valuations over time with optional cash-flow deposits and net gain/loss.',
+    summary: 'Point-in-time brokerage or retirement valuations tracked cleanly over time.',
   },
   {
     slug: 'asset',

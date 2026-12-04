@@ -12,31 +12,16 @@ import { AccountCategoryPieChart } from '../AccountCategoryPieChart';
 import { AssetTrendGraph } from '../AssetTrendGraph';
 import { LoanTrendTab } from '../loan/LoanTrendTab';
 import { IntroAccountTypesShowcase } from './IntroAccountTypesShowcase';
+import {
+  IntroCapabilitiesAndSecurity,
+  IntroHiddenCostSection,
+} from './IntroPrivacyManifesto';
 
 interface IntroPageProps {
   onGetStarted: () => void;
   onLogin: () => void;
   readOnly?: boolean;
 }
-
-const VALUE_PILLARS = [
-  {
-    title: 'No Bank Logins Required',
-    body: 'Never hand over third-party banking passwords or fragile aggregator tokens. Enter records manually or upload bank CSV exports on your schedule.',
-  },
-  {
-    title: 'Built-In Security & Privacy',
-    body: 'Protected by TOTP multi-factor authentication, 12-word recovery phrases, 15-minute inactivity lock, and zero tracking cookies.',
-  },
-  {
-    title: 'Perspectives, Budgets & Reminders',
-    body: 'Combine accounts into unified Perspectives with $0 runway projections, track Spend or Ledger Budgets, earmark upcoming bills, and get due-date alerts.',
-  },
-  {
-    title: '100% Data Ownership',
-    body: 'Download any single account as CSV or export your entire financial history as a structured ZIP archive anytime with one click.',
-  },
-];
 
 export function IntroPage({ onGetStarted, onLogin, readOnly = false }: IntroPageProps) {
   const categoryDemo = useMemo(() => buildIntroCategoryDemoData(), []);
@@ -63,12 +48,12 @@ export function IntroPage({ onGetStarted, onLogin, readOnly = false }: IntroPage
             <span>Planned Wallet &middot; Personal Finance Workspace</span>
           </div>
           <h1 className="intro-hero-title">
-            Track Every Account, Loan, Budget, and Asset—Without Sharing Bank Passwords.
+            Your Financial Ledger Is a Biography of Your Life. Keep It Yours.
           </h1>
           <p className="intro-hero-subtitle">
-            Planned Wallet gives you a private, structured financial command center for checking,
-            savings, credit cards, loans, investment snapshots, and crypto holdings—all under your
-            direct control.
+            Planned Wallet is a zero-AI personal wealth and financial operations platform. Your net
+            worth, spending habits, and cash-flow runway belong exclusively to you—no tracking
+            cookies, no AI observations, no ad networks, and no dynamic pricing engines.
           </p>
           <div className="intro-cta-row">
             {!readOnly && (
@@ -81,15 +66,19 @@ export function IntroPage({ onGetStarted, onLogin, readOnly = false }: IntroPage
             </button>
           </div>
           <div className="intro-trust-strip" aria-label="Key product highlights">
+            <span>Zero AI Ingestion</span>
+            <span>Zero Tracking Cookies</span>
             <span>Zero Bank Logins</span>
-            <span>Zero Cookies</span>
-            <span>MFA + Recovery Phrase</span>
+            <span>Mandatory MFA + Recovery</span>
             <span>One-Click CSV / ZIP Export</span>
           </div>
         </div>
       </section>
 
       <div className="intro-content">
+        {/* Why Zero-AI Matters */}
+        <IntroHiddenCostSection />
+
         {/* Account Types */}
         <IntroAccountTypesShowcase />
 
@@ -177,7 +166,7 @@ export function IntroPage({ onGetStarted, onLogin, readOnly = false }: IntroPage
                   </div>
                   <p className="text-muted">
                     Track holdings across storage locations and update unit valuations to graph
-                    portfolio worth and net gain/loss over time.
+                    combined portfolio worth over time.
                   </p>
                 </div>
                 <span className="intro-demo-pill">Sample Data &middot; BTC &amp; ETH</span>
@@ -211,33 +200,22 @@ export function IntroPage({ onGetStarted, onLogin, readOnly = false }: IntroPage
                   </div>
                 </div>
               </div>
-              <AssetTrendGraph points={cryptoDemo.points} flows={cryptoDemo.flows} />
+              <AssetTrendGraph points={cryptoDemo.points} />
             </article>
           </div>
         </section>
 
-        {/* Why Adopt */}
-        <section className="intro-section" aria-labelledby="intro-why-heading">
-          <div className="intro-section-header">
-            <span className="intro-eyebrow">Why Planned Wallet</span>
-            <h2 id="intro-why-heading">Designed for Clarity, Discipline, and Privacy</h2>
-          </div>
-          <div className="intro-pillars-grid">
-            {VALUE_PILLARS.map((pillar) => (
-              <div key={pillar.title} className="card intro-pillar-card">
-                <h3>{pillar.title}</h3>
-                <p>{pillar.body}</p>
-              </div>
-            ))}
-          </div>
-        </section>
+        {/* Capabilities & Defense-in-Depth Security */}
+        <IntroCapabilitiesAndSecurity />
 
         {/* Bottom CTA */}
         <section className="intro-bottom-cta" aria-labelledby="intro-bottom-cta-heading">
-          <h2 id="intro-bottom-cta-heading">Ready to Take Ownership of Your Numbers?</h2>
+          <h2 id="intro-bottom-cta-heading">
+            Your Financial Overview Doesn&apos;t Need to Train Someone Else&apos;s Model.
+          </h2>
           <p>
-            Create your free account in minutes—or sign straight in if you already track with
-            Planned Wallet.
+            Get deterministic clarity, hardened security defaults, and complete ownership of your
+            financial records—with zero AI ingestion and zero vendor lock-in.
           </p>
           <div className="intro-cta-row">
             {!readOnly && (

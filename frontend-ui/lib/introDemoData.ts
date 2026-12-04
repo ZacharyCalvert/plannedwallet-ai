@@ -1,6 +1,5 @@
 import type {
   AccountRecord,
-  AccountSnapshotFlow,
   AssetAccountTrendPoint,
   Category,
   LoanDetails,
@@ -21,7 +20,6 @@ export interface IntroCryptoDemoData {
   holdings: IntroCryptoHolding[];
   totalValue: number;
   points: AssetAccountTrendPoint[];
-  flows: AccountSnapshotFlow[];
 }
 
 export interface IntroCategoryDemoData {
@@ -154,7 +152,7 @@ export function buildIntroLoanDemoData(todayIso?: string): IntroLoanDemoData {
 
 /**
  * Generates a fictional crypto asset account holding Bitcoin (BTC) and Ethereum (ETH)
- * with dynamic quantity * unit-price valuation history and deposit cash flows.
+ * with dynamic quantity * unit-price valuation history.
  */
 export function buildIntroCryptoDemoData(todayIso?: string): IntroCryptoDemoData {
   const today = todayIso || getLocalTodayIso();
@@ -181,25 +179,6 @@ export function buildIntroCryptoDemoData(todayIso?: string): IntroCryptoDemoData
       total_value: roundCents(btcQty * btcPrice + ethQty * ethPrice),
     })
   );
-
-  const flowSpecs: Array<[number, number, string]> = [
-    [165, 22740, 'Initial Bitcoin & Ethereum allocation'],
-    [120, 5607, 'Additional BTC & ETH purchase'],
-    [60, 7235, 'Quarterly digital asset contribution'],
-  ];
-
-  const flows: AccountSnapshotFlow[] = flowSpecs.map(([daysAgo, amount, description], idx) => {
-    const date = shiftIsoDays(today, -daysAgo);
-    return {
-      id: `demo-crypto-flow-${idx + 1}`,
-      account_id: 'demo-crypto',
-      amount,
-      flow_date: date,
-      description,
-      created_at: `${date}T12:00:00Z`,
-      updated_at: `${date}T12:00:00Z`,
-    };
-  });
 
   const latest = timeline[timeline.length - 1];
   const btcTotal = roundCents(latest[1] * latest[2]);
@@ -228,6 +207,5 @@ export function buildIntroCryptoDemoData(todayIso?: string): IntroCryptoDemoData
     holdings,
     totalValue: roundCents(btcTotal + ethTotal),
     points,
-    flows,
   };
 }

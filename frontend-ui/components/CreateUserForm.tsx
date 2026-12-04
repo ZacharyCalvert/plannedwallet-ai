@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { fetchCaptcha, registerUser } from '../lib/api';
+import { markSkipIntroFlag } from '../lib/introBypass';
 import { clampPasswordToMaxBytes, MAX_PASSWORD_BYTES, utf8ByteLength } from '../lib/passwordLimit';
 import { UserRegistrationResponse } from '../lib/types';
 import { RecoveryPhraseSetup } from './RecoveryPhraseSetup';
@@ -176,6 +177,7 @@ function useRegistration() {
         captchaId,
         captchaSolution.trim()
       );
+      markSkipIntroFlag();
       setRegData(res);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Registration failed');

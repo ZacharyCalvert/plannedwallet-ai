@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { readSkipIntroFlag, shouldShowLoginBookmarkHint } from '../lib/introBypass';
 import { SignInForm } from './SignInForm';
 import { CreateUserForm } from './CreateUserForm';
 import { RecoverAccountForm } from './RecoverAccountForm';
@@ -31,6 +32,7 @@ export function AuthCenter({
   }, [initialTab]);
 
   const activeTab = readOnly ? 'signin' : tab;
+  const showBookmarkHint = shouldShowLoginBookmarkHint(readSkipIntroFlag());
 
   const selectTab = (next: 'signin' | 'create') => {
     setTab(next);
@@ -88,9 +90,11 @@ export function AuthCenter({
                   Explore Product Overview
                 </button>
               </div>
-              <div className="auth-bookmark-hint">
-                Bookmark <code>/?view=login</code> to open Sign In directly on any device.
-              </div>
+              {showBookmarkHint && (
+                <div className="auth-bookmark-hint">
+                  Bookmark <code>/?view=login</code> to open Sign In directly on any device.
+                </div>
+              )}
             </div>
           )}
         </div>

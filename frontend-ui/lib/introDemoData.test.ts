@@ -34,5 +34,4 @@ test('buildIntroCryptoDemoData generates Bitcoin and Ethereum holdings matching 
   const latestPoint = demo.points[demo.points.length - 1];
   assert.equal(latestPoint.date, '2026-12-04');
   assert.equal(latestPoint.total_value, demo.totalValue);
-  assert.equal(demo.flows.length, 3);
 });
