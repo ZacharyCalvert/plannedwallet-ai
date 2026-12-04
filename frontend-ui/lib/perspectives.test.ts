@@ -139,4 +139,11 @@ describe('Perspective Calculations Helpers', () => {
       assert.ok(labels[i].x - labels[i - 1].x >= 85);
     }
   });
+
+  it('anchors runway start date at the latest known trend date when future-dated points exist', async () => {
+    const { resolveRunwayStartDate } = await import('./perspectives.ts');
+    assert.equal(resolveRunwayStartDate(['2026-11-05', '2026-12-01'], '2026-12-04'), '2026-12-04');
+    assert.equal(resolveRunwayStartDate(['2026-11-05', '2027-01-01'], '2026-12-04'), '2027-01-01');
+    assert.equal(resolveRunwayStartDate([], '2026-12-04'), '2026-12-04');
+  });
 });

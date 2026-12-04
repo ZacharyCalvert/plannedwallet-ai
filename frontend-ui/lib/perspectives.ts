@@ -138,6 +138,22 @@ function advanceNextDueDateIso(
  * Restores today's earmarked reserve into the runway starting balance for any earmarked bills
  * disabled in What-If mode when server-side currentTotalValue already has show_earmarks applied.
  */
+/**
+ * Resolves the starting ISO date for the runway projection so it never begins
+ * earlier than the latest known balance point on the trend chart (or today).
+ */
+export function resolveRunwayStartDate(
+  knownDates: ReadonlyArray<string>,
+  todayIso: string = getTodayIsoDate()
+): string {
+  let latest = todayIso;
+  for (const raw of knownDates) {
+    const iso = raw.slice(0, 10);
+    if (iso > latest) latest = iso;
+  }
+  return latest;
+}
+
 export function computeEffectiveRunwayStartBalance(
   currentTotalValue: number,
   recurringTxs: RecurringTransaction[],

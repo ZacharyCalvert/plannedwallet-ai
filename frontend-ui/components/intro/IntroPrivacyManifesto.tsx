@@ -21,7 +21,7 @@ const AI_EXPOSURE_RISKS = [
 const PLATFORM_HIGHLIGHTS = [
   {
     title: 'Unified Perspectives & Runway Forecasting',
-    body: 'Combine checking, savings, credit card, snapshot, or asset accounts into unified net-worth views with interactive daily, weekly, monthly, or yearly windows and $0 runway projections.',
+    body: 'Combine checking, savings, credit card, loan, snapshot, or asset accounts into unified net-worth views with interactive daily, weekly, monthly, or yearly windows and $0 runway projections.',
   },
   {
     title: 'Spend & Ledger Budgets',

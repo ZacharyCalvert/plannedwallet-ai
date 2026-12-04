@@ -206,10 +206,23 @@ def test_loan_access_control_and_account_type_isolation(api_context: APIRequestC
     non_loan = api_context.get(f"/api/v1/accounts/{checking['id']}/loan-records", headers=owner_headers)
     assert non_loan.status == 400 and non_loan.json()["error"] == "INVALID_ACCOUNT_TYPE"
 
-    # Perspectives, budgets, checking records, and snapshots reject loan accounts
+    # Perspectives accept loan accounts and report remaining principal as negative values
+    dep_res = api_context.post(
+        f"/api/v1/accounts/{checking['id']}/records",
+        data={"value": 30000.0, "date_sent": "2024-09-01", "entity": "Initial Deposit"},
+        headers=owner_headers,
+    )
+    assert dep_res.status == 201, dep_res.text()
+    rec_res = api_context.post(
+        f"/api/v1/accounts/{loan_id}/loan-records",
+        data={"payment_date": "2024-10-01", "payment_amount": 350.0, "principal_remaining": 17750.0},
+        headers=owner_headers,
+    )
+    assert rec_res.status == 201, rec_res.text()
+
     persp = api_context.post(
         "/api/v1/perspectives",
-        data={"name": "Overview", "description": "Net worth"},
+        data={"name": "Overview", "description": "Net worth", "account_ids": [checking["id"]]},
         headers=owner_headers,
     ).json()
     link_res = api_context.post(
@@ -217,8 +230,24 @@ def test_loan_access_control_and_account_type_isolation(api_context: APIRequestC
         data={"account_id": loan_id},
         headers=owner_headers,
     )
-    assert link_res.status == 400 and link_res.json()["error"] == "INVALID_ACCOUNT_TYPE"
+    assert link_res.status in (200, 201), link_res.text()
 
+    view_res = api_context.get(
+        f"/api/v1/perspectives/{persp['id']}/view",
+        headers=owner_headers,
+    )
+    assert view_res.status == 200, view_res.text()
+    view_body = view_res.json()
+    # 30000 checking - 17750 remaining loan principal = 12250
+    assert view_body["current_total_value"] == 12250.0
+    trend = view_body["trend"]
+    assert len(trend) == 2
+    assert trend[0]["date"] == "2024-09-01" and trend[0]["total_value"] == 12000.0
+    assert trend[0]["account_values"][loan_id] == -18000.0
+    assert trend[1]["date"] == "2024-10-01" and trend[1]["total_value"] == 12250.0
+    assert trend[1]["account_values"][loan_id] == -17750.0
+
+    # Budgets, checking records, and snapshots still reject loan accounts
     budget_res = api_context.post(
         "/api/v1/budgets",
         data={"name": "Daily", "daily_spend_limit": 50, "account_ids": [loan_id], "excluded_category_ids": []},

@@ -139,14 +139,26 @@ func TestController_LoanCreatePatchAlertAndRecords(t *testing.T) {
 		t.Fatalf("expected tracking baseline cleared, got %+v", patched.LoanDetails)
 	}
 
-	// Perspectives & Budgets reject loan accounts
+	// Perspectives accept loan accounts and report remaining principal as negative values
 	p, err := ctrl.CreatePerspective(ctx, ownerID, models.PerspectiveCreateRequest{Name: "Net Worth"})
 	if err != nil {
 		t.Fatalf("CreatePerspective failed: %v", err)
 	}
-	err = ctrl.LinkPerspectiveAccount(ctx, ownerID, p.ID, loan.ID)
-	assertAlertAppError(t, err, http.StatusBadRequest, "INVALID_ACCOUNT_TYPE")
+	if err := ctrl.LinkPerspectiveAccount(ctx, ownerID, p.ID, loan.ID); err != nil {
+		t.Fatalf("LinkPerspectiveAccount for loan failed: %v", err)
+	}
+	view, err := ctrl.GetPerspectiveView(ctx, ownerID, p.ID)
+	if err != nil {
+		t.Fatalf("GetPerspectiveView failed: %v", err)
+	}
+	if view.CurrentTotalValue != -11560 {
+		t.Fatalf("expected perspective current_total_value -11560, got %v", view.CurrentTotalValue)
+	}
+	if len(view.Trend) != 2 || view.Trend[0].TotalValue != -25000 || view.Trend[1].TotalValue != -11560 {
+		t.Fatalf("unexpected loan perspective trend: %+v", view.Trend)
+	}
 
+	// Budgets still reject loan accounts
 	_, err = ctrl.CreateBudget(ctx, ownerID, models.BudgetRequest{
 		Name: "Spend", DailySpendLimit: 50, AccountIDs: []string{loan.ID},
 	})
@@ -168,5 +180,88 @@ func TestController_LoanCreatePatchAlertAndRecords(t *testing.T) {
 	// Delete loan record succeeds
 	if err := ctrl.DeleteLoanRecord(ctx, ownerID, loan.ID, createdRec.Record.ID); err != nil {
 		t.Fatalf("DeleteLoanRecord failed: %v", err)
+	}
+}
+
+func TestController_PerspectiveLoanNegativeTrendCombinedWithChecking(t *testing.T) {
+	repo := repository.NewMemoryRepository()
+	ctrl := controller.NewController(repo, nil)
+	ctx := context.Background()
+
+	ownerID := uuid.New().String()
+	_ = repo.CreateUser(ctx, &models.User{ID: ownerID, Username: "p_loan_user", Email: "pl@example.com"})
+
+	checking, err := ctrl.CreateAccount(ctx, ownerID, models.AccountCreationRequest{
+		Name: "Everyday Checking", Type: "checking", Description: "Cash",
+	})
+	if err != nil {
+		t.Fatalf("CreateAccount checking failed: %v", err)
+	}
+	dep50k := 50000.0
+	if _, err := ctrl.CreateCheckingRecord(ctx, ownerID, checking.ID, models.CheckingRecordCreateRequest{
+		Value: &dep50k, DateSent: "2026-01-01", Entity: "Initial Deposit",
+	}); err != nil {
+		t.Fatalf("CreateCheckingRecord failed: %v", err)
+	}
+
+	trackDate := "2026-01-01"
+	trackPrin := 20000.0
+	loan, err := ctrl.CreateAccount(ctx, ownerID, models.AccountCreationRequest{
+		Name: "Vehicle Loan", Type: "loan", Description: "Loan",
+		LoanDetails: &models.LoanDetailsRequest{
+			StartDate:              "2024-01-01",
+			OriginalPrincipal:      30000,
+			TrackingStartDate:      &trackDate,
+			TrackingStartPrincipal: &trackPrin,
+		},
+	})
+	if err != nil {
+		t.Fatalf("CreateAccount loan failed: %v", err)
+	}
+
+	// Link both checking and loan at perspective creation (loan has no records yet -> uses tracking baseline)
+	p, err := ctrl.CreatePerspective(ctx, ownerID, models.PerspectiveCreateRequest{
+		Name: "Combined Net Worth", AccountIDs: []string{checking.ID, loan.ID},
+	})
+	if err != nil {
+		t.Fatalf("CreatePerspective failed: %v", err)
+	}
+	viewBefore, err := ctrl.GetPerspectiveView(ctx, ownerID, p.ID)
+	if err != nil {
+		t.Fatalf("GetPerspectiveView before payment failed: %v", err)
+	}
+	if viewBefore.CurrentTotalValue != 30000 {
+		t.Fatalf("expected 50000 - 20000 = 30000 before payment, got %v", viewBefore.CurrentTotalValue)
+	}
+
+	// Log loan payment reducing remaining principal to 19550 and checking outflow of -550
+	if _, err := ctrl.CreateLoanRecord(ctx, ownerID, loan.ID, models.LoanRecordRequest{
+		PaymentDate: "2026-02-01", PaymentAmount: 550, PrincipalRemaining: 19550,
+	}); err != nil {
+		t.Fatalf("CreateLoanRecord failed: %v", err)
+	}
+	out550 := -550.0
+	if _, err := ctrl.CreateCheckingRecord(ctx, ownerID, checking.ID, models.CheckingRecordCreateRequest{
+		Value: &out550, DateSent: "2026-02-01", Entity: "Loan Payment",
+	}); err != nil {
+		t.Fatalf("CreateCheckingRecord payment failed: %v", err)
+	}
+
+	viewAfter, err := ctrl.GetPerspectiveView(ctx, ownerID, p.ID)
+	if err != nil {
+		t.Fatalf("GetPerspectiveView after payment failed: %v", err)
+	}
+	// 49450 checking - 19550 remaining principal = 29900
+	if viewAfter.CurrentTotalValue != 29900 {
+		t.Fatalf("expected 29900 after payment, got %v", viewAfter.CurrentTotalValue)
+	}
+	if len(viewAfter.Trend) != 3 {
+		t.Fatalf("expected 3 trend dates (2024-01-01, 2026-01-01, 2026-02-01), got %+v", viewAfter.Trend)
+	}
+	if viewAfter.Trend[0].TotalValue != -30000 || viewAfter.Trend[1].TotalValue != 30000 || viewAfter.Trend[2].TotalValue != 29900 {
+		t.Fatalf("unexpected trend totals: %+v", viewAfter.Trend)
+	}
+	if viewAfter.Trend[2].AccountValues[loan.ID] != -19550 {
+		t.Fatalf("expected loan account trend value -19550, got %v", viewAfter.Trend[2].AccountValues[loan.ID])
 	}
 }

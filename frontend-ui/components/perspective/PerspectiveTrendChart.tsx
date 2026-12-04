@@ -25,6 +25,7 @@ import {
   computeEffectiveRunwayStartBalance,
   computeRunwayProjection,
   filterPerspectiveTrendByRange,
+  resolveRunwayStartDate,
 } from '../../lib/perspectives';
 import {
   computeAssetYAxisScale,
@@ -195,15 +196,20 @@ export function PerspectiveTrendChart({
       disabledRecurringIds,
       useEarmarks
     );
+    const knownDates = [
+      ...(view.trend || []).map((p) => p.date),
+      ...rolledUpTrend.map((p) => p.date),
+    ];
+    const runwayStartDate = resolveRunwayStartDate(knownDates);
     return computeRunwayProjection(
       effectiveStart,
       customSpend,
       linkedRecurring,
       disabledRecurringIds,
-      undefined,
+      runwayStartDate,
       useEarmarks
     );
-  }, [view, linkedRecurring, disabledRecurringIds]);
+  }, [view, linkedRecurring, disabledRecurringIds, rolledUpTrend]);
 
   const displayRunwayPoints = useMemo(() => {
     if (!runwayProjection) return [];

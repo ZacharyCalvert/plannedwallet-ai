@@ -7,7 +7,8 @@ Remaining TODOs:
 - [x] trending against assets (premium feature)
 - [x] reminder notice for credit card payments
 - [x] Budgeting - separate from perspective
-- Loan tracking
+- [x] Loan tracking
+- [x] Add loan support to perspectives
 - Help text / features on hover
 
 Premium TODOs:

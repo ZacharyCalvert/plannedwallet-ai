@@ -4977,7 +4977,7 @@ paths:
       tags:
         - Perspectives
       summary: Get perspective viewing window
-      description: Retrieve aggregated financial trends and calculated analytical metrics (net worth, average daily spend, YoY return, ruined date forecasting) across linked accounts.
+      description: Retrieve aggregated financial trends and calculated analytical metrics (net worth, average daily spend, YoY return, ruined date forecasting) across linked accounts. Linked `loan` accounts contribute their remaining principal as negative values (`-principal_remaining`) in both `current_total_value` and `trend`.
       operationId: getPerspectiveView
       security:
         - BearerAuth: []

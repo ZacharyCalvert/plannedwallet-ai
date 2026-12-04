@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { fetchLoanRecords } from '../../lib/api';
 import {
   invalidateAccountData,
+  invalidateAllPerspectives,
   loanRecordsKey,
   peekLoanRecords,
   sessionDataCache,
@@ -99,6 +100,7 @@ export function LoanAccountDetail({
   const handleRecordsChanged = (nextRecords: LoanRecord[], updatedAccount?: Account) => {
     setRecords(nextRecords);
     sessionDataCache.set(loanRecordsKey(account.id), nextRecords);
+    invalidateAllPerspectives();
     if (updatedAccount) {
       onAccountUpdated?.(updatedAccount);
     }
@@ -233,7 +235,10 @@ export function LoanAccountDetail({
         <LoanDetailsTab
           token={token}
           account={account}
-          onAccountUpdated={(updated) => onAccountUpdated?.(updated)}
+          onAccountUpdated={(updated) => {
+            invalidateAllPerspectives();
+            onAccountUpdated?.(updated);
+          }}
         />
       )}
 

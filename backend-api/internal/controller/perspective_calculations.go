@@ -9,33 +9,66 @@ import (
 	"github.com/plannedwallet/internal/models"
 )
 
+func (c *Controller) calculateSnapshotCurrentValue(ctx context.Context, accountID string) float64 {
+	snaps, err := c.repo.ListAccountSnapshots(ctx, accountID, nil, nil)
+	if err == nil && len(snaps) > 0 {
+		return snaps[len(snaps)-1].Value
+	}
+	return 0.0
+}
+
+func (c *Controller) calculateCheckingCurrentValue(ctx context.Context, accountID string) float64 {
+	recs, err := c.repo.ListCheckingRecords(ctx, accountID, nil, nil, nil)
+	if err != nil {
+		return 0.0
+	}
+	var sum float64
+	for _, r := range recs {
+		sum += r.Value
+	}
+	return sum
+}
+
+func (c *Controller) calculateAssetCurrentValue(ctx context.Context, accountID string) float64 {
+	stores, err := c.repo.ListAssetStores(ctx, accountID)
+	if err != nil {
+		return 0.0
+	}
+	var sum float64
+	for _, s := range stores {
+		sum += s.TotalValue
+	}
+	return sum
+}
+
+func (c *Controller) calculateLoanCurrentValue(ctx context.Context, accountID string) float64 {
+	recs, err := c.repo.ListLoanRecords(ctx, accountID, nil, nil)
+	if err == nil && len(recs) > 0 {
+		return -recs[len(recs)-1].PrincipalRemaining
+	}
+	details, err := c.repo.GetLoanDetails(ctx, accountID)
+	if err != nil || details == nil {
+		return 0.0
+	}
+	if details.TrackingStartPrincipal != nil {
+		return -*details.TrackingStartPrincipal
+	}
+	return -details.OriginalPrincipal
+}
+
 func (c *Controller) calculateAccountCurrentValue(ctx context.Context, acc *models.Account) float64 {
 	switch acc.Type {
 	case "snapshot":
-		snaps, err := c.repo.ListAccountSnapshots(ctx, acc.ID, nil, nil)
-		if err == nil && len(snaps) > 0 {
-			return snaps[len(snaps)-1].Value
-		}
+		return c.calculateSnapshotCurrentValue(ctx, acc.ID)
 	case "checking", "savings", "credit card", "credit_card":
-		recs, err := c.repo.ListCheckingRecords(ctx, acc.ID, nil, nil, nil)
-		if err == nil {
-			var sum float64
-			for _, r := range recs {
-				sum += r.Value
-			}
-			return sum
-		}
+		return c.calculateCheckingCurrentValue(ctx, acc.ID)
 	case "asset", "assets":
-		stores, err := c.repo.ListAssetStores(ctx, acc.ID)
-		if err == nil {
-			var sum float64
-			for _, s := range stores {
-				sum += s.TotalValue
-			}
-			return sum
-		}
+		return c.calculateAssetCurrentValue(ctx, acc.ID)
+	case "loan":
+		return c.calculateLoanCurrentValue(ctx, acc.ID)
+	default:
+		return 0.0
 	}
-	return 0.0
 }
 
 func (c *Controller) collectSnapshotDailyValues(ctx context.Context, accountID string) map[string]float64 {
@@ -83,6 +116,26 @@ func (c *Controller) collectAssetDailyValues(ctx context.Context, accountID stri
 	return points
 }
 
+func (c *Controller) collectLoanDailyValues(ctx context.Context, accountID string) map[string]float64 {
+	points := make(map[string]float64)
+	details, err := c.repo.GetLoanDetails(ctx, accountID)
+	if err == nil && details != nil {
+		if details.StartDate != "" {
+			points[details.StartDate] = -details.OriginalPrincipal
+		}
+		if details.TrackingStartDate != nil && details.TrackingStartPrincipal != nil {
+			points[*details.TrackingStartDate] = -*details.TrackingStartPrincipal
+		}
+	}
+	recs, err := c.repo.ListLoanRecords(ctx, accountID, nil, nil)
+	if err == nil {
+		for _, r := range recs {
+			points[r.PaymentDate] = -r.PrincipalRemaining
+		}
+	}
+	return points
+}
+
 func (c *Controller) collectAccountDailyValues(ctx context.Context, acc *models.Account) map[string]float64 {
 	switch acc.Type {
 	case "snapshot":
@@ -91,6 +144,8 @@ func (c *Controller) collectAccountDailyValues(ctx context.Context, acc *models.
 		return c.collectCheckingDailyValues(ctx, acc.ID)
 	case "asset", "assets":
 		return c.collectAssetDailyValues(ctx, acc.ID)
+	case "loan":
+		return c.collectLoanDailyValues(ctx, acc.ID)
 	default:
 		return make(map[string]float64)
 	}
