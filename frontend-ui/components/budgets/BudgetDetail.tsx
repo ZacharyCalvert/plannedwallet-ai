@@ -6,6 +6,7 @@ import { getLocalTodayIso } from '../../lib/bills';
 import {
   BUDGET_LEDGER_WINDOWS,
   BUDGET_WINDOWS,
+  budgetSummaryToPieRecords,
   computeBudgetLedgerSummary,
   computeBudgetSpendSummary,
   computeLedgerExclusionImpact,
@@ -15,6 +16,7 @@ import { accountRecordsKey, sessionDataCache } from '../../lib/dataCache';
 import { downloadBudgetLedgerCsv } from '../../lib/exportData';
 import { formatCurrency } from '../../lib/formatters';
 import type { Account, AccountRecord, Budget, BudgetLedgerEntry, Category, RecurringTransaction } from '../../lib/types';
+import { AccountCategoryPieChart } from '../AccountCategoryPieChart';
 import { BudgetForm } from './BudgetForm';
 import { BudgetLedgerTab } from './BudgetLedgerTab';
 import { BudgetSavingsChart } from './BudgetSavingsChart';
@@ -44,7 +46,7 @@ export function BudgetDetail({
   );
   const windowOptions = budget.budget_type === 'ledger' ? BUDGET_LEDGER_WINDOWS : BUDGET_WINDOWS;
   const activeWindowLabel = windowOptions.find((w) => w.value === windowKey)?.label ?? windowKey;
-  const [activeTab, setActiveTab] = useState<'trend' | 'ledger'>('trend');
+  const [activeTab, setActiveTab] = useState<'trend' | 'ledger' | 'pie'>('trend');
   const [editing, setEditing] = useState(false);
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
   const [showOutsideWindow, setShowOutsideWindow] = useState(false);
@@ -117,6 +119,8 @@ export function BudgetDetail({
   );
 
   const displayedLedgerEntries = showOutsideWindow ? ledgerEntries : windowLedgerEntries;
+
+  const pieRecords = useMemo(() => budgetSummaryToPieRecords(summary), [summary]);
 
   const handleDownloadCsv = async () => {
     if (downloading) return;
@@ -280,6 +284,9 @@ export function BudgetDetail({
             className={`snapshot-tab-button ${activeTab === 'trend' ? 'active' : ''}`}
             onClick={() => setActiveTab('trend')}
           >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
+            </svg>
             Trend
           </button>
           <button
@@ -287,12 +294,31 @@ export function BudgetDetail({
             className={`snapshot-tab-button ${activeTab === 'ledger' ? 'active' : ''}`}
             onClick={() => setActiveTab('ledger')}
           >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <line x1="8" y1="6" x2="21" y2="6" />
+              <line x1="8" y1="12" x2="21" y2="12" />
+              <line x1="8" y1="18" x2="21" y2="18" />
+              <line x1="3" y1="6" x2="3.01" y2="6" />
+              <line x1="3" y1="12" x2="3.01" y2="12" />
+              <line x1="3" y1="18" x2="3.01" y2="18" />
+            </svg>
             {budget.budget_type === 'ledger' ? 'Ledger' : 'Spend Ledger'}
-            <span className="snapshot-tab-count">
+            <span className="tab-count-pill">
               {budget.budget_type === 'ledger'
                 ? displayedLedgerEntries.length
                 : summary.ledgerEntries.length}
             </span>
+          </button>
+          <button
+            type="button"
+            className={`snapshot-tab-button ${activeTab === 'pie' ? 'active' : ''}`}
+            onClick={() => setActiveTab('pie')}
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M21.21 15.89A10 10 0 1 1 8 2.83" />
+              <path d="M22 12A10 10 0 0 0 12 2v10z" />
+            </svg>
+            Expense Pie
           </button>
         </div>
         <div className="graph-range-pills" role="group" aria-label="Budget window" style={{ marginBottom: '0.35rem' }}>
@@ -339,6 +365,13 @@ export function BudgetDetail({
 
         {activeTab === 'trend' ? (
           <BudgetSavingsChart points={summary.dailyPoints} />
+        ) : activeTab === 'pie' ? (
+          <AccountCategoryPieChart
+            records={pieRecords}
+            categories={categories}
+            hideRangeFilter
+            subtitle={`Spending breakdown by category for ${activeWindowLabel} (${summary.startDate} to ${summary.endDate}) — click a row to hide or show it`}
+          />
         ) : budget.budget_type === 'ledger' ? (
           <BudgetLedgerTab
             budgetId={budget.id}

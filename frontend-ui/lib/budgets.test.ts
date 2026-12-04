@@ -1,7 +1,9 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert';
 import type { Account, AccountRecord, Budget, BudgetLedgerEntry, Category } from './types.ts';
+import { computeCategoryPieData } from './accountCategories.ts';
 import {
+  budgetSummaryToPieRecords,
   computeBudgetLedgerSummary,
   computeBudgetSpendSummary,
   computeLedgerExclusionImpact,
@@ -175,5 +177,76 @@ describe('budgets helpers', () => {
     assert.strictEqual(impact.removedSpend, 40);
     assert.strictEqual(impact.adjustedTotalSpend, 25);
     assert.deepStrictEqual(impact.remainingEntries.map((e) => e.id), ['e-in-food', 'e-future']);
+  });
+
+  it('converts both Spend and Ledger budget summaries into Expense Pie records matching the active window', () => {
+    const accounts: Account[] = [
+      { id: 'acc-1', admin_id: 'u-1', name: 'Main Checking', type: 'checking', description: '', created_at: '', updated_at: '' },
+    ];
+    const categories: Category[] = [
+      { id: 'cat-food', user_id: null, name: 'Groceries', is_default: true, created_at: '', updated_at: '' },
+      { id: 'cat-health', user_id: null, name: 'Healthcare', is_default: true, created_at: '', updated_at: '' },
+      { id: 'cat-debt', user_id: null, name: 'Debt', is_default: true, created_at: '', updated_at: '' },
+    ];
+
+    // Spend budget (excludes Debt, 7d window)
+    const spendBudget: Budget = {
+      id: 'b-spend',
+      user_id: 'u-1',
+      name: 'Spend Budget',
+      description: '',
+      budget_type: 'spend',
+      daily_spend_limit: 50,
+      account_ids: ['acc-1'],
+      excluded_category_ids: ['cat-debt'],
+      created_at: '',
+      updated_at: '',
+    };
+    const recordsByAcc: Record<string, AccountRecord[]> = {
+      'acc-1': [
+        { id: 'r1', account_id: 'acc-1', category_id: 'cat-food', value: -60, date_sent: '2026-12-01', date_cleared: null, entity: 'Market', description: '', created_at: '', updated_at: '' },
+        { id: 'r2', account_id: 'acc-1', category_id: 'cat-debt', value: -200, date_sent: '2026-12-01', date_cleared: null, entity: 'Loan', description: '', created_at: '', updated_at: '' },
+        { id: 'r3', account_id: 'acc-1', category_id: 'cat-health', value: -40, date_sent: '2026-11-20', date_cleared: null, entity: 'Clinic', description: '', created_at: '', updated_at: '' },
+      ],
+    };
+    const spend7d = computeBudgetSpendSummary(spendBudget, '7d', recordsByAcc, accounts, categories, '2026-12-03');
+    const spendPie = computeCategoryPieData(budgetSummaryToPieRecords(spend7d), categories, 'all', true);
+    assert.strictEqual(spendPie.totalExpenses, 60);
+    assert.strictEqual(spendPie.slices.length, 1);
+    assert.strictEqual(spendPie.slices[0].categoryName, 'Groceries');
+
+    // Ledger budget (ignores positive standalone savings credit, respects Since Start vs 7d window)
+    const ledgerBudget: Budget = {
+      id: 'b-led',
+      user_id: 'u-1',
+      name: 'Ledger Budget',
+      description: '',
+      budget_type: 'ledger',
+      daily_spend_limit: 80,
+      start_date: '2026-11-01',
+      account_ids: ['acc-1'],
+      excluded_category_ids: [],
+      created_at: '',
+      updated_at: '',
+    };
+    const ledgerEntries: BudgetLedgerEntry[] = [
+      { id: 'e1', budget_id: 'b-led', source_account_id: 'acc-1', category_id: 'cat-health', amount: -80, entry_date: '2026-11-26', entity: 'Pharmacy', description: '', created_at: '', updated_at: '' },
+      { id: 'e2', budget_id: 'b-led', source_account_id: null, category_id: 'cat-food', amount: -20, entry_date: '2026-12-03', entity: 'Bakery', description: '', created_at: '', updated_at: '' },
+      { id: 'e3', budget_id: 'b-led', source_account_id: null, category_id: 'cat-food', amount: 40, entry_date: '2026-12-03', entity: 'Savings Credit', description: '', created_at: '', updated_at: '' },
+    ];
+    const ledgerAll = computeBudgetLedgerSummary(ledgerBudget, 'all', ledgerEntries, accounts, categories, '2026-12-03');
+    const ledgerAllPie = computeCategoryPieData(budgetSummaryToPieRecords(ledgerAll), categories, 'all', true);
+    assert.strictEqual(ledgerAllPie.totalExpenses, 100);
+    assert.strictEqual(ledgerAllPie.slices.length, 2);
+    assert.strictEqual(ledgerAllPie.slices[0].categoryName, 'Healthcare');
+    assert.strictEqual(ledgerAllPie.slices[0].amount, 80);
+    assert.strictEqual(ledgerAllPie.slices[1].categoryName, 'Groceries');
+    assert.strictEqual(ledgerAllPie.slices[1].amount, 20);
+
+    const ledger7d = computeBudgetLedgerSummary(ledgerBudget, '7d', ledgerEntries, accounts, categories, '2026-12-03');
+    const ledger7dPie = computeCategoryPieData(budgetSummaryToPieRecords(ledger7d), categories, 'all', true);
+    assert.strictEqual(ledger7dPie.totalExpenses, 20);
+    assert.strictEqual(ledger7dPie.slices.length, 1);
+    assert.strictEqual(ledger7dPie.slices[0].categoryName, 'Groceries');
   });
 });

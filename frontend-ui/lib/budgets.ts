@@ -384,3 +384,18 @@ export function computeLedgerExclusionImpact(
     affectedCategoryIds: Array.from(affectedCategorySet),
   };
 }
+
+export function budgetSummaryToPieRecords(summary: BudgetSpendSummary): AccountRecord[] {
+  return summary.ledgerEntries.map((row) => ({
+    id: row.id,
+    account_id: row.accountId,
+    category_id: row.categoryId,
+    value: roundCents(-row.amountSpent),
+    date_sent: row.dateSent,
+    date_cleared: null,
+    entity: row.entity,
+    description: row.description,
+    created_at: row.createdAt,
+    updated_at: row.createdAt,
+  }));
+}

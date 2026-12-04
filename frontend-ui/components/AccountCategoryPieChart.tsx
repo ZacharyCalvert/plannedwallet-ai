@@ -14,6 +14,8 @@ import { formatCurrency } from '../lib/formatters';
 interface AccountCategoryPieChartProps {
   records: AccountRecord[];
   categories: Category[];
+  hideRangeFilter?: boolean;
+  subtitle?: string;
 }
 
 const RANGE_OPTIONS: { value: BalanceRange; label: string }[] = [
@@ -64,15 +66,21 @@ function buildArcSegments(slices: PieChartSlice[]): ArcSegment[] {
   return segments;
 }
 
-export function AccountCategoryPieChart({ records, categories }: AccountCategoryPieChartProps) {
+export function AccountCategoryPieChart({
+  records,
+  categories,
+  hideRangeFilter = false,
+  subtitle,
+}: AccountCategoryPieChartProps) {
   const [rangeFilter, setRangeFilter] = useState<BalanceRange>('all');
+  const effectiveRange: BalanceRange = hideRangeFilter ? 'all' : rangeFilter;
   const [includeUncategorized, setIncludeUncategorized] = useState(true);
   const [hoveredKey, setHoveredKey] = useState<string | null>(null);
   const [disabledKeys, setDisabledKeys] = useState<Set<string>>(() => new Set());
 
   const allSummary = useMemo(
-    () => computeCategoryPieData(records, categories, rangeFilter, includeUncategorized),
-    [records, categories, rangeFilter, includeUncategorized]
+    () => computeCategoryPieData(records, categories, effectiveRange, includeUncategorized),
+    [records, categories, effectiveRange, includeUncategorized]
   );
 
   const activeSummary = useMemo(
@@ -112,7 +120,8 @@ export function AccountCategoryPieChart({ records, categories }: AccountCategory
         <div>
           <h3 className="graph-title">Expenses by Category</h3>
           <p className="graph-subtitle">
-            Breakdown of negative (spending) transactions by category — click a row to hide or show it
+            {subtitle ||
+              'Breakdown of negative (spending) transactions by category — click a row to hide or show it'}
           </p>
         </div>
         <div className="expense-controls-right">
@@ -127,21 +136,23 @@ export function AccountCategoryPieChart({ records, categories }: AccountCategory
             />
             <span>Include uncategorized spend</span>
           </label>
-          <div className="graph-range-pills" role="group" aria-label="Expense timeframe filter">
-            {RANGE_OPTIONS.map((opt) => (
-              <button
-                key={opt.value}
-                type="button"
-                className={`pill-btn ${rangeFilter === opt.value ? 'active' : ''}`}
-                onClick={() => {
-                  setHoveredKey(null);
-                  setRangeFilter(opt.value);
-                }}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
+          {!hideRangeFilter && (
+            <div className="graph-range-pills" role="group" aria-label="Expense timeframe filter">
+              {RANGE_OPTIONS.map((opt) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  className={`pill-btn ${rangeFilter === opt.value ? 'active' : ''}`}
+                  onClick={() => {
+                    setHoveredKey(null);
+                    setRangeFilter(opt.value);
+                  }}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       </div>
 
