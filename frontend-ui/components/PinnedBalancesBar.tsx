@@ -5,6 +5,7 @@ import {
   fetchAccountRecords,
   fetchAccountSnapshots,
   fetchAssetAccountSummary,
+  fetchLoanRecords,
   fetchPerspectiveView,
 } from '../lib/api';
 import {
@@ -12,10 +13,12 @@ import {
   accountSnapshotsKey,
   assetBundleKey,
   assetSummaryKey,
+  loanRecordsKey,
   peekAssetBundle,
   perspectiveViewKey,
   sessionDataCache,
 } from '../lib/dataCache';
+import { resolveLoanCurrentPrincipal } from '../lib/loans';
 import { Account, Perspective, PinnedBalanceRef } from '../lib/types';
 import { formatCurrency } from '../lib/formatters';
 
@@ -63,6 +66,12 @@ async function resolveAccountExpectedBalance(token: string, acc: Account): Promi
       .catch(() => null);
     return summary ? summary.total_value : 0;
   }
+  if (t === 'loan') {
+    const loanRecords = await sessionDataCache
+      .fetchSWR(loanRecordsKey(acc.id), () => fetchLoanRecords(token, acc.id))
+      .catch(() => []);
+    return resolveLoanCurrentPrincipal(acc.loan_details, loanRecords);
+  }
   const records = await sessionDataCache
     .fetchSWR(accountRecordsKey(acc.id), () => fetchAccountRecords(token, acc.id))
     .catch(() => []);
@@ -94,6 +103,7 @@ export function PinnedBalancesBar({
         keys.add(accountSnapshotsKey(ref.id));
         keys.add(assetBundleKey(ref.id));
         keys.add(assetSummaryKey(ref.id));
+        keys.add(loanRecordsKey(ref.id));
       }
     }
     return keys;
@@ -159,7 +169,15 @@ export function PinnedBalancesBar({
         const key = `${item.ref.kind}:${item.ref.id}`;
         const bal = item.balance;
         const colorClass =
-          bal === null ? 'text-muted' : bal < 0 ? 'text-danger' : bal > 0 ? 'text-success' : '';
+          bal === null
+            ? 'text-muted'
+            : item.typeLabel === 'loan'
+            ? ''
+            : bal < 0
+            ? 'text-danger'
+            : bal > 0
+            ? 'text-success'
+            : '';
         return (
           <div
             key={key}

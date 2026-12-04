@@ -3,7 +3,11 @@
 import { useState, type FormEvent } from 'react';
 import { markAccountAlertPaid, patchAccount } from '../../lib/api/accounts';
 import { getLocalTodayIso } from '../../lib/bills';
-import { formatOrdinalDay, parseValidAlertDay } from '../../lib/creditCardAlerts';
+import {
+  formatOrdinalDay,
+  isPaymentAlertAccountType,
+  parseValidAlertDay,
+} from '../../lib/creditCardAlerts';
 import type { Account } from '../../lib/types';
 import { DateInput } from '../DateInput';
 
@@ -25,7 +29,7 @@ export function CreditCardAlertControl({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
-  if (account.type !== 'credit card') {
+  if (!isPaymentAlertAccountType(account.type)) {
     return null;
   }
 

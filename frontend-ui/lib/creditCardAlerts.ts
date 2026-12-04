@@ -19,6 +19,10 @@ export function getCreditCardAlertDaysOverdue(alertOn: string, todayIso?: string
   return Math.floor((todayMs - alertMs) / 86_400_000);
 }
 
+export function isPaymentAlertAccountType(type: string | undefined): boolean {
+  return type === 'credit card' || type === 'loan';
+}
+
 export function getDueCreditCardAlerts(
   accounts: Account[],
   hiddenAccountIds: Set<string>,
@@ -27,7 +31,11 @@ export function getDueCreditCardAlerts(
   const today = todayIso || getLocalTodayIso();
   const due: CreditCardAlertReminder[] = [];
   for (const account of accounts) {
-    if (account.type !== 'credit card' || !account.alert_on || hiddenAccountIds.has(account.id)) {
+    if (
+      !isPaymentAlertAccountType(account.type) ||
+      !account.alert_on ||
+      hiddenAccountIds.has(account.id)
+    ) {
       continue;
     }
     if (today < account.alert_on) {

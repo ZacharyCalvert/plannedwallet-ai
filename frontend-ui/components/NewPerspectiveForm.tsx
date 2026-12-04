@@ -120,11 +120,13 @@ export function NewPerspectiveForm({
 
         <div className="form-group">
           <label>Linked Accounts</label>
-          {accounts.length === 0 ? (
-            <p className="text-muted text-sm">No accounts created yet.</p>
+          {accounts.filter((a) => a.type !== 'loan').length === 0 ? (
+            <p className="text-muted text-sm">No eligible accounts created yet.</p>
           ) : (
             <div className="perspective-checkbox-grid">
-              {accounts.map((acc) => {
+              {accounts
+                .filter((a) => a.type !== 'loan')
+                .map((acc) => {
                 const typeSlug = (acc.type || '').toLowerCase().replace(/\s+/g, '-');
                 return (
                   <label

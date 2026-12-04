@@ -1,0 +1,278 @@
+/* ==========================================================================
+   Loan Account UI Styles
+   ========================================================================== */
+
+.loan-create-section {
+  border-top: 1px solid var(--border);
+  margin-top: 0.75rem;
+  padding-top: 0.9rem;
+}
+
+.loan-form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 0.9rem;
+}
+
+.loan-baseline-box {
+  background-color: #f8fafc;
+  border: 1px solid var(--loan-border);
+  border-radius: 0.5rem;
+  padding: 0.85rem 1rem 0.25rem;
+  margin-bottom: 1rem;
+}
+
+.loan-field-hint {
+  font-size: 0.8rem;
+  color: var(--muted);
+  margin-top: 0.3rem;
+  line-height: 1.4;
+}
+
+/* Summary KPIs */
+.loan-summary-wrapper {
+  margin: 0.75rem 0 1.25rem;
+}
+
+.loan-baseline-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.6rem 0.85rem;
+  margin-bottom: 0.85rem;
+  border-radius: 0.5rem;
+  background-color: var(--loan-bg);
+  border: 1px solid var(--loan-border);
+  color: #451a03;
+  font-size: 0.85rem;
+}
+
+.loan-baseline-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.15rem 0.55rem;
+  border-radius: 9999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  background-color: var(--loan);
+  color: #ffffff;
+}
+
+.loan-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
+  gap: 0.85rem;
+}
+
+.loan-kpi-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.9rem 1rem;
+  border-radius: 0.6rem;
+  border: 1px solid var(--border);
+  background-color: #f8fafc;
+}
+
+.loan-kpi-primary {
+  background-color: #faf5ef;
+  border-color: var(--loan-border);
+}
+
+.loan-kpi-label {
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
+.loan-kpi-value {
+  font-size: 1.35rem;
+  font-weight: 700;
+  color: var(--foreground);
+  line-height: 1.2;
+}
+
+.loan-interest-value {
+  color: #b45309;
+}
+
+.loan-kpi-sub {
+  font-size: 0.78rem;
+  color: var(--muted);
+  line-height: 1.35;
+}
+
+.loan-progress-track {
+  margin-top: 0.35rem;
+  height: 6px;
+  width: 100%;
+  border-radius: 9999px;
+  background-color: #e6d5c3;
+  overflow: hidden;
+}
+
+.loan-progress-fill {
+  height: 100%;
+  border-radius: 9999px;
+  background-color: var(--loan);
+  transition: width 0.25s ease;
+}
+
+.loan-disclaimer-note {
+  margin-top: 0.65rem;
+  font-size: 0.78rem;
+  color: var(--muted);
+  line-height: 1.4;
+}
+
+/* Ledger Tab */
+.loan-form-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.5rem;
+  margin-bottom: 0.85rem;
+}
+
+.loan-current-hint {
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.loan-entry-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  gap: 0.85rem;
+}
+
+.loan-entry-desc {
+  grid-column: 1 / -1;
+}
+
+.loan-advance-alert-row {
+  margin-top: 0.25rem;
+  padding: 0.55rem 0.75rem;
+  border-radius: 0.45rem;
+  background-color: #f8fafc;
+  border: 1px solid var(--border);
+  font-size: 0.88rem;
+}
+
+.loan-row-editing {
+  background-color: #faf5ef !important;
+}
+
+.loan-prebaseline-badge {
+  display: inline-block;
+  margin-left: 0.4rem;
+  padding: 0.1rem 0.45rem;
+  border-radius: 9999px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  background-color: #f1f5f9;
+  color: var(--muted);
+  border: 1px solid var(--border);
+}
+
+/* Trend Chart */
+.loan-trend-section {
+  margin-top: 1rem;
+}
+
+.loan-trend-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.loan-trend-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.9rem;
+  font-size: 0.84rem;
+}
+
+.loan-legend-item,
+.loan-legend-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: var(--foreground);
+}
+
+.loan-legend-toggle {
+  cursor: pointer;
+}
+
+.loan-legend-swatch {
+  width: 11px;
+  height: 11px;
+  border-radius: 9999px;
+  display: inline-block;
+}
+
+.loan-chart-frame {
+  border: 1px solid var(--border);
+  border-radius: 0.65rem;
+  padding: 0.85rem 1rem;
+  background-color: #ffffff;
+}
+
+.loan-trend-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.loan-chart-tooltip {
+  margin-top: 0.75rem;
+  min-height: 2.75rem;
+  padding: 0.65rem 0.9rem;
+  border-radius: 0.5rem;
+  background-color: #f8fafc;
+  border: 1px solid var(--loan-border);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  font-size: 0.85rem;
+}
+
+.loan-chart-tooltip-idle {
+  border-color: var(--border);
+  background-color: #f8fafc;
+  justify-content: center;
+}
+
+.loan-tooltip-header {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.loan-tooltip-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.25rem;
+}
+
+.loan-trend-empty {
+  margin-top: 1rem;
+  text-align: center;
+  padding: 2rem 1.5rem;
+}
+
+.loan-details-tab {
+  margin-top: 1rem;
+}

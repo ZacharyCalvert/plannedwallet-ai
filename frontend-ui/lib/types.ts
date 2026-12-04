@@ -1,3 +1,13 @@
+import type { LoanDetails } from './loanTypes';
+export type {
+  LoanDetails,
+  LoanDetailsPatchRequest,
+  LoanDetailsRequest,
+  LoanRecord,
+  LoanRecordCreateResponse,
+  LoanRecordRequest,
+} from './loanTypes';
+
 export interface UserSession {
   username: string;
   token: string;
@@ -77,6 +87,7 @@ export interface Account {
   description: string;
   alert_on?: string | null;
   alert_day?: number | null;
+  loan_details?: LoanDetails | null;
   created_at: string;
   updated_at: string;
 }

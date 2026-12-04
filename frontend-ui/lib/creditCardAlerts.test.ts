@@ -31,15 +31,18 @@ describe('creditCardAlerts', () => {
       makeAccount({ id: 'future', name: 'Card Future', alert_on: '2026-04-20', alert_day: 20 }),
       makeAccount({ id: 'hidden', name: 'Card Hidden', alert_on: '2026-04-01', alert_day: 1 }),
       makeAccount({ id: 'disabled', name: 'Card Disabled', alert_on: null, alert_day: null }),
+      makeAccount({ id: 'loan-due', name: 'Auto Loan', type: 'loan', alert_on: '2026-04-12', alert_day: 12 }),
       makeAccount({ id: 'checking', name: 'Checking', type: 'checking', alert_on: '2026-04-01', alert_day: 1 }),
     ];
 
     const due = getDueCreditCardAlerts(accounts, new Set(['hidden']), '2026-04-15');
-    assert.strictEqual(due.length, 2);
+    assert.strictEqual(due.length, 3);
     assert.strictEqual(due[0].account.id, 'overdue');
     assert.strictEqual(due[0].daysOverdue, 5);
-    assert.strictEqual(due[1].account.id, 'due-today');
-    assert.strictEqual(due[1].daysOverdue, 0);
+    assert.strictEqual(due[1].account.id, 'loan-due');
+    assert.strictEqual(due[1].daysOverdue, 3);
+    assert.strictEqual(due[2].account.id, 'due-today');
+    assert.strictEqual(due[2].daysOverdue, 0);
   });
 
   it('computes days overdue and ordinal day labels accurately', () => {

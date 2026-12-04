@@ -7,6 +7,7 @@ import {
   fetchBudgetLedgerEntries,
   fetchBudgets,
   fetchCategories,
+  fetchLoanRecords,
 } from './api';
 import {
   buildAccountCsvFilename,
@@ -18,6 +19,7 @@ import {
   formatAssetStoresCsv,
   formatBudgetLedgerCsv,
   formatCheckingRecordsCsv,
+  formatLoanRecordsCsv,
   formatSnapshotFlowsCsv,
   formatSnapshotsCsv,
   sanitizeExportFilename,
@@ -38,6 +40,10 @@ export async function exportAccountCsvContent(
   if (normalizedType === 'snapshot') {
     const snapshots = await fetchAccountSnapshots(token, account.id);
     return formatSnapshotsCsv(snapshots);
+  }
+  if (normalizedType === 'loan') {
+    const loanRecords = await fetchLoanRecords(token, account.id);
+    return formatLoanRecordsCsv(account, loanRecords);
   }
   if (normalizedType === 'asset' || normalizedType === 'assets') {
     const stores = await fetchAssetStores(token, account.id);

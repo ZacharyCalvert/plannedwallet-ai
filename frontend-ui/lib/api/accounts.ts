@@ -5,6 +5,8 @@ import type {
   Category,
   CreateReconcileReportRequest,
   CreateRecordRequest,
+  LoanDetailsPatchRequest,
+  LoanDetailsRequest,
   ReconcileReport,
 } from '../types';
 import { apiRequest, apiVoidRequest, buildQueryString } from './client';
@@ -20,6 +22,7 @@ export interface CreateAccountOptions {
   alert_on?: string;
   alert_day?: number;
   as_of_date?: string;
+  loan_details?: LoanDetailsRequest;
 }
 
 export async function createAccount(
@@ -39,6 +42,7 @@ export async function createAccount(
       ...(options?.alert_on ? { alert_on: options.alert_on } : {}),
       ...(options?.alert_day !== undefined ? { alert_day: options.alert_day } : {}),
       ...(options?.as_of_date ? { as_of_date: options.as_of_date } : {}),
+      ...(options?.loan_details ? { loan_details: options.loan_details } : {}),
     },
     fallbackError: 'Failed to create account',
   });
@@ -69,6 +73,7 @@ export interface PatchAccountPayload {
   alert_on?: string | null;
   alert_day?: number | null;
   as_of_date?: string;
+  loan_details?: LoanDetailsPatchRequest;
 }
 
 export async function patchAccount(
@@ -93,7 +98,7 @@ export async function markAccountAlertPaid(
     method: 'POST',
     token,
     body: asOfDate ? { as_of_date: asOfDate } : {},
-    fallbackError: 'Failed to mark credit card payment alert as paid',
+    fallbackError: 'Failed to mark payment alert as paid',
   });
 }
 

@@ -26,6 +26,9 @@
   --budget: #c2410c;
   --budget-bg: #ffedd5;
   --budget-border: #fdba74;
+  --loan: #78350f;
+  --loan-bg: #f5ebe0;
+  --loan-border: #d6b89c;
 }
 
 * {

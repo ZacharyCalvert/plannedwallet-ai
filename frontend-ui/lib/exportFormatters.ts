@@ -8,6 +8,7 @@ import type {
   Budget,
   BudgetLedgerEntry,
   Category,
+  LoanRecord,
 } from './types.ts';
 
 /**
@@ -235,6 +236,55 @@ export function formatBudgetLedgerCsv(
     e.description ?? '',
     e.created_at,
     e.updated_at,
+  ]);
+  return buildCsv(headers, rows);
+}
+
+/**
+ * Formats loan origination details and chronological payment/principal records into CSV.
+ */
+export function formatLoanRecordsCsv(account: Account, records: LoanRecord[]): string {
+  const details = account.loan_details;
+  const sorted = [...records].sort((a, b) => {
+    const cmp = a.payment_date.localeCompare(b.payment_date);
+    if (cmp !== 0) return cmp;
+    return (a.created_at || '').localeCompare(b.created_at || '');
+  });
+  const headers = [
+    'payment_date',
+    'payment_amount',
+    'principal_remaining',
+    'description',
+    'loan_start_date',
+    'original_principal',
+    'tracking_start_date',
+    'tracking_start_principal',
+    'last_paid_date',
+    'alert_day',
+    'alert_on',
+    'created_at',
+    'updated_at',
+  ];
+  const metaTail = [
+    details?.start_date ?? '',
+    details?.original_principal ?? '',
+    details?.tracking_start_date ?? '',
+    details?.tracking_start_principal ?? '',
+    details?.last_paid_date ?? '',
+    account.alert_day ?? '',
+    account.alert_on ?? '',
+  ];
+  if (sorted.length === 0) {
+    return buildCsv(headers, [['', '', '', '', ...metaTail, account.created_at, account.updated_at]]);
+  }
+  const rows = sorted.map((r) => [
+    r.payment_date,
+    r.payment_amount,
+    r.principal_remaining,
+    r.description ?? '',
+    ...metaTail,
+    r.created_at,
+    r.updated_at,
   ]);
   return buildCsv(headers, rows);
 }

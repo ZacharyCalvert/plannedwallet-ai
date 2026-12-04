@@ -24,11 +24,19 @@ export function CreditCardReminderBanners({
   if (reminders.length === 0) return null;
 
   return (
-    <div className="bill-reminders-stack" role="region" aria-label="Credit Card Payment Reminders">
+    <div className="bill-reminders-stack" role="region" aria-label="Payment Reminders">
       {reminders.map((item) => {
         const isOverdue = item.daysOverdue > 0;
         const isCriticalOverdue = item.daysOverdue > 7;
         const isPaying = payingAccountId === item.account.id;
+        const isLoan = item.account.type === 'loan';
+        const pillLabel = isLoan
+          ? isOverdue
+            ? 'Loan Due'
+            : 'Loan Payment Due'
+          : isOverdue
+          ? 'Credit Card Due'
+          : 'Credit Card Payment Due';
         const statusText = isOverdue
           ? `Overdue by ${item.daysOverdue} day${item.daysOverdue === 1 ? '' : 's'} (since ${item.alertOn})`
           : `Due today (${item.alertOn})`;
@@ -40,7 +48,7 @@ export function CreditCardReminderBanners({
           >
             <div className="bill-reminder-content">
               <span className={`bill-reminder-pill ${isCriticalOverdue ? 'overdue' : 'upcoming'}`}>
-                {isOverdue ? 'Credit Card Due' : 'Credit Card Payment Due'}
+                {pillLabel}
               </span>
               {onSelectAccount ? (
                 <button

@@ -138,7 +138,9 @@ export function PerspectiveSettingsPanel({
             <span className="records-count-badge">{linkedAccountCount}</span>
           </div>
           <div className="perspective-checkbox-grid">
-            {allAccounts.map((acc) => {
+            {allAccounts
+              .filter((a) => a.type !== 'loan')
+              .map((acc) => {
               const typeSlug = (acc.type || '').toLowerCase().replace(/\s+/g, '-');
               return (
                 <label

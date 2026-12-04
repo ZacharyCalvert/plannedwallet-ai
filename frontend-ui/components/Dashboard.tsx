@@ -421,7 +421,7 @@ export function Dashboard({
       const updated = await markAccountAlertPaid(session.token, account.id, getLocalTodayIso());
       setAccounts((prev) => prev.map((a) => (a.id === updated.id ? updated : a)));
     } catch (err) {
-      setReminderError(err instanceof Error ? err.message : 'Failed to mark credit card payment alert as paid');
+      setReminderError(err instanceof Error ? err.message : 'Failed to mark payment alert as paid');
     } finally {
       setPayingCreditCardId(null);
     }

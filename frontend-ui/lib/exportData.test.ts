@@ -10,6 +10,7 @@ import {
   formatAssetStoresCsv,
   formatBudgetLedgerCsv,
   formatCheckingRecordsCsv,
+  formatLoanRecordsCsv,
   formatSnapshotFlowsCsv,
   formatSnapshotsCsv,
 } from './exportFormatters.ts';
@@ -242,5 +243,59 @@ describe('Data Export CSV Helpers', () => {
       buildBudgetLedgerCsvFilename(b2, used),
       'budget_ledger_Daily_Ledger_555555.csv'
     );
+  });
+
+  it('formats loan account details and payment records chronologically into CSV', () => {
+    const loanAccount: Account = {
+      id: 'loan-1',
+      admin_id: 'u1',
+      name: 'Auto Loan',
+      type: 'loan',
+      description: 'Vehicle financing',
+      alert_day: 15,
+      alert_on: '2026-04-15',
+      loan_details: {
+        start_date: '2024-01-01',
+        original_principal: 25000,
+        tracking_start_date: '2026-01-01',
+        tracking_start_principal: 18000,
+        last_paid_date: '2026-02-15',
+      },
+      created_at: '2026-01-01T00:00:00Z',
+      updated_at: '2026-02-15T00:00:00Z',
+    };
+
+    const emptyCsv = formatLoanRecordsCsv(loanAccount, []);
+    const emptyLines = emptyCsv.trim().split('\n');
+    assert.strictEqual(emptyLines.length, 2);
+    assert.ok(emptyLines[1].includes('2024-01-01,25000,2026-01-01,18000,2026-02-15,15,2026-04-15'));
+
+    const csv = formatLoanRecordsCsv(loanAccount, [
+      {
+        id: 'lr-2',
+        account_id: 'loan-1',
+        payment_date: '2026-02-15',
+        payment_amount: 550,
+        principal_remaining: 17100,
+        description: 'February payment',
+        created_at: 'c2',
+        updated_at: 'u2',
+      },
+      {
+        id: 'lr-1',
+        account_id: 'loan-1',
+        payment_date: '2026-01-15',
+        payment_amount: 550,
+        principal_remaining: 17550,
+        description: 'January payment',
+        created_at: 'c1',
+        updated_at: 'u1',
+      },
+    ]);
+    const lines = csv.trim().split('\n');
+    assert.strictEqual(lines.length, 3);
+    assert.ok(lines[0].startsWith('payment_date,payment_amount,principal_remaining,description,loan_start_date'));
+    assert.ok(lines[1].startsWith('2026-01-15,550,17550,January payment,2024-01-01,25000,2026-01-01,18000'));
+    assert.ok(lines[2].startsWith('2026-02-15,550,17100,February payment,2024-01-01,25000,2026-01-01,18000'));
   });
 });

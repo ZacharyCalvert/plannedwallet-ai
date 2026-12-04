@@ -268,6 +268,28 @@
   box-shadow: 0 0 0 1px var(--asset);
 }
 
+.badge-loan {
+  background-color: var(--loan-bg);
+  color: var(--loan);
+  border: 1px solid var(--loan-border);
+}
+
+.account-card-loan {
+  border-color: #e3d0be;
+  background-color: #faf5ef;
+}
+
+.account-card-loan:hover {
+  border-color: #b08968;
+  background-color: #f3e6d8;
+}
+
+.account-card-loan.selected {
+  border-color: var(--loan);
+  background-color: #f3e6d8;
+  box-shadow: 0 0 0 1px var(--loan);
+}
+
 /* Dashboard Main Content */
 .dashboard-content {
   flex: 1;
