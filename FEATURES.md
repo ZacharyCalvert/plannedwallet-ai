@@ -131,7 +131,10 @@ The system natively categorizes and manages financial assets across five distinc
   - Strict positive quantity constraints (`quantity > 0`).
 - **Real-Time Dynamic Valuation Engine**:
   - Automatically calculates account valuation by resolving the latest unit price per holding:
-    $$\text{Account Worth} = \sum_{i} \left( \text{quantity}_i \times \text{latest\_value}_i \right)$$
+
+    $$
+    \text{Account Worth} = \sum_{i} \left( \text{quantity}_i \times \text{latest value}_i \right)
+    $$
   - Interactive multi-tab detail view: Asset Classes, Valuation History, Storage Locations, Quantity Records, and Time-Series Trend Charts.
 
 ---
