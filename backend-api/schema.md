@@ -429,5 +429,16 @@ All HTTP requests require the `X-Client-ID` header. Protected endpoints require 
 - `GET /api/v1/mobile/accounts`: Return editable transactional accounts (`checking`, `savings`, `credit card`; `id`, `name`, `type` only, without balances or history) and categories.
 - `POST /api/v1/mobile/accounts/{accountId}/records`: Add a minimal transaction record (`value`, `date_sent`, `entity`, optional `category_id`) on an editable `checking`, `savings`, or `credit card` account, returning only `{ id, account_id, created_at }`.
 
+### 3.13 Loan Accounts (`account_loan_details`, `account_loan_records`)
+- Account type `loan` tracks user-provided loan metadata and payment/principal observations without calculating APR, APY, or lender compounding schedules.
+- **`account_loan_details`** (1:1 with `accounts` where `type = 'loan'`): Stores `start_date` (`DATE NOT NULL`), `original_principal` (`DOUBLE PRECISION > 0`), optional mid-term tracking baseline pair (`tracking_start_date DATE`, `tracking_start_principal DOUBLE PRECISION >= 0` — both null or both non-null, with `tracking_start_date >= start_date`), and nullable `last_paid_date` (`DATE`). Reuses `accounts.alert_on` and `accounts.alert_day` (with `POST /api/v1/accounts/{accountId}/alert/paid` advancing `alert_on` by 1 calendar month and stamping `last_paid_date`).
+- **`account_loan_records`**: Tracks chronological payment and principal observations (`id`, `account_id`, `payment_date >= start_date`, `payment_amount >= 0`, `principal_remaining >= 0`, `description <= 255`).
+- Non-loan endpoints (checking records, snapshots, cash flows, asset stores, reconcile reports, budgets, recurring transactions, and perspectives) reject `loan` accounts with `400 INVALID_ACCOUNT_TYPE`.
+- `POST /api/v1/accounts/{accountId}/loan-records`: Log a payment and remaining principal (`edit`/`admin`); updates `last_paid_date` when `payment_amount > 0` and newer, and advances `alert_on` by 1 calendar month when `advance_alert: true`. Returns `{ record, account }`.
+- `GET /api/v1/accounts/{accountId}/loan-records`: List loan records ordered chronologically (`payment_date ASC, created_at ASC`), optional `start_date` and `end_date` filters (`read`+).
+- `GET /api/v1/accounts/{accountId}/loan-records/{recordId}`: Get a single loan record (`read`+).
+- `PUT /api/v1/accounts/{accountId}/loan-records/{recordId}`: Update an existing loan record (`edit`/`admin`).
+- `DELETE /api/v1/accounts/{accountId}/loan-records/{recordId}`: Delete a loan record (`edit`/`admin`).
+
 
 

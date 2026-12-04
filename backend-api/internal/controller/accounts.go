@@ -97,14 +97,20 @@ func (c *Controller) CreateAccount(ctx context.Context, userID string, req model
 	if err != nil {
 		return nil, err
 	}
+	accountID := uuid.New().String()
+	loanDetails, err := resolveCreateLoanDetails(accountID, accType, req, now)
+	if err != nil {
+		return nil, err
+	}
 	account := &models.Account{
-		ID:          uuid.New().String(),
+		ID:          accountID,
 		AdminID:     userID,
 		Name:        name,
 		Type:        accType,
 		Description: description,
 		AlertOn:     alertOn,
 		AlertDay:    alertDay,
+		LoanDetails: loanDetails,
 		CreatedAt:   now,
 		UpdatedAt:   now,
 	}
@@ -129,6 +135,7 @@ func toAccountResponse(account *models.Account) *models.AccountResponse {
 		Description: account.Description,
 		AlertOn:     account.AlertOn,
 		AlertDay:    account.AlertDay,
+		LoanDetails: account.LoanDetails,
 		CreatedAt:   account.CreatedAt,
 		UpdatedAt:   account.UpdatedAt,
 	}
@@ -156,7 +163,7 @@ func resolveOptionalField(ptr *string, fallback string, maxRunes int, missingCod
 }
 
 func resolveAccountPatchFields(existing *models.Account, req models.AccountPatchRequest) (string, string, error) {
-	if req.Name == nil && req.Description == nil && !req.AlertOn.Set && !req.AlertDay.Set {
+	if req.Name == nil && req.Description == nil && !req.AlertOn.Set && !req.AlertDay.Set && !isLoanPatchProvided(req.LoanDetails) {
 		return "", "", NewAppError(http.StatusBadRequest, "MISSING_PATCH_FIELDS", "At least one patchable field must be provided.")
 	}
 	name, err := resolveOptionalField(req.Name, existing.Name, 100, "MISSING_NAME", "INVALID_NAME", "Account name")
@@ -170,7 +177,7 @@ func resolveAccountPatchFields(existing *models.Account, req models.AccountPatch
 	return name, desc, nil
 }
 
-// PatchAccount updates an existing account's name, description, and/or credit card alert. Requires edit or admin access.
+// PatchAccount updates an existing account's name, description, alert, and/or loan details. Requires edit or admin access.
 func (c *Controller) PatchAccount(ctx context.Context, userID, accountID string, req models.AccountPatchRequest) (*models.AccountResponse, error) {
 	existing, err := c.verifyAccountAccess(ctx, userID, accountID, models.AccessLevelEdit)
 	if err != nil {
@@ -185,8 +192,12 @@ func (c *Controller) PatchAccount(ctx context.Context, userID, accountID string,
 	if err != nil {
 		return nil, err
 	}
+	loanDetails, loanChanged, err := resolvePatchLoanDetails(existing, req, now)
+	if err != nil {
+		return nil, err
+	}
 
-	updated, err := c.applyAccountPatch(ctx, accountID, name, desc, req.Name != nil || req.Description != nil, alertOn, alertDay, alertChanged, now, existing)
+	updated, err := c.applyAccountPatch(ctx, accountID, name, desc, req.Name != nil || req.Description != nil, alertOn, alertDay, alertChanged, loanDetails, loanChanged, now, existing)
 	if err != nil {
 		return nil, err
 	}
@@ -195,7 +206,7 @@ func (c *Controller) PatchAccount(ctx context.Context, userID, accountID string,
 	return toAccountResponse(updated), nil
 }
 
-func (c *Controller) applyAccountPatch(ctx context.Context, accountID, name, desc string, nameDescChanged bool, alertOn *string, alertDay *int, alertChanged bool, now time.Time, fallback *models.Account) (*models.Account, error) {
+func (c *Controller) applyAccountPatch(ctx context.Context, accountID, name, desc string, nameDescChanged bool, alertOn *string, alertDay *int, alertChanged bool, loanDetails *models.LoanDetails, loanChanged bool, now time.Time, fallback *models.Account) (*models.Account, error) {
 	updated := fallback
 	var err error
 	if nameDescChanged {
@@ -209,6 +220,12 @@ func (c *Controller) applyAccountPatch(ctx context.Context, accountID, name, des
 		if err != nil {
 			return nil, mapAccountUpdateError(ctx, err, accountID)
 		}
+	}
+	if loanChanged && loanDetails != nil {
+		if err := c.repo.UpsertLoanDetails(ctx, loanDetails); err != nil {
+			return nil, mapAccountUpdateError(ctx, err, accountID)
+		}
+		updated.LoanDetails = loanDetails
 	}
 	return updated, nil
 }

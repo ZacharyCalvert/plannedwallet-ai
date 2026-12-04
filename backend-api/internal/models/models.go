@@ -12,6 +12,7 @@ var ValidAccountTypes = map[string]bool{
 	"asset":       true,
 	"assets":      true,
 	"snapshot":    true,
+	"loan":        true,
 }
 
 // ErrorResponse represents standardized API error responses.

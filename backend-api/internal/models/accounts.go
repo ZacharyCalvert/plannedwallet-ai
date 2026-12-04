@@ -62,15 +62,16 @@ func (n *NullableInt) UnmarshalJSON(data []byte) error {
 
 // Account domain model
 type Account struct {
-	ID          string    `json:"id"`
-	AdminID     string    `json:"admin_id"`
-	Name        string    `json:"name"`
-	Type        string    `json:"type"`
-	Description string    `json:"description"`
-	AlertOn     *string   `json:"alert_on"`
-	AlertDay    *int      `json:"alert_day"`
-	CreatedAt   time.Time `json:"created_at"`
-	UpdatedAt   time.Time `json:"updated_at"`
+	ID          string       `json:"id"`
+	AdminID     string       `json:"admin_id"`
+	Name        string       `json:"name"`
+	Type        string       `json:"type"`
+	Description string       `json:"description"`
+	AlertOn     *string      `json:"alert_on"`
+	AlertDay    *int         `json:"alert_day"`
+	LoanDetails *LoanDetails `json:"loan_details,omitempty"`
+	CreatedAt   time.Time    `json:"created_at"`
+	UpdatedAt   time.Time    `json:"updated_at"`
 }
 
 // AccountAccess domain model representing access granted to an account.
@@ -85,39 +86,42 @@ type AccountAccess struct {
 
 // AccountCreationRequest represents the request to create a financial account.
 type AccountCreationRequest struct {
-	Name        string  `json:"name" binding:"required,min=1,max=100"`
-	Type        string  `json:"type" binding:"required"`
-	Description string  `json:"description" binding:"required,min=1,max=255"`
-	AlertOn     *string `json:"alert_on,omitempty"`
-	AlertDay    *int    `json:"alert_day,omitempty"`
-	AsOfDate    string  `json:"as_of_date,omitempty"`
+	Name        string              `json:"name" binding:"required,min=1,max=100"`
+	Type        string              `json:"type" binding:"required"`
+	Description string              `json:"description" binding:"required,min=1,max=255"`
+	AlertOn     *string             `json:"alert_on,omitempty"`
+	AlertDay    *int                `json:"alert_day,omitempty"`
+	AsOfDate    string              `json:"as_of_date,omitempty"`
+	LoanDetails *LoanDetailsRequest `json:"loan_details,omitempty"`
 }
 
-// AccountPatchRequest represents the payload to patch an account's name, description, or credit card alert settings.
+// AccountPatchRequest represents the payload to patch an account's name, description, alert, or loan settings.
 type AccountPatchRequest struct {
-	Name        *string        `json:"name,omitempty"`
-	Description *string        `json:"description,omitempty"`
-	AlertOn     NullableString `json:"alert_on,omitempty"`
-	AlertDay    NullableInt    `json:"alert_day,omitempty"`
-	AsOfDate    string         `json:"as_of_date,omitempty"`
+	Name        *string                  `json:"name,omitempty"`
+	Description *string                  `json:"description,omitempty"`
+	AlertOn     NullableString           `json:"alert_on,omitempty"`
+	AlertDay    NullableInt              `json:"alert_day,omitempty"`
+	AsOfDate    string                   `json:"as_of_date,omitempty"`
+	LoanDetails *LoanDetailsPatchRequest `json:"loan_details,omitempty"`
 }
 
-// AccountAlertPaidRequest optionally supplies client-local as_of_date when marking a credit card alert paid.
+// AccountAlertPaidRequest optionally supplies client-local as_of_date when marking a credit card or loan alert paid.
 type AccountAlertPaidRequest struct {
 	AsOfDate string `json:"as_of_date,omitempty"`
 }
 
 // AccountResponse represents the account returned by the API.
 type AccountResponse struct {
-	ID          string    `json:"id"`
-	AdminID     string    `json:"admin_id"`
-	Name        string    `json:"name"`
-	Type        string    `json:"type"`
-	Description string    `json:"description"`
-	AlertOn     *string   `json:"alert_on"`
-	AlertDay    *int      `json:"alert_day"`
-	CreatedAt   time.Time `json:"created_at"`
-	UpdatedAt   time.Time `json:"updated_at"`
+	ID          string       `json:"id"`
+	AdminID     string       `json:"admin_id"`
+	Name        string       `json:"name"`
+	Type        string       `json:"type"`
+	Description string       `json:"description"`
+	AlertOn     *string      `json:"alert_on"`
+	AlertDay    *int         `json:"alert_day"`
+	LoanDetails *LoanDetails `json:"loan_details,omitempty"`
+	CreatedAt   time.Time    `json:"created_at"`
+	UpdatedAt   time.Time    `json:"updated_at"`
 }
 
 // AccountAccessResponse represents the access grant returned by the API.

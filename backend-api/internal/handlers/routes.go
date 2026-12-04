@@ -29,6 +29,7 @@ func (h *Handler) RegisterRoutes(r *gin.Engine) {
 	protected.POST("/mobile/token", h.IssueMobileToken)
 	h.registerAccountRoutes(protected)
 	h.registerStoreAndSnapshotRoutes(protected)
+	h.registerLoanRoutes(protected)
 	h.registerAssetRoutes(protected)
 	h.registerCategoryRoutes(protected)
 	h.registerPerspectiveRoutes(protected)
@@ -117,6 +118,14 @@ func (h *Handler) registerStoreAndSnapshotRoutes(p *gin.RouterGroup) {
 	p.GET("/accounts/:accountId/flows/:flowId", h.GetAccountSnapshotFlow)
 	p.PUT("/accounts/:accountId/flows/:flowId", h.UpdateAccountSnapshotFlow)
 	p.DELETE("/accounts/:accountId/flows/:flowId", h.DeleteAccountSnapshotFlow)
+}
+
+func (h *Handler) registerLoanRoutes(p *gin.RouterGroup) {
+	p.POST("/accounts/:accountId/loan-records", h.CreateLoanRecord)
+	p.GET("/accounts/:accountId/loan-records", h.ListLoanRecords)
+	p.GET("/accounts/:accountId/loan-records/:recordId", h.GetLoanRecord)
+	p.PUT("/accounts/:accountId/loan-records/:recordId", h.UpdateLoanRecord)
+	p.DELETE("/accounts/:accountId/loan-records/:recordId", h.DeleteLoanRecord)
 }
 
 func (h *Handler) registerAssetRoutes(p *gin.RouterGroup) {

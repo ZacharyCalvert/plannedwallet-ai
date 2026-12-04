@@ -210,6 +210,17 @@ type BudgetRepository interface {
 	DeleteBudgetLedgerEntry(ctx context.Context, budgetID, entryID string) error
 }
 
+// LoanRepository manages loan origination/baseline metadata and payment/principal tracking records.
+type LoanRepository interface {
+	UpsertLoanDetails(ctx context.Context, details *models.LoanDetails) error
+	GetLoanDetails(ctx context.Context, accountID string) (*models.LoanDetails, error)
+	CreateLoanRecord(ctx context.Context, record *models.LoanRecord) error
+	GetLoanRecordByID(ctx context.Context, accountID, recordID string) (*models.LoanRecord, error)
+	ListLoanRecords(ctx context.Context, accountID string, startDate, endDate *string) ([]*models.LoanRecord, error)
+	UpdateLoanRecord(ctx context.Context, record *models.LoanRecord) error
+	DeleteLoanRecord(ctx context.Context, accountID, recordID string) error
+}
+
 // Repository composes all domain persistence interfaces into a single backend storage contract.
 type Repository interface {
 	HealthRepository
@@ -230,4 +241,5 @@ type Repository interface {
 	SettingsRepository
 	MobileTokenRepository
 	BudgetRepository
+	LoanRepository
 }

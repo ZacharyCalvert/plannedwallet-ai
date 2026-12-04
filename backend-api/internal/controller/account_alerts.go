@@ -113,13 +113,17 @@ func resolveSetAlertFields(alertOn *string, alertDay *int, asOfDate *string, now
 	return normalizedOn, &derivedDay, nil
 }
 
+func supportsAccountAlerts(accType string) bool {
+	return accType == "credit card" || accType == "loan"
+}
+
 func resolveCreateAccountAlert(accType string, req models.AccountCreationRequest, now time.Time) (*string, *int, error) {
 	cleanOn := normalizeOptionalDatePtr(req.AlertOn)
 	if cleanOn == nil && req.AlertDay == nil {
 		return nil, nil, nil
 	}
-	if accType != "credit card" {
-		return nil, nil, NewAppError(http.StatusBadRequest, "INVALID_ACCOUNT_TYPE", "Payment alerts are only supported for credit card accounts.")
+	if !supportsAccountAlerts(accType) {
+		return nil, nil, NewAppError(http.StatusBadRequest, "INVALID_ACCOUNT_TYPE", "Payment alerts are only supported for credit card and loan accounts.")
 	}
 	return resolveSetAlertFields(cleanOn, req.AlertDay, &req.AsOfDate, now)
 }
@@ -128,8 +132,8 @@ func resolvePatchAlertFields(existing *models.Account, req models.AccountPatchRe
 	if !req.AlertOn.Set && !req.AlertDay.Set {
 		return existing.AlertOn, existing.AlertDay, false, nil
 	}
-	if existing.Type != "credit card" {
-		return nil, nil, false, NewAppError(http.StatusBadRequest, "INVALID_ACCOUNT_TYPE", "Payment alerts are only supported for credit card accounts.")
+	if !supportsAccountAlerts(existing.Type) {
+		return nil, nil, false, NewAppError(http.StatusBadRequest, "INVALID_ACCOUNT_TYPE", "Payment alerts are only supported for credit card and loan accounts.")
 	}
 	onCleared := req.AlertOn.Set && normalizeOptionalDatePtr(req.AlertOn.Value) == nil
 	dayCleared := req.AlertDay.Set && req.AlertDay.Value == nil
@@ -148,23 +152,28 @@ func resolvePatchAlertFields(existing *models.Account, req models.AccountPatchRe
 	return resolvedOn, resolvedDay, true, err
 }
 
-// MarkAccountAlertPaid advances a credit card account's monthly payment alert by strictly one calendar month.
+// MarkAccountAlertPaid advances a credit card or loan account's monthly payment alert by strictly one calendar month.
 func (c *Controller) MarkAccountAlertPaid(ctx context.Context, userID, accountID string, req models.AccountAlertPaidRequest) (*models.AccountResponse, error) {
 	existing, err := c.verifyAccountAccess(ctx, userID, accountID, models.AccessLevelEdit)
 	if err != nil {
 		return nil, err
 	}
-	if existing.Type != "credit card" {
-		return nil, NewAppError(http.StatusBadRequest, "INVALID_ACCOUNT_TYPE", "Payment alerts are only supported for credit card accounts.")
+	if !supportsAccountAlerts(existing.Type) {
+		return nil, NewAppError(http.StatusBadRequest, "INVALID_ACCOUNT_TYPE", "Payment alerts are only supported for credit card and loan accounts.")
 	}
 	if existing.AlertOn == nil || strings.TrimSpace(*existing.AlertOn) == "" {
-		return nil, NewAppError(http.StatusBadRequest, "ALERT_NOT_CONFIGURED", "This credit card account does not have an active payment alert.")
+		return nil, NewAppError(http.StatusBadRequest, "ALERT_NOT_CONFIGURED", "This account does not have an active payment alert.")
 	}
 	nextOn, nextDay, err := advanceAlertOneMonth(*existing.AlertOn, existing.AlertDay)
 	if err != nil {
 		return nil, err
 	}
-	updated, err := c.repo.UpdateAccountAlert(ctx, accountID, &nextOn, &nextDay, c.nowUTC())
+	now := c.nowUTC()
+	paidRef, err := resolveReferenceDate(&req.AsOfDate, now)
+	if err != nil {
+		return nil, err
+	}
+	updated, err := c.repo.UpdateAccountAlert(ctx, accountID, &nextOn, &nextDay, now)
 	if err != nil {
 		if errors.Is(err, repository.ErrNotFound) {
 			return nil, ErrAccountNotFound
@@ -172,6 +181,24 @@ func (c *Controller) MarkAccountAlertPaid(ctx context.Context, userID, accountID
 		trace.LogError(ctx, err, "Failed to advance account alert %s", accountID)
 		return nil, NewAppError(http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to update account alert.")
 	}
+	if err := c.stampLoanLastPaidOnAlert(ctx, updated, paidRef.Format("2006-01-02"), now); err != nil {
+		return nil, err
+	}
 	trace.LogInfo(ctx, "Account %s alert marked paid (next=%s day=%d) by user %s", accountID, nextOn, nextDay, userID)
 	return toAccountResponse(updated), nil
+}
+
+func (c *Controller) stampLoanLastPaidOnAlert(ctx context.Context, acc *models.Account, paidStr string, now time.Time) error {
+	if acc.Type != "loan" || acc.LoanDetails == nil {
+		return nil
+	}
+	d := *acc.LoanDetails
+	d.LastPaidDate = &paidStr
+	d.UpdatedAt = now
+	if err := c.repo.UpsertLoanDetails(ctx, &d); err != nil {
+		trace.LogError(ctx, err, "Failed to stamp last_paid_date for loan %s", acc.ID)
+		return NewAppError(http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to update loan last paid date.")
+	}
+	acc.LoanDetails = &d
+	return nil
 }

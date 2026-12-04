@@ -48,6 +48,30 @@ tags:
   - name: Health
     summary: Service health check
     description: Smoke test and liveness endpoints.
+  - name: Security
+    summary: CAPTCHA and security verification
+    description: Endpoints for generating visual CAPTCHA challenges and enforcing request security checks.
+  - name: Mobile
+    summary: Mobile device authentication and sync
+    description: Endpoints for mobile client registration, token exchange, and consolidated account/category payloads.
+  - name: Reconciliation
+    summary: Account statement reconciliation
+    description: Endpoints for creating and reviewing statement reconciliation reports on checking, savings, and credit card accounts.
+  - name: Categories
+    summary: Transaction expense and income categories
+    description: Endpoints for managing system and user-defined transaction categories and category expense summaries.
+  - name: Asset Stores
+    summary: Asset storage locations
+    description: Endpoints for managing named asset storage locations and holdings within asset accounts.
+  - name: Asset Store Records
+    summary: Asset store quantity history
+    description: Endpoints for recording, updating, and listing point-in-time quantity records for asset stores.
+  - name: Budgets
+    summary: Spend and ledger budgets
+    description: Endpoints for creating and tracking rolling spend-limit and ledger budgets across accounts and categories.
+  - name: Loans
+    summary: Loan payment and principal tracking
+    description: Endpoints for recording, listing, updating, and deleting payment and remaining-principal records on loan accounts.
 
 paths:
   /api/health:
@@ -67,7 +91,7 @@ paths:
                 properties:
                   status:
                     type: string
-                    example: "up"
+                    examples: ["up"]
         '503':
           description: Service or database is unavailable.
           content:
@@ -77,10 +101,10 @@ paths:
                 properties:
                   status:
                     type: string
-                    example: "down"
+                    examples: ["down"]
                   error:
                     type: string
-                    example: "database unavailable"
+                    examples: ["database unavailable"]
   /api/v1/hello:
     parameters:
       - $ref: '#/components/parameters/XClientId'
@@ -97,7 +121,7 @@ paths:
             text/plain:
               schema:
                 type: string
-                example: "world"
+                examples: ["world"]
         '400':
           summary: Missing or invalid client ID
           description: Missing or invalid required X-Client-ID header.
@@ -293,10 +317,11 @@ paths:
           description: The username of the authenticated user to retrieve.
           schema:
             type: string
-            example: "johndoe"
+            examples: ["johndoe"]
       responses:
         '200':
           summary: User details retrieved
+          description: User details retrieved.
           content:
             application/json:
               schema:
@@ -348,7 +373,7 @@ paths:
           description: The username of the authenticated user to delete.
           schema:
             type: string
-            example: "johndoe"
+            examples: ["johndoe"]
       responses:
         '204':
           description: User account and all owned records deleted successfully.
@@ -399,7 +424,7 @@ paths:
           description: The username of the user requesting an authentication token.
           schema:
             type: string
-            example: "johndoe"
+            examples: ["johndoe"]
       requestBody:
         required: true
         content:
@@ -455,11 +480,11 @@ paths:
           description: The username of the authenticated user refreshing their token.
           schema:
             type: string
-            example: "johndoe"
+            examples: ["johndoe"]
         - name: downgrade
           in: query
           required: false
-          description: When true, downgrades the newly issued session JWT to basic (`subscriber: false`). There is no upgrade path via refresh.
+          description: "When true, downgrades the newly issued session JWT to basic (`subscriber: false`). There is no upgrade path via refresh."
           schema:
             type: boolean
             default: false
@@ -528,10 +553,11 @@ paths:
           description: The username of the authenticated user.
           schema:
             type: string
-            example: "johndoe"
+            examples: ["johndoe"]
       responses:
         '200':
           summary: Policy agreement history retrieved
+          description: Policy agreement history retrieved.
           content:
             application/json:
               schema:
@@ -588,7 +614,7 @@ paths:
           description: The username of the authenticated user recording policy acceptance.
           schema:
             type: string
-            example: "johndoe"
+            examples: ["johndoe"]
       requestBody:
         required: true
         content:
@@ -598,6 +624,7 @@ paths:
       responses:
         '201':
           summary: Policy agreement recorded
+          description: Policy agreement recorded.
           content:
             application/json:
               schema:
@@ -651,7 +678,7 @@ paths:
           description: Username of the account to recover.
           schema:
             type: string
-            example: "johndoe"
+            examples: ["johndoe"]
       requestBody:
         required: true
         content:
@@ -661,12 +688,14 @@ paths:
       responses:
         '200':
           summary: Credentials reset and rotated recovery credentials returned
+          description: Credentials reset and rotated recovery credentials returned.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/AccountRecoveryResponse'
         '400':
           summary: Invalid CAPTCHA or weak password
+          description: Invalid CAPTCHA or weak password.
           content:
             application/json:
               schema:
@@ -699,7 +728,7 @@ paths:
           description: Username of the signed-in user rotating their recovery phrase.
           schema:
             type: string
-            example: "johndoe"
+            examples: ["johndoe"]
       requestBody:
         required: true
         content:
@@ -709,12 +738,14 @@ paths:
       responses:
         '200':
           summary: New recovery phrase issued
+          description: New recovery phrase issued.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/RotateRecoveryKeyResponse'
         '401':
           summary: Unauthorized or invalid password/TOTP
+          description: Unauthorized or invalid password/TOTP.
           content:
             application/json:
               schema:
@@ -736,11 +767,14 @@ paths:
         schema:
           type: string
     post:
+      tags:
+        - Users
       summary: Change authenticated user's password
       description: >
         Verifies the authenticated Bearer JWT target user, optional or required visual CAPTCHA
         (per server `REQUIRE_CAPTCHA` / `PRODUCTION_ENV` setting), matching new password confirmation,
         password strength rules, current password, and 6-digit MFA TOTP code before updating `password_hash`.
+      operationId: changeUserPassword
       security:
         - BearerAuth: []
       requestBody:
@@ -752,18 +786,21 @@ paths:
       responses:
         '200':
           summary: Password updated successfully
+          description: Password updated successfully.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ChangePasswordResponse'
         '400':
           summary: Bad request, weak password, confirmation mismatch, or CAPTCHA failure
+          description: Bad request, weak password, confirmation mismatch, or CAPTCHA failure.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '401':
           summary: Unauthorized or invalid current password/TOTP
+          description: Unauthorized or invalid current password/TOTP.
           content:
             application/json:
               schema:
@@ -785,26 +822,34 @@ paths:
         schema:
           type: string
     get:
+      tags:
+        - Users
       summary: Get premium user viewing settings
       description: Retrieves the authenticated premium user's viewing preferences (`account_order`, `daily_update_order`, `pinned_balances`). Returns `403 PREMIUM_REQUIRED` for basic users.
+      operationId: getUserSettings
       security:
         - BearerAuth: []
       responses:
         '200':
           summary: Premium user settings
+          description: Premium user settings.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/UserSettings'
         '403':
           summary: Forbidden or premium subscription required
+          description: Forbidden or premium subscription required.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
     patch:
+      tags:
+        - Users
       summary: Partially update premium user viewing settings
       description: Partially updates one or more viewing preference fields (`account_order`, `daily_update_order`, `pinned_balances`) for an authenticated premium user. Returns `403 PREMIUM_REQUIRED` for basic users.
+      operationId: patchUserSettings
       security:
         - BearerAuth: []
       requestBody:
@@ -816,18 +861,21 @@ paths:
       responses:
         '200':
           summary: Updated premium user settings
+          description: Updated premium user settings.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/UserSettings'
         '400':
           summary: Invalid settings payload
+          description: Invalid settings payload.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '403':
           summary: Forbidden or premium subscription required
+          description: Forbidden or premium subscription required.
           content:
             application/json:
               schema:
@@ -845,29 +893,34 @@ paths:
         Exchanges a standard authenticated user JWT (non-limited scope) and `X-Mobile-Identifier`
         device identifier header for a 6-month (180-day) JWT containing `limitation: "mobile"` and
         the SHA-256 `device_hash` claim.
+      operationId: issueMobileToken
       security:
         - BearerAuth: []
       responses:
         '201':
           summary: Mobile widget token issued
+          description: Mobile widget token issued.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/MobileTokenResponse'
         '400':
           summary: Missing or invalid X-Mobile-Identifier header
+          description: Missing or invalid X-Mobile-Identifier header.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '401':
           summary: Unauthorized
+          description: Unauthorized.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '403':
           summary: Forbidden (standard non-limited JWT required)
+          description: Forbidden (standard non-limited JWT required).
           content:
             application/json:
               schema:
@@ -885,23 +938,27 @@ paths:
         Requires a valid `limitation: "mobile"` JWT matching the SHA-256 hash of `X-Mobile-Identifier`.
         Returns only writable `checking`, `savings`, and `credit card` account labels/types and categories
         without exposing balances, account descriptions, or historical transactions.
+      operationId: listMobileAccounts
       security:
         - BearerAuth: []
       responses:
         '200':
           summary: Editable account targets and categories
+          description: Editable account targets and categories.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/MobileTargetsResponse'
         '401':
           summary: Invalid, revoked, or device-mismatched mobile token
+          description: Invalid, revoked, or device-mismatched mobile token.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '403':
           summary: Mobile token required
+          description: Mobile token required.
           content:
             application/json:
               schema:
@@ -925,6 +982,7 @@ paths:
         Requires a valid `limitation: "mobile"` JWT matching `X-Mobile-Identifier` and `edit` or `admin`
         access on a `checking`, `savings`, or `credit card` account. Returns only minimal confirmation metadata
         without exposing running balances.
+      operationId: createMobileRecord
       security:
         - BearerAuth: []
       requestBody:
@@ -936,30 +994,35 @@ paths:
       responses:
         '201':
           summary: Record created
+          description: Record created.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/MobileRecordCreateResponse'
         '400':
           summary: Invalid payload or unsupported account type
+          description: Invalid payload or unsupported account type.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '401':
           summary: Invalid, revoked, or device-mismatched mobile token
+          description: Invalid, revoked, or device-mismatched mobile token.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '403':
           summary: Forbidden or read-only access
+          description: Forbidden or read-only access.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '404':
           summary: Account not found or inaccessible
+          description: Account not found or inaccessible.
           content:
             application/json:
               schema:
@@ -1053,7 +1116,7 @@ paths:
         schema:
           type: string
           format: uuid
-          example: "7e954536-4ec8-490b-9304-4b52b217d84b"
+          examples: ["7e954536-4ec8-490b-9304-4b52b217d84b"]
 
     get:
       tags:
@@ -1066,6 +1129,7 @@ paths:
       responses:
         '200':
           summary: Account details retrieved
+          description: Account details retrieved.
           content:
             application/json:
               schema:
@@ -1079,12 +1143,14 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '401':
           summary: Unauthorized
+          description: Unauthorized.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '404':
           summary: Account not found
+          description: Account not found.
           content:
             application/json:
               schema:
@@ -1111,6 +1177,7 @@ paths:
       responses:
         '200':
           summary: Account updated successfully
+          description: Account updated successfully.
           content:
             application/json:
               schema:
@@ -1124,6 +1191,7 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '401':
           summary: Unauthorized
+          description: Unauthorized.
           content:
             application/json:
               schema:
@@ -1137,6 +1205,7 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '404':
           summary: Account not found
+          description: Account not found.
           content:
             application/json:
               schema:
@@ -1164,6 +1233,7 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '401':
           summary: Unauthorized
+          description: Unauthorized.
           content:
             application/json:
               schema:
@@ -1177,6 +1247,7 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '404':
           summary: Account not found
+          description: Account not found.
           content:
             application/json:
               schema:
@@ -1212,6 +1283,7 @@ paths:
       responses:
         '200':
           summary: Credit card payment alert advanced by one month
+          description: Credit card payment alert advanced by one month.
           content:
             application/json:
               schema:
@@ -1225,6 +1297,7 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '401':
           summary: Unauthorized
+          description: Unauthorized.
           content:
             application/json:
               schema:
@@ -1238,6 +1311,7 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '404':
           summary: Account not found
+          description: Account not found.
           content:
             application/json:
               schema:
@@ -1253,7 +1327,7 @@ paths:
         schema:
           type: string
           format: uuid
-          example: "7e954536-4ec8-490b-9304-4b52b217d84b"
+          examples: ["7e954536-4ec8-490b-9304-4b52b217d84b"]
 
     post:
       tags:
@@ -1319,7 +1393,7 @@ paths:
           description: Filter records by cleared status (true for cleared, false for pending).
           schema:
             type: boolean
-            example: false
+            examples: [false]
         - name: start_date
           in: query
           required: false
@@ -1327,7 +1401,7 @@ paths:
           schema:
             type: string
             format: date
-            example: "2026-11-01"
+            examples: ["2026-11-01"]
         - name: end_date
           in: query
           required: false
@@ -1335,7 +1409,7 @@ paths:
           schema:
             type: string
             format: date
-            example: "2026-11-30"
+            examples: ["2026-11-30"]
       responses:
         '200':
           summary: List of checking records
@@ -1378,7 +1452,7 @@ paths:
         schema:
           type: string
           format: uuid
-          example: "7e954536-4ec8-490b-9304-4b52b217d84b"
+          examples: ["7e954536-4ec8-490b-9304-4b52b217d84b"]
 
     post:
       tags:
@@ -1477,24 +1551,28 @@ paths:
       responses:
         '200':
           summary: Expense breakdown by category
+          description: Expense breakdown by category.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/AccountCategorySummaryResponse'
         '400':
           summary: Invalid account type or query parameter
+          description: Invalid account type or query parameter.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '401':
           summary: Unauthorized
+          description: Unauthorized.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '404':
           summary: Account not found
+          description: Account not found.
           content:
             application/json:
               schema:
@@ -1527,36 +1605,42 @@ paths:
       responses:
         '201':
           summary: Reconcile report created
+          description: Reconcile report created.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ReconcileReportResponse'
         '400':
           summary: Invalid payload, account type, or balance mismatch
+          description: Invalid payload, account type, or balance mismatch.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '401':
           summary: Unauthorized
+          description: Unauthorized.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '403':
           summary: Insufficient permissions
+          description: Insufficient permissions.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '404':
           summary: Account or record not found
+          description: Account or record not found.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '409':
           summary: Record already reconciled
+          description: Record already reconciled.
           content:
             application/json:
               schema:
@@ -1571,6 +1655,7 @@ paths:
       responses:
         '200':
           summary: List of reconcile reports
+          description: List of reconcile reports.
           content:
             application/json:
               schema:
@@ -1579,18 +1664,21 @@ paths:
                   $ref: '#/components/schemas/ReconcileReportResponse'
         '400':
           summary: Invalid account type
+          description: Invalid account type.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '401':
           summary: Unauthorized
+          description: Unauthorized.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '404':
           summary: Account not found
+          description: Account not found.
           content:
             application/json:
               schema:
@@ -1621,18 +1709,21 @@ paths:
       responses:
         '200':
           summary: Reconcile report details
+          description: Reconcile report details.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ReconcileReportResponse'
         '401':
           summary: Unauthorized
+          description: Unauthorized.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '404':
           summary: Reconcile report or account not found
+          description: Reconcile report or account not found.
           content:
             application/json:
               schema:
@@ -1650,24 +1741,28 @@ paths:
           description: Reconcile report deleted
         '400':
           summary: Invalid account type
+          description: Invalid account type.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '401':
           summary: Unauthorized
+          description: Unauthorized.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '403':
           summary: Insufficient permissions
+          description: Insufficient permissions.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '404':
           summary: Reconcile report or account not found
+          description: Reconcile report or account not found.
           content:
             application/json:
               schema:
@@ -1687,6 +1782,7 @@ paths:
       responses:
         '200':
           summary: Accessible categories
+          description: Accessible categories.
           content:
             application/json:
               schema:
@@ -1695,6 +1791,7 @@ paths:
                   $ref: '#/components/schemas/CategoryResponse'
         '401':
           summary: Unauthorized
+          description: Unauthorized.
           content:
             application/json:
               schema:
@@ -1716,24 +1813,28 @@ paths:
       responses:
         '201':
           summary: Category created
+          description: Category created.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/CategoryResponse'
         '400':
           summary: Invalid request
+          description: Invalid request.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '401':
           summary: Unauthorized
+          description: Unauthorized.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '409':
           summary: Category name conflict
+          description: Category name conflict.
           content:
             application/json:
               schema:
@@ -1759,18 +1860,21 @@ paths:
       responses:
         '200':
           summary: Category details
+          description: Category details.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/CategoryResponse'
         '401':
           summary: Unauthorized
+          description: Unauthorized.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '404':
           summary: Category not found
+          description: Category not found.
           content:
             application/json:
               schema:
@@ -1788,18 +1892,21 @@ paths:
           description: Category deleted
         '401':
           summary: Unauthorized
+          description: Unauthorized.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '403':
           summary: Forbidden or default category immutable
+          description: Forbidden or default category immutable.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '404':
           summary: Category not found
+          description: Category not found.
           content:
             application/json:
               schema:
@@ -1815,7 +1922,7 @@ paths:
         schema:
           type: string
           format: uuid
-          example: "7e954536-4ec8-490b-9304-4b52b217d84b"
+          examples: ["7e954536-4ec8-490b-9304-4b52b217d84b"]
       - name: recordId
         in: path
         required: true
@@ -1823,7 +1930,7 @@ paths:
         schema:
           type: string
           format: uuid
-          example: "8f7b3a42-9a3b-48d0-8f92-23c2a6be8e14"
+          examples: ["8f7b3a42-9a3b-48d0-8f92-23c2a6be8e14"]
 
     get:
       tags:
@@ -2020,18 +2127,21 @@ paths:
       responses:
         '200':
           summary: Access permissions granted or updated
+          description: Access permissions granted or updated.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/AccountAccessResponse'
         '400':
           summary: Validation or client error
+          description: Validation or client error.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '401':
           summary: Unauthorized
+          description: Unauthorized.
           content:
             application/json:
               schema:
@@ -2079,30 +2189,35 @@ paths:
       responses:
         '200':
           summary: Access details retrieved
+          description: Access details retrieved.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/AccountAccessResponse'
         '400':
           summary: Validation error
+          description: Validation error.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '401':
           summary: Unauthorized
+          description: Unauthorized.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '403':
           summary: Forbidden
+          description: Forbidden.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '404':
           summary: Not found
+          description: Not found.
           content:
             application/json:
               schema:
@@ -2118,26 +2233,31 @@ paths:
       responses:
         '204':
           summary: Access permissions revoked
+          description: Access permissions revoked.
         '400':
           summary: Validation error
+          description: Validation error.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '401':
           summary: Unauthorized
+          description: Unauthorized.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '403':
           summary: Forbidden
+          description: Forbidden.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '404':
           summary: Not found
+          description: Not found.
           content:
             application/json:
               schema:
@@ -2173,6 +2293,7 @@ paths:
       responses:
         '201':
           summary: Asset holding added to account
+          description: Asset holding added to account.
           content:
             application/json:
               schema:
@@ -2186,6 +2307,7 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '401':
           summary: Unauthorized
+          description: Unauthorized.
           content:
             application/json:
               schema:
@@ -2199,6 +2321,7 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '404':
           summary: Account or asset not found
+          description: Account or asset not found.
           content:
             application/json:
               schema:
@@ -2223,6 +2346,7 @@ paths:
       responses:
         '200':
           summary: Asset holdings retrieved successfully
+          description: Asset holdings retrieved successfully.
           content:
             application/json:
               schema:
@@ -2231,24 +2355,28 @@ paths:
                   $ref: '#/components/schemas/AccountAssetResponse'
         '400':
           summary: Invalid account type
+          description: Invalid account type.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '401':
           summary: Unauthorized
+          description: Unauthorized.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '403':
           summary: Forbidden
+          description: Forbidden.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '404':
           summary: Account not found
+          description: Account not found.
           content:
             application/json:
               schema:
@@ -2277,30 +2405,35 @@ paths:
       responses:
         '200':
           summary: Account summary retrieved successfully
+          description: Account summary retrieved successfully.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/AssetAccountSummaryResponse'
         '400':
           summary: Invalid account type
+          description: Invalid account type.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '401':
           summary: Unauthorized
+          description: Unauthorized.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '403':
           summary: Forbidden
+          description: Forbidden.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '404':
           summary: Account not found
+          description: Account not found.
           content:
             application/json:
               schema:
@@ -2343,6 +2476,7 @@ paths:
       responses:
         '200':
           summary: Valuation trend points retrieved successfully
+          description: Valuation trend points retrieved successfully.
           content:
             application/json:
               schema:
@@ -2351,24 +2485,28 @@ paths:
                   $ref: '#/components/schemas/AssetAccountTrendPoint'
         '400':
           summary: Invalid account type
+          description: Invalid account type.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '401':
           summary: Unauthorized
+          description: Unauthorized.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '403':
           summary: Forbidden
+          description: Forbidden.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '404':
           summary: Account not found
+          description: Account not found.
           content:
             application/json:
               schema:
@@ -2402,30 +2540,35 @@ paths:
       responses:
         '200':
           summary: Asset holding retrieved successfully
+          description: Asset holding retrieved successfully.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/AccountAssetResponse'
         '400':
           summary: Invalid account type
+          description: Invalid account type.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '401':
           summary: Unauthorized
+          description: Unauthorized.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '403':
           summary: Forbidden
+          description: Forbidden.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '404':
           summary: Asset holding or account not found
+          description: Asset holding or account not found.
           content:
             application/json:
               schema:
@@ -2448,30 +2591,35 @@ paths:
       responses:
         '200':
           summary: Asset holding updated successfully
+          description: Asset holding updated successfully.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/AccountAssetResponse'
         '400':
           summary: Invalid quantity or account type
+          description: Invalid quantity or account type.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '401':
           summary: Unauthorized
+          description: Unauthorized.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '403':
           summary: Forbidden
+          description: Forbidden.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '404':
           summary: Asset holding or account not found
+          description: Asset holding or account not found.
           content:
             application/json:
               schema:
@@ -2488,26 +2636,31 @@ paths:
       responses:
         '204':
           summary: Asset holding removed from account
+          description: Asset holding removed from account.
         '400':
           summary: Invalid account type
+          description: Invalid account type.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '401':
           summary: Unauthorized
+          description: Unauthorized.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '403':
           summary: Forbidden
+          description: Forbidden.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '404':
           summary: Asset holding or account not found
+          description: Asset holding or account not found.
           content:
             application/json:
               schema:
@@ -2542,36 +2695,42 @@ paths:
       responses:
         '201':
           summary: Asset store created
+          description: Asset store created.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/AssetStoreDetail'
         '400':
           summary: Invalid request payload or account type
+          description: Invalid request payload or account type.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '401':
           summary: Unauthorized
+          description: Unauthorized.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '403':
           summary: Forbidden
+          description: Forbidden.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '404':
           summary: Account or asset definition not found
+          description: Account or asset definition not found.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '409':
           summary: Store label already exists in this account
+          description: Store label already exists in this account.
           content:
             application/json:
               schema:
@@ -2587,6 +2746,7 @@ paths:
       responses:
         '200':
           summary: List of asset stores
+          description: List of asset stores.
           content:
             application/json:
               schema:
@@ -2595,18 +2755,21 @@ paths:
                   $ref: '#/components/schemas/AssetStoreDetail'
         '401':
           summary: Unauthorized
+          description: Unauthorized.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '403':
           summary: Forbidden
+          description: Forbidden.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '404':
           summary: Account not found
+          description: Account not found.
           content:
             application/json:
               schema:
@@ -2633,24 +2796,28 @@ paths:
       responses:
         '200':
           summary: Asset account summary
+          description: Asset account summary.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/AssetAccountSummaryResponse'
         '401':
           summary: Unauthorized
+          description: Unauthorized.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '403':
           summary: Forbidden
+          description: Forbidden.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '404':
           summary: Account not found
+          description: Account not found.
           content:
             application/json:
               schema:
@@ -2691,6 +2858,7 @@ paths:
       responses:
         '200':
           summary: Time-series trend of account total valuation
+          description: Time-series trend of account total valuation.
           content:
             application/json:
               schema:
@@ -2699,18 +2867,21 @@ paths:
                   $ref: '#/components/schemas/AssetAccountTrendPoint'
         '401':
           summary: Unauthorized
+          description: Unauthorized.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '403':
           summary: Forbidden
+          description: Forbidden.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '404':
           summary: Account not found
+          description: Account not found.
           content:
             application/json:
               schema:
@@ -2743,24 +2914,28 @@ paths:
       responses:
         '200':
           summary: Asset store details
+          description: Asset store details.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/AssetStoreDetail'
         '401':
           summary: Unauthorized
+          description: Unauthorized.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '403':
           summary: Forbidden
+          description: Forbidden.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '404':
           summary: Account or store not found
+          description: Account or store not found.
           content:
             application/json:
               schema:
@@ -2781,36 +2956,42 @@ paths:
       responses:
         '200':
           summary: Asset store updated
+          description: Asset store updated.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/AssetStoreDetail'
         '400':
           summary: Invalid request payload
+          description: Invalid request payload.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '401':
           summary: Unauthorized
+          description: Unauthorized.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '403':
           summary: Forbidden
+          description: Forbidden.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '404':
           summary: Account or store not found
+          description: Account or store not found.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '409':
           summary: Store label already exists in this account
+          description: Store label already exists in this account.
           content:
             application/json:
               schema:
@@ -2825,20 +3006,24 @@ paths:
       responses:
         '204':
           summary: Asset store deleted
+          description: Asset store deleted.
         '401':
           summary: Unauthorized
+          description: Unauthorized.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '403':
           summary: Forbidden
+          description: Forbidden.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '404':
           summary: Account or store not found
+          description: Account or store not found.
           content:
             application/json:
               schema:
@@ -2886,6 +3071,7 @@ paths:
       responses:
         '200':
           summary: Time-series trend for the asset store
+          description: Time-series trend for the asset store.
           content:
             application/json:
               schema:
@@ -2894,18 +3080,21 @@ paths:
                   $ref: '#/components/schemas/AssetStoreTrendPoint'
         '401':
           summary: Unauthorized
+          description: Unauthorized.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '403':
           summary: Forbidden
+          description: Forbidden.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '404':
           summary: Account or store not found
+          description: Account or store not found.
           content:
             application/json:
               schema:
@@ -2944,36 +3133,42 @@ paths:
       responses:
         '201':
           summary: Asset store record created
+          description: Asset store record created.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/AssetStoreRecord'
         '400':
           summary: Invalid request payload or negative quantity
+          description: Invalid request payload or negative quantity.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '401':
           summary: Unauthorized
+          description: Unauthorized.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '403':
           summary: Forbidden
+          description: Forbidden.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '404':
           summary: Account or store not found
+          description: Account or store not found.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '409':
           summary: Record date already exists for this store
+          description: Record date already exists for this store.
           content:
             application/json:
               schema:
@@ -2988,6 +3183,7 @@ paths:
       responses:
         '200':
           summary: List of asset store records ordered chronologically
+          description: List of asset store records ordered chronologically.
           content:
             application/json:
               schema:
@@ -2996,18 +3192,21 @@ paths:
                   $ref: '#/components/schemas/AssetStoreRecord'
         '401':
           summary: Unauthorized
+          description: Unauthorized.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '403':
           summary: Forbidden
+          description: Forbidden.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '404':
           summary: Account or store not found
+          description: Account or store not found.
           content:
             application/json:
               schema:
@@ -3047,24 +3246,28 @@ paths:
       responses:
         '200':
           summary: Asset store record details
+          description: Asset store record details.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/AssetStoreRecord'
         '401':
           summary: Unauthorized
+          description: Unauthorized.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '403':
           summary: Forbidden
+          description: Forbidden.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '404':
           summary: Account, store, or record not found
+          description: Account, store, or record not found.
           content:
             application/json:
               schema:
@@ -3085,36 +3288,42 @@ paths:
       responses:
         '200':
           summary: Asset store record updated
+          description: Asset store record updated.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/AssetStoreRecord'
         '400':
           summary: Invalid request payload or negative quantity
+          description: Invalid request payload or negative quantity.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '401':
           summary: Unauthorized
+          description: Unauthorized.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '403':
           summary: Forbidden
+          description: Forbidden.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '404':
           summary: Account, store, or record not found
+          description: Account, store, or record not found.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '409':
           summary: Target record date conflicts with an existing record for this store
+          description: Target record date conflicts with an existing record for this store.
           content:
             application/json:
               schema:
@@ -3129,20 +3338,24 @@ paths:
       responses:
         '204':
           summary: Asset store record deleted
+          description: Asset store record deleted.
         '401':
           summary: Unauthorized
+          description: Unauthorized.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '403':
           summary: Forbidden
+          description: Forbidden.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '404':
           summary: Account, store, or record not found
+          description: Account, store, or record not found.
           content:
             application/json:
               schema:
@@ -3177,6 +3390,7 @@ paths:
       responses:
         '201':
           summary: Snapshot recorded successfully
+          description: Snapshot recorded successfully.
           content:
             application/json:
               schema:
@@ -3190,18 +3404,21 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '401':
           summary: Unauthorized
+          description: Unauthorized.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '403':
           summary: Forbidden
+          description: Forbidden.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '404':
           summary: Account not found
+          description: Account not found.
           content:
             application/json:
               schema:
@@ -3231,7 +3448,7 @@ paths:
           schema:
             type: string
             format: date
-            example: "2026-11-01"
+            examples: ["2026-11-01"]
         - name: end_date
           in: query
           required: false
@@ -3239,10 +3456,11 @@ paths:
           schema:
             type: string
             format: date
-            example: "2026-11-30"
+            examples: ["2026-11-30"]
       responses:
         '200':
           summary: Snapshots retrieved successfully
+          description: Snapshots retrieved successfully.
           content:
             application/json:
               schema:
@@ -3251,24 +3469,28 @@ paths:
                   $ref: '#/components/schemas/AccountSnapshotResponse'
         '400':
           summary: Bad request
+          description: Bad request.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '401':
           summary: Unauthorized
+          description: Unauthorized.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '403':
           summary: Forbidden
+          description: Forbidden.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '404':
           summary: Account not found
+          description: Account not found.
           content:
             application/json:
               schema:
@@ -3302,30 +3524,35 @@ paths:
       responses:
         '200':
           summary: Snapshot retrieved successfully
+          description: Snapshot retrieved successfully.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/AccountSnapshotResponse'
         '400':
           summary: Bad request
+          description: Bad request.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '401':
           summary: Unauthorized
+          description: Unauthorized.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '403':
           summary: Forbidden
+          description: Forbidden.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '404':
           summary: Snapshot or account not found
+          description: Snapshot or account not found.
           content:
             application/json:
               schema:
@@ -3347,30 +3574,35 @@ paths:
       responses:
         '200':
           summary: Snapshot updated successfully
+          description: Snapshot updated successfully.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/AccountSnapshotResponse'
         '400':
           summary: Bad request
+          description: Bad request.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '401':
           summary: Unauthorized
+          description: Unauthorized.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '403':
           summary: Forbidden
+          description: Forbidden.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '404':
           summary: Snapshot or account not found
+          description: Snapshot or account not found.
           content:
             application/json:
               schema:
@@ -3393,26 +3625,31 @@ paths:
       responses:
         '204':
           summary: Snapshot deleted successfully
+          description: Snapshot deleted successfully.
         '400':
           summary: Bad request
+          description: Bad request.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '401':
           summary: Unauthorized
+          description: Unauthorized.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '403':
           summary: Forbidden
+          description: Forbidden.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '404':
           summary: Snapshot or account not found
+          description: Snapshot or account not found.
           content:
             application/json:
               schema:
@@ -3447,30 +3684,35 @@ paths:
       responses:
         '201':
           summary: Cash flow recorded successfully
+          description: Cash flow recorded successfully.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/AccountSnapshotFlowResponse'
         '400':
           summary: Bad request
+          description: Bad request.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '401':
           summary: Unauthorized
+          description: Unauthorized.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '403':
           summary: Forbidden or premium subscription required
+          description: Forbidden or premium subscription required.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '404':
           summary: Account not found
+          description: Account not found.
           content:
             application/json:
               schema:
@@ -3503,6 +3745,7 @@ paths:
       responses:
         '200':
           summary: Cash flows retrieved successfully
+          description: Cash flows retrieved successfully.
           content:
             application/json:
               schema:
@@ -3511,24 +3754,28 @@ paths:
                   $ref: '#/components/schemas/AccountSnapshotFlowResponse'
         '400':
           summary: Bad request
+          description: Bad request.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '401':
           summary: Unauthorized
+          description: Unauthorized.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '403':
           summary: Forbidden or premium subscription required
+          description: Forbidden or premium subscription required.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '404':
           summary: Account not found
+          description: Account not found.
           content:
             application/json:
               schema:
@@ -3562,30 +3809,35 @@ paths:
       responses:
         '200':
           summary: Cash flow retrieved successfully
+          description: Cash flow retrieved successfully.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/AccountSnapshotFlowResponse'
         '400':
           summary: Bad request
+          description: Bad request.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '401':
           summary: Unauthorized
+          description: Unauthorized.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '403':
           summary: Forbidden or premium subscription required
+          description: Forbidden or premium subscription required.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '404':
           summary: Cash flow or account not found
+          description: Cash flow or account not found.
           content:
             application/json:
               schema:
@@ -3607,30 +3859,35 @@ paths:
       responses:
         '200':
           summary: Cash flow updated successfully
+          description: Cash flow updated successfully.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/AccountSnapshotFlowResponse'
         '400':
           summary: Bad request
+          description: Bad request.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '401':
           summary: Unauthorized
+          description: Unauthorized.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '403':
           summary: Forbidden or premium subscription required
+          description: Forbidden or premium subscription required.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '404':
           summary: Cash flow or account not found
+          description: Cash flow or account not found.
           content:
             application/json:
               schema:
@@ -3646,26 +3903,31 @@ paths:
       responses:
         '204':
           summary: Cash flow deleted successfully
+          description: Cash flow deleted successfully.
         '400':
           summary: Bad request
+          description: Bad request.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '401':
           summary: Unauthorized
+          description: Unauthorized.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '403':
           summary: Forbidden or premium subscription required
+          description: Forbidden or premium subscription required.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '404':
           summary: Cash flow or account not found
+          description: Cash flow or account not found.
           content:
             application/json:
               schema:
@@ -3734,7 +3996,7 @@ paths:
           description: Filter assets by label (e.g. "btc", "silver").
           schema:
             type: string
-            example: "btc"
+            examples: ["btc"]
       responses:
         '200':
           description: List of assets.
@@ -3965,7 +4227,7 @@ paths:
           schema:
             type: string
             format: date
-            example: "2025-01-01"
+            examples: ["2025-01-01"]
         - name: end_date
           in: query
           required: false
@@ -3973,7 +4235,7 @@ paths:
           schema:
             type: string
             format: date
-            example: "2025-01-31"
+            examples: ["2025-01-31"]
       responses:
         '200':
           description: List of asset valuation records.
@@ -5159,6 +5421,190 @@ paths:
         '204':
           description: Ledger entry deleted
 
+  /api/v1/accounts/{accountId}/loan-records:
+    parameters:
+      - name: accountId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      tags:
+        - Loans
+      summary: Log a loan payment and remaining principal record
+      description: Creates a loan payment/principal observation on a `loan` account (`edit` or `admin`). Updates `last_paid_date` when `payment_amount > 0` and optionally advances `alert_on` by 1 calendar month when `advance_alert` is `true`.
+      operationId: createLoanRecord
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoanRecordRequest'
+      responses:
+        '201':
+          description: Loan record created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoanRecordCreateResponse'
+        '400':
+          description: Validation error or non-loan account
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Read-only access forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Account not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    get:
+      tags:
+        - Loans
+      summary: List chronological loan payment and principal records
+      operationId: listLoanRecords
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: start_date
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date
+        - name: end_date
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: Loan records list ordered chronologically
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/LoanRecordResponse'
+        '400':
+          description: Invalid query date or non-loan account
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Account not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/accounts/{accountId}/loan-records/{recordId}:
+    parameters:
+      - name: accountId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: recordId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags:
+        - Loans
+      summary: Get a single loan record
+      operationId: getLoanRecord
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Loan record details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoanRecordResponse'
+        '404':
+          description: Account or loan record not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    put:
+      tags:
+        - Loans
+      summary: Update a loan payment/principal record
+      operationId: updateLoanRecord
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoanRecordRequest'
+      responses:
+        '200':
+          description: Loan record updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoanRecordResponse'
+        '400':
+          description: Validation error or non-loan account
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Read-only access forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Account or loan record not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    delete:
+      tags:
+        - Loans
+      summary: Delete a loan record
+      operationId: deleteLoanRecord
+      security:
+        - BearerAuth: []
+      responses:
+        '204':
+          description: Loan record deleted
+        '403':
+          description: Read-only access forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Account or loan record not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
 components:
   securitySchemes:
     BearerAuth:
@@ -5180,7 +5626,7 @@ components:
       description: Identifier of the client application making the request, used for debugging and caller identification purposes.
       schema:
         type: string
-        example: "nextjs-static"
+        examples: ["nextjs-static"]
 
     XMobileIdentifier:
       name: X-Mobile-Identifier
@@ -5189,7 +5635,7 @@ components:
       description: Unique per-device installation identifier hashed with SHA-256 and verified against the mobile JWT `device_hash` claim.
       schema:
         type: string
-        example: "6f8c2a1b-94d0-4a7e-8c12-3f9b1e2a7d44"
+        examples: ["6f8c2a1b-94d0-4a7e-8c12-3f9b1e2a7d44"]
 
   schemas:
     AccountType:
@@ -5202,7 +5648,8 @@ components:
         - asset
         - assets
         - snapshot
-      example: "asset"
+        - loan
+      examples: ["asset"]
 
     UserRegistrationRequest:
       type: object
@@ -5217,13 +5664,13 @@ components:
           maxLength: 50
           pattern: '^[a-zA-Z0-9_-]+$'
           description: Unique username stored in plaintext in the users table.
-          example: "johndoe"
+          examples: ["johndoe"]
         email:
           type: string
           format: email
           maxLength: 255
           description: User's contact email stored in plaintext in the users table.
-          example: "john.doe@example.com"
+          examples: ["john.doe@example.com"]
         password:
           type: string
           format: password
@@ -5231,15 +5678,15 @@ components:
           maxLength: 72
           writeOnly: true
           description: Plaintext password provided during registration; hashed with bcrypt and salted before persistence. Must be 10-72 bytes and contain at least 1 uppercase letter, 1 lowercase letter, 1 number, and 1 non-alphanumeric special character.
-          example: "P@ssw0rd123!"
+          examples: ["P@ssw0rd123!"]
         captcha_id:
           type: string
           description: Unique challenge ID of the CAPTCHA provided during registration.
-          example: "0kL7k9Xm..."
+          examples: ["0kL7k9Xm..."]
         captcha_solution:
           type: string
           description: The 6-digit challenge solution matching the CAPTCHA image.
-          example: "123456"
+          examples: ["123456"]
 
     CaptchaResponse:
       type: object
@@ -5250,11 +5697,11 @@ components:
         id:
           type: string
           description: Unique challenge identifier for the CAPTCHA.
-          example: "0kL7k9Xm..."
+          examples: ["0kL7k9Xm..."]
         image:
           type: string
           description: Base64-encoded PNG data URI representing the challenge image.
-          example: "data:image/png;base64,iVBORw0KGgo..."
+          examples: ["data:image/png;base64,iVBORw0KGgo..."]
 
     UserResponse:
       type: object
@@ -5268,37 +5715,37 @@ components:
           type: string
           format: uuid
           description: Unique identifier for the user.
-          example: "d3b07384-d113-4e00-9922-b06f9d453b34"
+          examples: ["d3b07384-d113-4e00-9922-b06f9d453b34"]
         username:
           type: string
           description: Unique username stored in plaintext.
-          example: "johndoe"
+          examples: ["johndoe"]
         email:
           type: string
           format: email
           description: User email stored in plaintext.
-          example: "john.doe@example.com"
+          examples: ["john.doe@example.com"]
         created_at:
           type: string
           format: date-time
           description: Timestamp when the user was created.
-          example: "2026-11-09T19:00:00Z"
+          examples: ["2026-11-09T19:00:00Z"]
         totp_secret:
           type: string
           description: Base32-encoded TOTP secret key for two-factor authentication setup.
-          example: "JBSWY3DPEHPK3PXP"
+          examples: ["JBSWY3DPEHPK3PXP"]
         totp_url:
           type: string
           description: Standard otpauth URL for generating authenticator QR codes.
-          example: "otpauth://totp/PlannedWallet:johndoe?secret=JBSWY3DPEHPK3PXP&issuer=PlannedWallet"
+          examples: ["otpauth://totp/PlannedWallet:johndoe?secret=JBSWY3DPEHPK3PXP&issuer=PlannedWallet"]
         recovery_phrase:
           type: string
           description: One-time 12-word mnemonic recovery phrase returned strictly at account creation.
-          example: "abject beacon canyon domain emblem harbor ivory lantern meadow quartz summit timber"
+          examples: ["abject beacon canyon domain emblem harbor ivory lantern meadow quartz summit timber"]
         recovery_key_hint:
           type: string
           description: Masked trailing hint for recognizing the active recovery phrase without revealing it.
-          example: "••••mber"
+          examples: ["••••mber"]
 
     AccountRecoveryRequest:
       type: object
@@ -5424,10 +5871,10 @@ components:
           type: string
         token_type:
           type: string
-          example: "Bearer"
+          examples: ["Bearer"]
         expires_in:
           type: integer
-          example: 15552000
+          examples: [15552000]
         expires_at:
           type: string
           format: date-time
@@ -5599,12 +6046,12 @@ components:
           type: string
           format: password
           description: The user's plaintext password to verify against the stored bcrypt hash.
-          example: "P@ssw0rd123!"
+          examples: ["P@ssw0rd123!"]
         totp_code:
           type: string
           pattern: '^[0-9]{6}$'
           description: The current 6-digit TOTP code generated by the user's authenticator app.
-          example: "123456"
+          examples: ["123456"]
 
     TokenRefreshRequest:
       type: object
@@ -5613,8 +6060,8 @@ components:
         downgrade:
           type: boolean
           default: false
-          description: When true, downgrades the current session JWT to basic (`subscriber: false`). Subsequent refreshes cannot upgrade back to premium; re-authentication is required.
-          example: true
+          description: "When true, downgrades the current session JWT to basic (`subscriber: false`). Subsequent refreshes cannot upgrade back to premium; re-authentication is required."
+          examples: [true]
 
     TokenResponse:
       type: object
@@ -5626,15 +6073,15 @@ components:
         access_token:
           type: string
           description: The signed JWT access token containing user_id, username, subscriber, and terms_approved claims.
-          example: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+          examples: ["eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."]
         token_type:
           type: string
           description: Type of authorization token.
-          example: "Bearer"
+          examples: ["Bearer"]
         expires_in:
           type: integer
           description: Token validity duration in seconds (default 900 seconds / 15 minutes).
-          example: 900
+          examples: [900]
 
     PolicyAgreementRequest:
       type: object
@@ -5648,25 +6095,25 @@ components:
         terms_approved:
           type: boolean
           description: Confirmation that the user accepted the Terms of Use.
-          example: true
+          examples: [true]
         privacy_approved:
           type: boolean
           description: Confirmation that the user accepted the Privacy & Security Policy.
-          example: true
+          examples: [true]
         us_adult_consumer_confirmed:
           type: boolean
           description: Confirmation that the user is at least 18 years of age and a customer located in the United States.
-          example: true
+          examples: [true]
         terms_sha256:
           type: string
           pattern: '^[0-9a-f]{64}$'
           description: Lowercase hexadecimal SHA-256 checksum of the static `/terms-of-use.pdf` document presented to the user.
-          example: "4906a573260b73ad9c9c5b95c7492cca669ce4354e91a7ba4383a955d85bfb80"
+          examples: ["4906a573260b73ad9c9c5b95c7492cca669ce4354e91a7ba4383a955d85bfb80"]
         privacy_sha256:
           type: string
           pattern: '^[0-9a-f]{64}$'
           description: Lowercase hexadecimal SHA-256 checksum of the static `/privacy-and-security-policy.pdf` document presented to the user.
-          example: "a731e26873a4229a02f875965c59a4f7b5de6c029b7e24de6907ed5b9aa6a1a7"
+          examples: ["a731e26873a4229a02f875965c59a4f7b5de6c029b7e24de6907ed5b9aa6a1a7"]
 
     PolicyAgreementResponse:
       type: object
@@ -5686,42 +6133,42 @@ components:
           type: string
           format: uuid
           description: Unique identifier for the ledger entry.
-          example: "6f8a0b2c-1d3e-4f5a-9b7c-8d9e0f1a2b3c"
+          examples: ["6f8a0b2c-1d3e-4f5a-9b7c-8d9e0f1a2b3c"]
         user_id:
           type: string
           format: uuid
           description: User identifier associated with this ledger entry.
-          example: "d3b07384-d113-4e00-9922-b06f9d453b34"
+          examples: ["d3b07384-d113-4e00-9922-b06f9d453b34"]
         terms_sha256:
           type: string
           description: SHA-256 digest of the Terms of Use PDF approved by the user.
-          example: "4906a573260b73ad9c9c5b95c7492cca669ce4354e91a7ba4383a955d85bfb80"
+          examples: ["4906a573260b73ad9c9c5b95c7492cca669ce4354e91a7ba4383a955d85bfb80"]
         privacy_sha256:
           type: string
           description: SHA-256 digest of the Privacy & Security Policy PDF approved by the user.
-          example: "a731e26873a4229a02f875965c59a4f7b5de6c029b7e24de6907ed5b9aa6a1a7"
+          examples: ["a731e26873a4229a02f875965c59a4f7b5de6c029b7e24de6907ed5b9aa6a1a7"]
         terms_approved:
           type: boolean
-          example: true
+          examples: [true]
         privacy_approved:
           type: boolean
-          example: true
+          examples: [true]
         us_adult_consumer_confirmed:
           type: boolean
-          example: true
+          examples: [true]
         active:
           type: boolean
           description: Whether this approval remains active (false when superseded by policy updates).
-          example: true
+          examples: [true]
         client_ip:
           type: string
           description: Client IP address captured at the time of approval.
-          example: "203.0.113.10"
+          examples: ["203.0.113.10"]
         agreed_at:
           type: string
           format: date-time
           description: UTC timestamp recording when the agreement was accepted.
-          example: "2026-11-18T10:00:00Z"
+          examples: ["2026-11-18T10:00:00Z"]
 
     AccountCreationRequest:
       type: object
@@ -5735,7 +6182,7 @@ components:
           minLength: 1
           maxLength: 100
           description: User-facing display name for the account in the UI. Must contain at most 4 digits (`0-9`) to prevent storing account, routing, credit card, or Social Security numbers.
-          example: "Everyday Checking"
+          examples: ["Everyday Checking"]
         type:
           $ref: '#/components/schemas/AccountType'
         description:
@@ -5743,25 +6190,25 @@ components:
           minLength: 1
           maxLength: 255
           description: Human-readable description or label for the account. Must contain at most 4 digits (`0-9`) to prevent storing account, routing, credit card, or Social Security numbers.
-          example: "Primary Everyday Checking Account"
+          examples: ["Primary Everyday Checking Account"]
         alert_on:
-          type: string
+          type: [string, "null"]
           format: date
-          nullable: true
-          description: Optional first alert date (`YYYY-MM-DD`) for `credit card` accounts only.
-          example: "2026-04-15"
+          description: Optional first alert date (`YYYY-MM-DD`) for `credit card` and `loan` accounts.
+          examples: ["2026-04-15"]
         alert_day:
-          type: integer
+          type: [integer, "null"]
           minimum: 1
           maximum: 31
-          nullable: true
-          description: Optional recurring day of month (`1..31`) for `credit card` payment alerts.
-          example: 15
+          description: Optional recurring day of month (`1..31`) for `credit card` and `loan` payment alerts.
+          examples: [15]
         as_of_date:
           type: string
           format: date
-          description: Optional client-local date (`YYYY-MM-DD`) used when computing the initial `alert_on` from `alert_day`.
-          example: "2026-04-10"
+          description: Optional client-local date (`YYYY-MM-DD`) used when computing initial `alert_on` or defaulting `tracking_start_date`.
+          examples: ["2026-04-10"]
+        loan_details:
+          $ref: '#/components/schemas/LoanDetailsRequest'
 
     AccountPatchRequest:
       type: object
@@ -5773,31 +6220,31 @@ components:
           minLength: 1
           maxLength: 100
           description: Updated user-facing display name for the account. Must contain at most 4 digits (`0-9`).
-          example: "Household Checking"
+          examples: ["Household Checking"]
         description:
           type: string
           minLength: 1
           maxLength: 255
           description: Updated human-readable description or label for the account. Must contain at most 4 digits (`0-9`).
-          example: "Shared monthly household bills and expenses"
+          examples: ["Shared monthly household bills and expenses"]
         alert_on:
-          type: string
+          type: [string, "null"]
           format: date
-          nullable: true
-          description: Updated next alert date (`YYYY-MM-DD`) for `credit card` accounts, or `null` to disable.
-          example: "2026-04-15"
+          description: Updated next alert date (`YYYY-MM-DD`) for `credit card` and `loan` accounts, or `null` to disable.
+          examples: ["2026-04-15"]
         alert_day:
-          type: integer
+          type: [integer, "null"]
           minimum: 1
           maximum: 31
-          nullable: true
-          description: Updated monthly anchor day (`1..31`) for `credit card` accounts, or `null` to disable.
-          example: 15
+          description: Updated monthly anchor day (`1..31`) for `credit card` and `loan` accounts, or `null` to disable.
+          examples: [15]
         as_of_date:
           type: string
           format: date
-          description: Optional client-local date (`YYYY-MM-DD`) used when computing `alert_on` from `alert_day`.
-          example: "2026-04-10"
+          description: Optional client-local date (`YYYY-MM-DD`) used when computing `alert_on` or `tracking_start_date`.
+          examples: ["2026-04-10"]
+        loan_details:
+          $ref: '#/components/schemas/LoanDetailsPatchRequest'
 
     AccountAlertPaidRequest:
       type: object
@@ -5807,7 +6254,7 @@ components:
           type: string
           format: date
           description: Optional client-local date (`YYYY-MM-DD`).
-          example: "2026-04-15"
+          examples: ["2026-04-15"]
 
     AccountResponse:
       type: object
@@ -5824,45 +6271,45 @@ components:
           type: string
           format: uuid
           description: Unique identifier for the account.
-          example: "7e954536-4ec8-490b-9304-4b52b217d84b"
+          examples: ["7e954536-4ec8-490b-9304-4b52b217d84b"]
         admin_id:
           type: string
           format: uuid
           description: Identifier of the admin/owner user for this account.
-          example: "d3b07384-d113-4e00-9922-b06f9d453b34"
+          examples: ["d3b07384-d113-4e00-9922-b06f9d453b34"]
         name:
           type: string
           description: User-facing display name for the account in the UI.
-          example: "Everyday Checking"
+          examples: ["Everyday Checking"]
         type:
           $ref: '#/components/schemas/AccountType'
         description:
           type: string
           description: Human-readable description of the account.
-          example: "Primary Everyday Checking Account"
+          examples: ["Primary Everyday Checking Account"]
         alert_on:
-          type: string
+          type: [string, "null"]
           format: date
-          nullable: true
-          description: Next monthly payment alert date (`YYYY-MM-DD`) for `credit card` accounts, or `null` when disabled.
-          example: "2026-04-15"
+          description: Next monthly payment alert date (`YYYY-MM-DD`) for `credit card` and `loan` accounts, or `null` when disabled.
+          examples: ["2026-04-15"]
         alert_day:
-          type: integer
+          type: [integer, "null"]
           minimum: 1
           maximum: 31
-          nullable: true
-          description: Anchor day of month (`1..31`) for `credit card` payment alerts, or `null` when disabled.
-          example: 15
+          description: Anchor day of month (`1..31`) for `credit card` and `loan` payment alerts, or `null` when disabled.
+          examples: [15]
+        loan_details:
+          $ref: '#/components/schemas/LoanDetails'
         created_at:
           type: string
           format: date-time
           description: Timestamp when the account was created.
-          example: "2026-11-09T19:15:00Z"
+          examples: ["2026-11-09T19:15:00Z"]
         updated_at:
           type: string
           format: date-time
           description: Timestamp when the account was last updated.
-          example: "2026-11-09T19:15:00Z"
+          examples: ["2026-11-09T19:15:00Z"]
 
     AccessLevel:
       type: string
@@ -5871,7 +6318,7 @@ components:
         - read
         - edit
         - admin
-      example: "admin"
+      examples: ["admin"]
 
     AccountAccessResponse:
       type: object
@@ -5887,29 +6334,29 @@ components:
           type: string
           format: uuid
           description: Unique identifier of the access grant record.
-          example: "b1f8e21a-4d2b-4e12-85a2-c1f034567890"
+          examples: ["b1f8e21a-4d2b-4e12-85a2-c1f034567890"]
         account_id:
           type: string
           format: uuid
           description: Identifier of the account.
-          example: "7e954536-4ec8-490b-9304-4b52b217d84b"
+          examples: ["7e954536-4ec8-490b-9304-4b52b217d84b"]
         user_id:
           type: string
           format: uuid
           description: Identifier of the user granted access.
-          example: "d3b07384-d113-4e00-9922-b06f9d453b34"
+          examples: ["d3b07384-d113-4e00-9922-b06f9d453b34"]
         access_level:
           $ref: '#/components/schemas/AccessLevel'
         created_at:
           type: string
           format: date-time
           description: Timestamp when access was granted.
-          example: "2026-11-10T09:00:00Z"
+          examples: ["2026-11-10T09:00:00Z"]
         updated_at:
           type: string
           format: date-time
           description: Timestamp when access was last modified.
-          example: "2026-11-10T09:00:00Z"
+          examples: ["2026-11-10T09:00:00Z"]
 
     ErrorResponse:
       type: object
@@ -5920,16 +6367,16 @@ components:
         error:
           type: string
           description: High-level error classification or code.
-          example: "INVALID_CREDENTIALS"
+          examples: ["INVALID_CREDENTIALS"]
         message:
           type: string
           description: Detailed human-readable error description.
-          example: "The password provided does not match our records."
+          examples: ["The password provided does not match our records."]
         timestamp:
           type: string
           format: date-time
           description: Time when the error occurred.
-          example: "2026-11-09T19:15:00Z"
+          examples: ["2026-11-09T19:15:00Z"]
 
     CheckingRecordBulkCreateRequest:
       type: object
@@ -5953,7 +6400,7 @@ components:
         created_count:
           type: integer
           description: Number of checking records created in the batch.
-          example: 1000
+          examples: [1000]
         records:
           type: array
           items:
@@ -5970,35 +6417,33 @@ components:
           type: number
           format: double
           description: Amount of the transaction (negative for payments/debits/checks, positive for deposits/credits).
-          example: -125.50
+          examples: [-125.50]
         date_sent:
           type: string
           format: date
           description: The date the check or payment was issued or sent.
-          example: "2026-11-09"
+          examples: ["2026-11-09"]
         date_cleared:
-          type: string
+          type: [string, "null"]
           format: date
-          nullable: true
           description: The date the bank accepted or logged the transaction. Omit or pass null if pending.
-          example: "2026-11-12"
+          examples: ["2026-11-12"]
         category_id:
-          type: string
+          type: [string, "null"]
           format: uuid
-          nullable: true
           description: Optional category UUID assigned to the transaction.
-          example: "00000000-0000-4000-8000-000000000003"
+          examples: ["00000000-0000-4000-8000-000000000003"]
         entity:
           type: string
           minLength: 1
           maxLength: 255
           description: Who the money was spent with, check written to, or payment received from.
-          example: "Corner Grocery"
+          examples: ["Corner Grocery"]
         description:
           type: string
           maxLength: 500
           description: Human-readable note or memo describing the transaction.
-          example: "Weekly groceries and household supplies"
+          examples: ["Weekly groceries and household supplies"]
 
     CheckingRecordUpdateRequest:
       type: object
@@ -6011,35 +6456,33 @@ components:
           type: number
           format: double
           description: Amount of the transaction (negative for payments/debits/checks, positive for deposits/credits).
-          example: -125.50
+          examples: [-125.50]
         date_sent:
           type: string
           format: date
           description: The date the check or payment was issued or sent.
-          example: "2026-11-09"
+          examples: ["2026-11-09"]
         date_cleared:
-          type: string
+          type: [string, "null"]
           format: date
-          nullable: true
           description: The date the bank accepted or logged the transaction. Set to null if uncleared.
-          example: "2026-11-12"
+          examples: ["2026-11-12"]
         category_id:
-          type: string
+          type: [string, "null"]
           format: uuid
-          nullable: true
           description: Optional category UUID assigned to the transaction.
-          example: "00000000-0000-4000-8000-000000000003"
+          examples: ["00000000-0000-4000-8000-000000000003"]
         entity:
           type: string
           minLength: 1
           maxLength: 255
           description: Who the money was spent with, check written to, or payment received from.
-          example: "Corner Grocery"
+          examples: ["Corner Grocery"]
         description:
           type: string
           maxLength: 500
           description: Human-readable note or memo describing the transaction.
-          example: "Weekly groceries and household supplies"
+          examples: ["Weekly groceries and household supplies"]
 
     CheckingRecordPatchRequest:
       type: object
@@ -6049,35 +6492,33 @@ components:
           type: number
           format: double
           description: Updated transaction amount.
-          example: -125.50
+          examples: [-125.50]
         date_sent:
           type: string
           format: date
           description: Updated date sent.
-          example: "2026-11-09"
+          examples: ["2026-11-09"]
         date_cleared:
-          type: string
+          type: [string, "null"]
           format: date
-          nullable: true
           description: Set to mark the transaction as cleared by the bank, or null to revert to pending.
-          example: "2026-11-12"
+          examples: ["2026-11-12"]
         category_id:
-          type: string
+          type: [string, "null"]
           format: uuid
-          nullable: true
           description: Updated category UUID, or empty string to clear.
-          example: "00000000-0000-4000-8000-000000000003"
+          examples: ["00000000-0000-4000-8000-000000000003"]
         entity:
           type: string
           minLength: 1
           maxLength: 255
           description: Updated counterparty entity.
-          example: "Corner Grocery"
+          examples: ["Corner Grocery"]
         description:
           type: string
           maxLength: 500
           description: Updated memo or note.
-          example: "Weekly groceries and household supplies"
+          examples: ["Weekly groceries and household supplies"]
 
     CheckingRecordResponse:
       type: object
@@ -6094,58 +6535,55 @@ components:
           type: string
           format: uuid
           description: Unique identifier for the checking record.
-          example: "8f7b3a42-9a3b-48d0-8f92-23c2a6be8e14"
+          examples: ["8f7b3a42-9a3b-48d0-8f92-23c2a6be8e14"]
         account_id:
           type: string
           format: uuid
           description: Identifier of the checking account this record belongs to.
-          example: "7e954536-4ec8-490b-9304-4b52b217d84b"
+          examples: ["7e954536-4ec8-490b-9304-4b52b217d84b"]
         category_id:
-          type: string
+          type: [string, "null"]
           format: uuid
-          nullable: true
           description: Optional category UUID assigned to this transaction, or null if uncategorized.
-          example: "00000000-0000-4000-8000-000000000003"
+          examples: ["00000000-0000-4000-8000-000000000003"]
         reconcile_report_id:
-          type: string
+          type: [string, "null"]
           format: uuid
-          nullable: true
           description: Reconcile report UUID if this transaction has been reconciled, or null otherwise.
-          example: null
+          examples: [null]
         value:
           type: number
           format: double
           description: Transaction amount (negative for payments/debits/checks, positive for deposits/credits).
-          example: -125.50
+          examples: [-125.50]
         date_sent:
           type: string
           format: date
           description: Date the check was written or payment was sent.
-          example: "2026-11-09"
+          examples: ["2026-11-09"]
         date_cleared:
-          type: string
+          type: [string, "null"]
           format: date
-          nullable: true
           description: Date the bank cleared or logged the transaction. Null if pending.
-          example: "2026-11-12"
+          examples: ["2026-11-12"]
         entity:
           type: string
           description: Who the transaction was with (payee, merchant, or payer).
-          example: "Corner Grocery"
+          examples: ["Corner Grocery"]
         description:
           type: string
           description: Human-readable note or memo describing the transaction.
-          example: "Weekly groceries and household supplies"
+          examples: ["Weekly groceries and household supplies"]
         created_at:
           type: string
           format: date-time
           description: Timestamp when the record was created.
-          example: "2026-11-09T19:25:00Z"
+          examples: ["2026-11-09T19:25:00Z"]
         updated_at:
           type: string
           format: date-time
           description: Timestamp when the record was last updated.
-          example: "2026-11-09T19:25:00Z"
+          examples: ["2026-11-09T19:25:00Z"]
 
     AssetCreateRequest:
       type: object
@@ -6157,12 +6595,12 @@ components:
           minLength: 1
           maxLength: 100
           description: Unique identifier or symbol for the asset (e.g. btc, eth, silver, gold, tx-gas).
-          example: "btc"
+          examples: ["btc"]
         description:
           type: string
           maxLength: 200
           description: Optional description of the asset (up to 200 characters).
-          example: "Bitcoin cryptocurrency"
+          examples: ["Bitcoin cryptocurrency"]
 
     AssetUpdateRequest:
       type: object
@@ -6174,12 +6612,12 @@ components:
           minLength: 1
           maxLength: 100
           description: Unique identifier or symbol for the asset (e.g. btc, eth, silver, gold, tx-gas).
-          example: "btc"
+          examples: ["btc"]
         description:
           type: string
           maxLength: 200
           description: Optional description of the asset (up to 200 characters).
-          example: "Bitcoin cryptocurrency"
+          examples: ["Bitcoin cryptocurrency"]
 
     AssetResponse:
       type: object
@@ -6194,31 +6632,30 @@ components:
           type: string
           format: uuid
           description: Unique identifier for the asset.
-          example: "a1b2c3d4-e5f6-7a8b-9c0d-1e2f3a4b5c6d"
+          examples: ["a1b2c3d4-e5f6-7a8b-9c0d-1e2f3a4b5c6d"]
         user_id:
-          type: string
+          type: [string, "null"]
           format: uuid
-          nullable: true
           description: Identifier of the user who owns this asset, or null if system/global.
-          example: "3bf40ddb-9c1d-4b83-b1df-714c7941c9cc"
+          examples: ["3bf40ddb-9c1d-4b83-b1df-714c7941c9cc"]
         label:
           type: string
           description: Identifier or symbol for the asset (e.g. btc, eth, silver, gold, tx-gas).
-          example: "btc"
+          examples: ["btc"]
         description:
           type: string
           description: Description of the asset.
-          example: "Bitcoin cryptocurrency"
+          examples: ["Bitcoin cryptocurrency"]
         created_at:
           type: string
           format: date-time
           description: Timestamp when the asset was created.
-          example: "2026-11-12T10:00:00Z"
+          examples: ["2026-11-12T10:00:00Z"]
         updated_at:
           type: string
           format: date-time
           description: Timestamp when the asset was last updated.
-          example: "2026-11-12T10:00:00Z"
+          examples: ["2026-11-12T10:00:00Z"]
 
     AssetValueCreateRequest:
       type: object
@@ -6230,12 +6667,12 @@ components:
           type: number
           format: double
           description: USD value assignment for the asset on the given date.
-          example: 95400.50
+          examples: [95400.50]
         value_date:
           type: string
           format: date
           description: The date the value is assigned (YYYY-MM-DD).
-          example: "2025-01-01"
+          examples: ["2025-01-01"]
 
     AssetValueUpdateRequest:
       type: object
@@ -6247,12 +6684,12 @@ components:
           type: number
           format: double
           description: USD value assignment for the asset on the given date.
-          example: 95400.50
+          examples: [95400.50]
         value_date:
           type: string
           format: date
           description: The date the value is assigned (YYYY-MM-DD).
-          example: "2025-01-01"
+          examples: ["2025-01-01"]
 
     AssetValueResponse:
       type: object
@@ -6268,32 +6705,32 @@ components:
           type: string
           format: uuid
           description: Unique identifier for the asset valuation record.
-          example: "c1b2c3d4-e5f6-7a8b-9c0d-1e2f3a4b5c6d"
+          examples: ["c1b2c3d4-e5f6-7a8b-9c0d-1e2f3a4b5c6d"]
         asset_id:
           type: string
           format: uuid
           description: Identifier of the asset this valuation belongs to.
-          example: "a1b2c3d4-e5f6-7a8b-9c0d-1e2f3a4b5c6d"
+          examples: ["a1b2c3d4-e5f6-7a8b-9c0d-1e2f3a4b5c6d"]
         value:
           type: number
           format: double
           description: USD value assignment.
-          example: 95400.50
+          examples: [95400.50]
         value_date:
           type: string
           format: date
           description: The date the value is assigned.
-          example: "2025-01-01"
+          examples: ["2025-01-01"]
         created_at:
           type: string
           format: date-time
           description: Timestamp when the record was created.
-          example: "2026-11-12T10:00:00Z"
+          examples: ["2026-11-12T10:00:00Z"]
         updated_at:
           type: string
           format: date-time
           description: Timestamp when the record was last updated.
-          example: "2026-11-12T10:00:00Z"
+          examples: ["2026-11-12T10:00:00Z"]
 
     AccountAccessGrantRequest:
       type: object
@@ -6305,7 +6742,7 @@ components:
           type: string
           format: uuid
           description: Unique identifier of the user to grant access to.
-          example: "e5f6a1b2-c3d4-e5f6-a1b2-c3d4e5f6a1b2"
+          examples: ["e5f6a1b2-c3d4-e5f6-a1b2-c3d4e5f6a1b2"]
         access_level:
           $ref: '#/components/schemas/AccessLevel'
 
@@ -6319,18 +6756,18 @@ components:
           type: string
           format: uuid
           description: Identifier of the asset to add to the account.
-          example: "a1b2c3d4-e5f6-7a8b-9c0d-1e2f3a4b5c6d"
+          examples: ["a1b2c3d4-e5f6-7a8b-9c0d-1e2f3a4b5c6d"]
         quantity:
           type: number
           format: double
           minimum: 0.00000001
           description: Held quantity of the asset (must be greater than 0).
-          example: 45.209
+          examples: [45.209]
         asset_date:
           type: string
           format: date
           description: Date as of which this quantity is held (defaults to today).
-          example: "2026-11-12"
+          examples: ["2026-11-12"]
 
     AccountAssetUpdateRequest:
       type: object
@@ -6340,12 +6777,12 @@ components:
           format: double
           minimum: 0.00000001
           description: New held quantity of the asset (must be greater than 0).
-          example: 50.0
+          examples: [50.0]
         asset_date:
           type: string
           format: date
           description: Updated holding date (YYYY-MM-DD).
-          example: "2026-11-12"
+          examples: ["2026-11-12"]
 
     AccountAssetResponse:
       type: object
@@ -6366,51 +6803,50 @@ components:
           type: string
           format: uuid
           description: Unique identifier for the account asset holding record.
-          example: "f1a2b3c4-d5e6-7f8a-9b0c-1d2e3f4a5b6c"
+          examples: ["f1a2b3c4-d5e6-7f8a-9b0c-1d2e3f4a5b6c"]
         account_id:
           type: string
           format: uuid
           description: Identifier of the asset account.
-          example: "7e954536-4ec8-490b-9304-4b52b217d84b"
+          examples: ["7e954536-4ec8-490b-9304-4b52b217d84b"]
         asset_id:
           type: string
           format: uuid
           description: Identifier of the asset.
-          example: "a1b2c3d4-e5f6-7a8b-9c0d-1e2f3a4b5c6d"
+          examples: ["a1b2c3d4-e5f6-7a8b-9c0d-1e2f3a4b5c6d"]
         label:
           type: string
           description: Label of the asset (e.g. slv-oz, btc, gld-oz).
-          example: "slv-oz"
+          examples: ["slv-oz"]
         description:
           type: string
           description: Description of the asset.
-          example: "Silver 1 Troy Ounce"
+          examples: ["Silver 1 Troy Ounce"]
         quantity:
           type: number
           format: double
           description: Quantity held in the account.
-          example: 45.209
+          examples: [45.209]
         asset_date:
           type: string
           format: date
           description: Date as of which the holding is recorded.
-          example: "2026-11-12"
+          examples: ["2026-11-12"]
         latest_value:
           type: number
           format: double
           description: Latest known per-unit valuation of the asset in USD.
-          example: 32.50
+          examples: [32.50]
         latest_value_date:
-          type: string
+          type: [string, "null"]
           format: date
-          nullable: true
           description: Date of the latest valuation.
-          example: "2026-11-12"
+          examples: ["2026-11-12"]
         total_value:
           type: number
           format: double
           description: Computed total worth (quantity * latest_value).
-          example: 1469.2925
+          examples: [1469.2925]
         created_at:
           type: string
           format: date-time
@@ -6430,12 +6866,12 @@ components:
           type: string
           format: uuid
           description: Identifier of the asset account.
-          example: "7e954536-4ec8-490b-9304-4b52b217d84b"
+          examples: ["7e954536-4ec8-490b-9304-4b52b217d84b"]
         total_value:
           type: number
           format: double
           description: Aggregated current value of all assets in the account.
-          example: 1469.2925
+          examples: [1469.2925]
         assets:
           type: array
           description: List of distinct asset holdings with their latest valuations.
@@ -6452,12 +6888,12 @@ components:
           type: string
           format: date
           description: Date of valuation point (YYYY-MM-DD).
-          example: "2026-11-12"
+          examples: ["2026-11-12"]
         total_value:
           type: number
           format: double
           description: Total account valuation on this date.
-          example: 13000.00
+          examples: [13000.00]
 
     AssetStoreDetail:
       type: object
@@ -6485,35 +6921,35 @@ components:
           format: uuid
         label:
           type: string
-          example: "red"
+          examples: ["red"]
         description:
           type: string
-          example: "Hardware key stored in office safe"
+          examples: ["Hardware key stored in office safe"]
         asset_label:
           type: string
-          example: "Coin Alpha"
+          examples: ["Coin Alpha"]
         asset_description:
           type: string
         latest_quantity:
           type: number
           format: double
-          example: 0.5
+          examples: [0.5]
         latest_record_date:
           type: string
           format: date
-          example: "2026-10-01"
+          examples: ["2026-10-01"]
         latest_value:
           type: number
           format: double
-          example: 65000.00
+          examples: [65000.00]
         latest_value_date:
           type: string
           format: date
-          example: "2026-10-01"
+          examples: ["2026-10-01"]
         total_value:
           type: number
           format: double
-          example: 32500.00
+          examples: [32500.00]
         created_at:
           type: string
           format: date-time
@@ -6533,17 +6969,17 @@ components:
           format: uuid
         label:
           type: string
-          example: "red"
+          examples: ["red"]
         description:
           type: string
         quantity:
           type: number
           format: double
-          example: 0.2
+          examples: [0.2]
         record_date:
           type: string
           format: date
-          example: "2026-01-01"
+          examples: ["2026-01-01"]
 
     UpdateAssetStoreRequest:
       type: object
@@ -6577,11 +7013,11 @@ components:
         quantity:
           type: number
           format: double
-          example: 0.3
+          examples: [0.3]
         record_date:
           type: string
           format: date
-          example: "2026-02-01"
+          examples: ["2026-02-01"]
         created_at:
           type: string
           format: date-time
@@ -6599,11 +7035,11 @@ components:
         quantity:
           type: number
           format: double
-          example: 0.5
+          examples: [0.5]
         record_date:
           type: string
           format: date
-          example: "2026-10-01"
+          examples: ["2026-10-01"]
 
     UpdateStoreRecordRequest:
       type: object
@@ -6646,12 +7082,12 @@ components:
           type: number
           format: double
           description: Manual valuation of the account on the specified date in USD.
-          example: 1200.00
+          examples: [1200.00]
         snapshot_date:
           type: string
           format: date
           description: Date of the snapshot (YYYY-MM-DD).
-          example: "2026-11-11"
+          examples: ["2026-11-11"]
 
     AccountSnapshotUpdateRequest:
       type: object
@@ -6663,12 +7099,12 @@ components:
           type: number
           format: double
           description: Updated valuation of the account in USD.
-          example: 1210.00
+          examples: [1210.00]
         snapshot_date:
           type: string
           format: date
           description: Updated date of the snapshot (YYYY-MM-DD).
-          example: "2026-11-12"
+          examples: ["2026-11-12"]
 
     AccountSnapshotResponse:
       type: object
@@ -6684,22 +7120,22 @@ components:
           type: string
           format: uuid
           description: Unique identifier of the snapshot record.
-          example: "b1c2d3e4-f5a6-7b8c-9d0e-1f2a3b4c5d6e"
+          examples: ["b1c2d3e4-f5a6-7b8c-9d0e-1f2a3b4c5d6e"]
         account_id:
           type: string
           format: uuid
           description: Unique identifier of the snapshot account.
-          example: "7e954536-4ec8-490b-9304-4b52b217d84b"
+          examples: ["7e954536-4ec8-490b-9304-4b52b217d84b"]
         value:
           type: number
           format: double
           description: Valuation of the account on the specified date in USD.
-          example: 1200.00
+          examples: [1200.00]
         snapshot_date:
           type: string
           format: date
           description: Date of the valuation (YYYY-MM-DD).
-          example: "2026-11-11"
+          examples: ["2026-11-11"]
         created_at:
           type: string
           format: date-time
@@ -6719,17 +7155,17 @@ components:
           type: number
           format: double
           description: Non-zero cash flow amount in USD (positive for money in, negative for money out).
-          example: 5000.00
+          examples: [5000.00]
         flow_date:
           type: string
           format: date
           description: Effective date of the cash flow (YYYY-MM-DD).
-          example: "2026-01-15"
+          examples: ["2026-01-15"]
         description:
           type: string
           maxLength: 255
           description: Optional note describing the deposit or withdrawal.
-          example: "Initial funding"
+          examples: ["Initial funding"]
 
     AccountSnapshotFlowUpdateRequest:
       type: object
@@ -6740,17 +7176,17 @@ components:
           type: number
           format: double
           description: Updated non-zero cash flow amount in USD (positive for money in, negative for money out).
-          example: -2500.00
+          examples: [-2500.00]
         flow_date:
           type: string
           format: date
           description: Updated effective date of the cash flow (YYYY-MM-DD).
-          example: "2026-02-01"
+          examples: ["2026-02-01"]
         description:
           type: string
           maxLength: 255
           description: Updated optional note describing the deposit or withdrawal.
-          example: "Partial withdrawal"
+          examples: ["Partial withdrawal"]
 
     AccountSnapshotFlowResponse:
       type: object
@@ -6767,26 +7203,26 @@ components:
           type: string
           format: uuid
           description: Unique identifier of the cash flow record.
-          example: "c2d3e4f5-a6b7-4c8d-9e0f-1a2b3c4d5e6f"
+          examples: ["c2d3e4f5-a6b7-4c8d-9e0f-1a2b3c4d5e6f"]
         account_id:
           type: string
           format: uuid
           description: Unique identifier of the snapshot account.
-          example: "7e954536-4ec8-490b-9304-4b52b217d84b"
+          examples: ["7e954536-4ec8-490b-9304-4b52b217d84b"]
         amount:
           type: number
           format: double
           description: Cash flow amount in USD (positive for money in, negative for money out).
-          example: 5000.00
+          examples: [5000.00]
         flow_date:
           type: string
           format: date
           description: Effective date of the cash flow (YYYY-MM-DD).
-          example: "2026-01-15"
+          examples: ["2026-01-15"]
         description:
           type: string
           description: Optional note describing the deposit or withdrawal.
-          example: "Initial funding"
+          examples: ["Initial funding"]
         created_at:
           type: string
           format: date-time
@@ -6831,9 +7267,8 @@ components:
           type: boolean
           default: false
         custom_daily_spend:
-          type: number
+          type: [number, "null"]
           format: double
-          nullable: true
         created_at:
           type: string
           format: date-time
@@ -6856,9 +7291,8 @@ components:
         track_ruined_date:
           type: boolean
         custom_daily_spend:
-          type: number
+          type: [number, "null"]
           format: double
-          nullable: true
 
     PerspectiveCreateRequest:
       type: object
@@ -6869,11 +7303,11 @@ components:
           type: string
           minLength: 1
           maxLength: 100
-          example: "Retirement Outlook"
+          examples: ["Retirement Outlook"]
         description:
           type: string
           maxLength: 255
-          example: "Aggregated retirement snapshot accounts"
+          examples: ["Aggregated retirement snapshot accounts"]
         account_ids:
           type: array
           items:
@@ -7004,11 +7438,11 @@ components:
         date:
           type: string
           format: date
-          example: "2026-11-15"
+          examples: ["2026-11-15"]
         total_value:
           type: number
           format: double
-          example: 125000.50
+          examples: [125000.50]
         account_values:
           type: object
           additionalProperties:
@@ -7038,25 +7472,22 @@ components:
         current_total_value:
           type: number
           format: double
-          example: 125000.50
+          examples: [125000.50]
         trend:
           type: array
           items:
             $ref: '#/components/schemas/PerspectiveTrendPoint'
         average_daily_spend:
-          type: number
+          type: [number, "null"]
           format: double
-          nullable: true
-          example: 45.20
+          examples: [45.20]
         ruined_date:
-          type: string
+          type: [string, "null"]
           format: date
-          nullable: true
-          example: "2034-08-22"
+          examples: ["2034-08-22"]
         days_until_ruined:
-          type: integer
-          nullable: true
-          example: 2840
+          type: [integer, "null"]
+          examples: [2840]
 
     CategoryCreateRequest:
       type: object
@@ -7068,7 +7499,7 @@ components:
           minLength: 1
           maxLength: 100
           description: Category name.
-          example: "Dining Out"
+          examples: ["Dining Out"]
 
     CategoryResponse:
       type: object
@@ -7083,16 +7514,15 @@ components:
           type: string
           format: uuid
         user_id:
-          type: string
+          type: [string, "null"]
           format: uuid
-          nullable: true
           description: Owner user ID, or null for global default categories.
         name:
           type: string
-          example: "Groceries"
+          examples: ["Groceries"]
         is_default:
           type: boolean
-          example: true
+          examples: [true]
         created_at:
           type: string
           format: date-time
@@ -7109,19 +7539,18 @@ components:
         - record_count
       properties:
         category_id:
-          type: string
+          type: [string, "null"]
           format: uuid
-          nullable: true
         category_name:
           type: string
-          example: "Groceries"
+          examples: ["Groceries"]
         total_amount:
           type: number
           format: double
-          example: 245.50
+          examples: [245.50]
         record_count:
           type: integer
-          example: 4
+          examples: [4]
 
     AccountCategorySummaryResponse:
       type: object
@@ -7136,7 +7565,7 @@ components:
         total_expenses:
           type: number
           format: double
-          example: 1245.50
+          examples: [1245.50]
         categories:
           type: array
           items:
@@ -7154,20 +7583,20 @@ components:
           type: string
           maxLength: 100
           description: Optional label for the reconcile report (e.g., Jan2026, Year-End).
-          example: "Jan2026"
+          examples: ["Jan2026"]
         report_date:
           type: string
           format: date
           description: Reconcile report date (YYYY-MM-DD). Used as default cleared date for uncleared attached records.
-          example: "2026-01-31"
+          examples: ["2026-01-31"]
         starting_balance:
           type: number
           format: double
-          example: 0.00
+          examples: [0.00]
         ending_balance:
           type: number
           format: double
-          example: -245.50
+          examples: [-245.50]
         record_ids:
           type: array
           items:
@@ -7198,22 +7627,22 @@ components:
           format: uuid
         name:
           type: string
-          example: "Jan2026"
+          examples: ["Jan2026"]
         report_date:
           type: string
           format: date
-          example: "2026-01-31"
+          examples: ["2026-01-31"]
         starting_balance:
           type: number
           format: double
-          example: 0.00
+          examples: [0.00]
         ending_balance:
           type: number
           format: double
-          example: -245.50
+          examples: [-245.50]
         record_count:
           type: integer
-          example: 4
+          examples: [4]
         record_ids:
           type: array
           items:
@@ -7239,6 +7668,7 @@ components:
           type: array
           items:
             type: string
+          examples: [["read_only"]]
 
     VersionResponse:
       type: object
@@ -7251,20 +7681,19 @@ components:
         github_run:
           type: string
           description: GitHub Actions run identifier or "local" when built outside CI.
-          example: "42-1234567890"
+          examples: ["42-1234567890"]
         build_date:
           type: string
           description: UTC ISO-8601 build timestamp stamped at compile time.
-          example: "2026-11-18T19:00:00Z"
+          examples: ["2026-11-18T19:00:00Z"]
         git_sha:
           type: string
           description: Full Git commit SHA stamped at compile time.
-          example: "0123456789abcdef0123456789abcdef01234567"
+          examples: ["0123456789abcdef0123456789abcdef01234567"]
         tag:
           type: string
           description: Git tag name stamped at compile time, or "untagged" when not built from a tag.
-          example: "v1.2.0"
-          example: ["read_only"]
+          examples: ["v1.2.0"]
 
     RecurringSchedule:
       type: object
@@ -7275,27 +7704,24 @@ components:
         type:
           type: string
           enum: [weekday, day_of_period, nth_weekday, month_day, first_fifteenth, fifteenth_last]
-          example: "nth_weekday"
+          examples: ["nth_weekday"]
         scope:
           type: string
           enum: [week, bi-monthly, month, year]
-          example: "month"
+          examples: ["month"]
         nth:
-          type: integer
-          nullable: true
+          type: [integer, "null"]
           description: Occurrence index (1..5 or -1 for last in month; 1..53 or -1 for last in year).
-          example: 3
+          examples: [3]
         weekday:
           type: string
           enum: [sunday, monday, tuesday, wednesday, thursday, friday, saturday]
-          example: "thursday"
+          examples: ["thursday"]
         day:
-          type: integer
-          nullable: true
+          type: [integer, "null"]
           description: Day of month (1..31) or day of year (1..366).
         month:
-          type: integer
-          nullable: true
+          type: [integer, "null"]
           description: Month number (1..12) for yearly schedules.
 
     RecurringTransactionRequest:
@@ -7306,66 +7732,61 @@ components:
         - entity
       properties:
         account_id:
-          type: string
+          type: [string, "null"]
           format: uuid
-          nullable: true
         transfer_account_id:
-          type: string
+          type: [string, "null"]
           format: uuid
-          nullable: true
           description: Optional destination account UUID for recurring transfer bills (premium subscribers only; amount < 0, requires account_id, distinct from account_id). On apply for active subscribers, transactional destinations receive a positive record and snapshot/asset destinations receive a positive money-in cash flow; for lapsed/basic users, the source deduction still applies while the destination leg is skipped.
         category_id:
-          type: string
+          type: [string, "null"]
           format: uuid
-          nullable: true
         amount:
           type: number
           format: double
           description: Non-zero amount (negative for bills, positive for income).
-          example: -125.50
+          examples: [-125.50]
         last_date_applied:
-          type: string
+          type: [string, "null"]
           format: date
-          nullable: true
-          example: "2026-10-15"
+          examples: ["2026-10-15"]
         frequency:
           type: string
           enum: [weekly, bi-monthly, monthly, yearly]
-          example: "monthly"
+          examples: ["monthly"]
         interval:
           type: integer
           minimum: 1
           default: 1
           description: Recurrence multiplier applied to frequency (e.g., interval=6 with frequency=monthly represents every 6 months).
-          example: 6
+          examples: [6]
         schedule:
-          allOf:
+          oneOf:
             - $ref: '#/components/schemas/RecurringSchedule'
-          nullable: true
+            - type: "null"
         name:
           type: string
           maxLength: 19
           description: Optional short display name under 20 characters for rendering in the bills or income list.
-          example: "Electric"
+          examples: ["Electric"]
         entity:
           type: string
           maxLength: 255
           description: Payee (for bills) or payer/source (for income).
-          example: "Electric Utility"
+          examples: ["Electric Utility"]
         description:
           type: string
           maxLength: 500
-          example: "Monthly electricity service"
+          examples: ["Monthly electricity service"]
         reminder:
           type: boolean
           default: false
         notify_days:
-          type: integer
+          type: [integer, "null"]
           minimum: 1
           maximum: 90
-          nullable: true
           description: Optional custom lead time in days before next_due_date to trigger reminders (1..90). Must be null when reminder is false; when null and reminder is true, frequency defaults apply (weekly 2, bi-monthly 3, monthly 7, yearly 30).
-          example: 14
+          examples: [14]
         earmark:
           type: boolean
           default: false
@@ -7394,25 +7815,21 @@ components:
           type: string
           format: uuid
         account_id:
-          type: string
+          type: [string, "null"]
           format: uuid
-          nullable: true
         transfer_account_id:
-          type: string
+          type: [string, "null"]
           format: uuid
-          nullable: true
           description: Optional destination account UUID for recurring transfer bills (premium subscribers only; amount < 0, requires account_id, distinct from account_id). On apply for active subscribers, transactional destinations receive a positive record and snapshot/asset destinations receive a positive money-in cash flow; for lapsed/basic users, the source deduction still applies while the destination leg is skipped.
         category_id:
-          type: string
+          type: [string, "null"]
           format: uuid
-          nullable: true
         amount:
           type: number
           format: double
         last_date_applied:
-          type: string
+          type: [string, "null"]
           format: date
-          nullable: true
         frequency:
           type: string
           enum: [weekly, bi-monthly, monthly, yearly]
@@ -7420,9 +7837,9 @@ components:
           type: integer
           minimum: 1
         schedule:
-          allOf:
+          oneOf:
             - $ref: '#/components/schemas/RecurringSchedule'
-          nullable: true
+            - type: "null"
         name:
           type: string
           maxLength: 19
@@ -7433,29 +7850,25 @@ components:
         reminder:
           type: boolean
         notify_days:
-          type: integer
+          type: [integer, "null"]
           minimum: 1
           maximum: 90
-          nullable: true
         earmark:
           type: boolean
         cycle_start_date:
-          type: string
+          type: [string, "null"]
           format: date
-          nullable: true
         earmarked_amount:
           type: number
           format: double
         next_due_date:
-          type: string
+          type: [string, "null"]
           format: date
-          nullable: true
         due_status:
           type: string
           enum: [overdue, upcoming, scheduled, unscheduled]
         days_until_due:
-          type: integer
-          nullable: true
+          type: [integer, "null"]
         created_at:
           type: string
           format: date-time
@@ -7467,17 +7880,14 @@ components:
       type: object
       properties:
         account_id:
-          type: string
+          type: [string, "null"]
           format: uuid
-          nullable: true
         date:
-          type: string
+          type: [string, "null"]
           format: date
-          nullable: true
         date_cleared:
-          type: string
+          type: [string, "null"]
           format: date
-          nullable: true
 
     RecurringTransactionApplyResponse:
       type: object
@@ -7519,9 +7929,8 @@ components:
           format: double
           exclusiveMinimum: 0
         start_date:
-          type: string
+          type: [string, "null"]
           format: date
-          nullable: true
           description: Start date (`YYYY-MM-DD`) required/used for `ledger` budgets.
         as_of_date:
           type: string
@@ -7569,9 +7978,8 @@ components:
           type: number
           format: double
         start_date:
-          type: string
+          type: [string, "null"]
           format: date
-          nullable: true
         account_ids:
           type: array
           items:
@@ -7597,13 +8005,11 @@ components:
         - entry_date
       properties:
         source_account_id:
-          type: string
+          type: [string, "null"]
           format: uuid
-          nullable: true
         category_id:
-          type: string
+          type: [string, "null"]
           format: uuid
-          nullable: true
         amount:
           type: number
           format: double
@@ -7636,13 +8042,11 @@ components:
           type: string
           format: uuid
         source_account_id:
-          type: string
+          type: [string, "null"]
           format: uuid
-          nullable: true
         category_id:
-          type: string
+          type: [string, "null"]
           format: uuid
-          nullable: true
         amount:
           type: number
           format: double
@@ -7659,6 +8063,157 @@ components:
         updated_at:
           type: string
           format: date-time
+
+    LoanDetails:
+      type: object
+      required:
+        - start_date
+        - original_principal
+      properties:
+        start_date:
+          type: string
+          format: date
+          examples: ["2023-06-01"]
+        original_principal:
+          type: number
+          format: double
+          exclusiveMinimum: 0
+          examples: [25000.0]
+        tracking_start_date:
+          type: [string, "null"]
+          format: date
+          examples: ["2026-12-04"]
+        tracking_start_principal:
+          type: [number, "null"]
+          format: double
+          minimum: 0
+          examples: [12000.0]
+        last_paid_date:
+          type: [string, "null"]
+          format: date
+          examples: ["2026-11-15"]
+
+    LoanDetailsRequest:
+      type: object
+      required:
+        - start_date
+        - original_principal
+      properties:
+        start_date:
+          type: string
+          format: date
+        original_principal:
+          type: number
+          format: double
+          exclusiveMinimum: 0
+        tracking_start_date:
+          type: [string, "null"]
+          format: date
+        tracking_start_principal:
+          type: [number, "null"]
+          format: double
+          minimum: 0
+        last_paid_date:
+          type: [string, "null"]
+          format: date
+
+    LoanDetailsPatchRequest:
+      type: object
+      properties:
+        start_date:
+          type: string
+          format: date
+        original_principal:
+          type: number
+          format: double
+          exclusiveMinimum: 0
+        tracking_start_date:
+          type: [string, "null"]
+          format: date
+        tracking_start_principal:
+          type: [number, "null"]
+          format: double
+          minimum: 0
+        last_paid_date:
+          type: [string, "null"]
+          format: date
+
+    LoanRecordRequest:
+      type: object
+      required:
+        - payment_date
+        - payment_amount
+        - principal_remaining
+      properties:
+        payment_date:
+          type: string
+          format: date
+          examples: ["2026-12-15"]
+        payment_amount:
+          type: number
+          format: double
+          minimum: 0
+          examples: [500.0]
+        principal_remaining:
+          type: number
+          format: double
+          minimum: 0
+          examples: [11560.0]
+        description:
+          type: string
+          maxLength: 255
+          examples: ["December payment"]
+        advance_alert:
+          type: boolean
+          description: Optional flag on POST to advance the loan account's active `alert_on` by 1 calendar month.
+          examples: [true]
+
+    LoanRecordResponse:
+      type: object
+      required:
+        - id
+        - account_id
+        - payment_date
+        - payment_amount
+        - principal_remaining
+        - description
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        account_id:
+          type: string
+          format: uuid
+        payment_date:
+          type: string
+          format: date
+        payment_amount:
+          type: number
+          format: double
+        principal_remaining:
+          type: number
+          format: double
+        description:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    LoanRecordCreateResponse:
+      type: object
+      required:
+        - record
+        - account
+      properties:
+        record:
+          $ref: '#/components/schemas/LoanRecordResponse'
+        account:
+          $ref: '#/components/schemas/AccountResponse'
 
 
 

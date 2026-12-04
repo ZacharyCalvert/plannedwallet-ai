@@ -107,7 +107,8 @@ func (c *Controller) linkInitialAccounts(ctx context.Context, userID, pID string
 		if accID == "" {
 			continue
 		}
-		if _, err := c.verifyAccountAccess(ctx, userID, accID, models.AccessLevelRead); err != nil {
+		acc, err := c.verifyAccountAccess(ctx, userID, accID, models.AccessLevelRead)
+		if err != nil || acc.Type == "loan" {
 			continue
 		}
 		pa := &models.PerspectiveAccount{

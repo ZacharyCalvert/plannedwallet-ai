@@ -51,8 +51,12 @@ func (c *Controller) LinkPerspectiveAccount(ctx context.Context, userID, perspec
 	if _, _, err := c.verifyPerspectiveAccess(ctx, userID, perspectiveID, models.AccessLevelEdit); err != nil {
 		return err
 	}
-	if _, err := c.verifyAccountAccess(ctx, userID, accountID, models.AccessLevelRead); err != nil {
+	acc, err := c.verifyAccountAccess(ctx, userID, accountID, models.AccessLevelRead)
+	if err != nil {
 		return err
+	}
+	if acc.Type == "loan" {
+		return NewAppError(http.StatusBadRequest, "INVALID_ACCOUNT_TYPE", "Loan accounts cannot be linked to perspectives.")
 	}
 	pa := &models.PerspectiveAccount{
 		ID:            uuid.New().String(),

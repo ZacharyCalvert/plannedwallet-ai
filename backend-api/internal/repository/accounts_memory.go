@@ -17,14 +17,29 @@ func cloneAccount(acc *models.Account) *models.Account {
 		v := *acc.AlertDay
 		copied.AlertDay = &v
 	}
+	copied.LoanDetails = cloneLoanDetails(acc.LoanDetails)
 	return &copied
+}
+
+func (m *MemoryRepository) hydrateAccountLocked(acc *models.Account) *models.Account {
+	copied := cloneAccount(acc)
+	if copied.Type == "loan" {
+		if d, ok := m.loanDetails[copied.ID]; ok {
+			copied.LoanDetails = cloneLoanDetails(d)
+		}
+	}
+	return copied
 }
 
 func (m *MemoryRepository) CreateAccount(_ context.Context, account *models.Account) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	m.accounts[account.ID] = cloneAccount(account)
+	copied := cloneAccount(account)
+	m.accounts[account.ID] = copied
+	if account.LoanDetails != nil {
+		m.loanDetails[account.ID] = cloneLoanDetails(account.LoanDetails)
+	}
 	return nil
 }
 
@@ -36,7 +51,7 @@ func (m *MemoryRepository) GetAccountByID(_ context.Context, id string) (*models
 	if !ok {
 		return nil, ErrNotFound
 	}
-	return cloneAccount(acc), nil
+	return m.hydrateAccountLocked(acc), nil
 }
 
 func (m *MemoryRepository) ListAccountsByUserID(_ context.Context, userID string) ([]*models.Account, error) {
@@ -51,7 +66,7 @@ func (m *MemoryRepository) ListAccountsByUserID(_ context.Context, userID string
 			_, hasAccess = m.accountAccess[key]
 		}
 		if hasAccess {
-			result = append(result, cloneAccount(acc))
+			result = append(result, m.hydrateAccountLocked(acc))
 		}
 	}
 	return result, nil
@@ -68,7 +83,7 @@ func (m *MemoryRepository) UpdateAccount(_ context.Context, accountID, name, des
 	acc.Name = name
 	acc.Description = description
 	acc.UpdatedAt = updatedAt
-	return cloneAccount(acc), nil
+	return m.hydrateAccountLocked(acc), nil
 }
 
 func (m *MemoryRepository) UpdateAccountAlert(_ context.Context, accountID string, alertOn *string, alertDay *int, updatedAt time.Time) (*models.Account, error) {
@@ -92,7 +107,7 @@ func (m *MemoryRepository) UpdateAccountAlert(_ context.Context, accountID strin
 		acc.AlertDay = nil
 	}
 	acc.UpdatedAt = updatedAt
-	return cloneAccount(acc), nil
+	return m.hydrateAccountLocked(acc), nil
 }
 
 func (m *MemoryRepository) cascadeDeleteAccountStores(accountID string) {
@@ -152,6 +167,7 @@ func (m *MemoryRepository) cascadeDeleteAccountData(id string) {
 	m.cascadeDeleteAccountSnapshotFlows(id)
 	m.cascadeUnlinkTransferAccount(id)
 	m.cascadeUnlinkBudgetAccount(id)
+	m.cascadeDeleteAccountLoans(id)
 }
 
 func (m *MemoryRepository) cascadeUnlinkTransferAccount(accountID string) {

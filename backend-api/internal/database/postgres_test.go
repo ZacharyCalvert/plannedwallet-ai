@@ -301,3 +301,23 @@ func TestInitSQLEmbedded_Budgets(t *testing.T) {
 		}
 	}
 }
+
+func TestInitSQLEmbedded_Loans(t *testing.T) {
+	expectedSnippets := []string{
+		"CREATE TABLE IF NOT EXISTS account_loan_details",
+		"original_principal DOUBLE PRECISION NOT NULL CHECK (original_principal > 0)",
+		"tracking_start_date DATE",
+		"tracking_start_principal DOUBLE PRECISION CHECK (tracking_start_principal IS NULL OR tracking_start_principal >= 0)",
+		"last_paid_date DATE",
+		"chk_loan_tracking_baseline_pair",
+		"CREATE TABLE IF NOT EXISTS account_loan_records",
+		"payment_amount DOUBLE PRECISION NOT NULL CHECK (payment_amount >= 0)",
+		"principal_remaining DOUBLE PRECISION NOT NULL CHECK (principal_remaining >= 0)",
+		"idx_account_loan_records_account_date",
+	}
+	for _, snippet := range expectedSnippets {
+		if !strings.Contains(initSQL, snippet) {
+			t.Errorf("expected initSQL to contain %q", snippet)
+		}
+	}
+}

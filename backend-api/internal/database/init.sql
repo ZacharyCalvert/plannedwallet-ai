@@ -454,6 +454,34 @@ CREATE TABLE IF NOT EXISTS budget_ledger_entries (
 
 CREATE INDEX IF NOT EXISTS idx_budget_ledger_entries_budget_date ON budget_ledger_entries(budget_id, entry_date DESC, created_at DESC);
 
+CREATE TABLE IF NOT EXISTS account_loan_details (
+    account_id UUID PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+    start_date DATE NOT NULL,
+    original_principal DOUBLE PRECISION NOT NULL CHECK (original_principal > 0),
+    tracking_start_date DATE,
+    tracking_start_principal DOUBLE PRECISION CHECK (tracking_start_principal IS NULL OR tracking_start_principal >= 0),
+    last_paid_date DATE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT chk_loan_tracking_baseline_pair CHECK (
+        (tracking_start_date IS NULL AND tracking_start_principal IS NULL)
+        OR (tracking_start_date IS NOT NULL AND tracking_start_principal IS NOT NULL)
+    )
+);
+
+CREATE TABLE IF NOT EXISTS account_loan_records (
+    id UUID PRIMARY KEY,
+    account_id UUID NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    payment_date DATE NOT NULL,
+    payment_amount DOUBLE PRECISION NOT NULL CHECK (payment_amount >= 0),
+    principal_remaining DOUBLE PRECISION NOT NULL CHECK (principal_remaining >= 0),
+    description VARCHAR(255) NOT NULL DEFAULT '',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_account_loan_records_account_date ON account_loan_records(account_id, payment_date ASC, created_at ASC);
+
 
 
 

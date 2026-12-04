@@ -24,11 +24,43 @@ func scanAccountRow(scanner interface{ Scan(...interface{}) error }) (*models.Ac
 	return &a, nil
 }
 
+func (p *PostgresRepository) attachLoanDetails(ctx context.Context, acc *models.Account) error {
+	if acc == nil || acc.Type != "loan" {
+		return nil
+	}
+	d, err := p.GetLoanDetails(ctx, acc.ID)
+	if err != nil {
+		if errors.Is(err, ErrNotFound) {
+			return nil
+		}
+		return err
+	}
+	acc.LoanDetails = d
+	return nil
+}
+
 func (p *PostgresRepository) CreateAccount(ctx context.Context, account *models.Account) error {
+	tx, err := p.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+
 	query := `INSERT INTO accounts (id, admin_id, name, type, description, alert_on, alert_day, created_at, updated_at)
 	          VALUES ($1, $2, $3, $4, $5, $6::date, $7, $8, $9)`
-	_, err := p.db.ExecContext(ctx, query, account.ID, account.AdminID, account.Name, account.Type, account.Description, account.AlertOn, account.AlertDay, account.CreatedAt, account.UpdatedAt)
-	return err
+	if _, err := tx.ExecContext(ctx, query, account.ID, account.AdminID, account.Name, account.Type, account.Description, account.AlertOn, account.AlertDay, account.CreatedAt, account.UpdatedAt); err != nil {
+		return err
+	}
+	if account.LoanDetails != nil {
+		d := account.LoanDetails
+		loanQ := `INSERT INTO account_loan_details
+		            (account_id, start_date, original_principal, tracking_start_date, tracking_start_principal, last_paid_date, created_at, updated_at)
+		          VALUES ($1, $2::date, $3, $4::date, $5, $6::date, $7, $8)`
+		if _, err := tx.ExecContext(ctx, loanQ, account.ID, d.StartDate, d.OriginalPrincipal, d.TrackingStartDate, d.TrackingStartPrincipal, d.LastPaidDate, d.CreatedAt, d.UpdatedAt); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 func (p *PostgresRepository) GetAccountByID(ctx context.Context, id string) (*models.Account, error) {
@@ -40,6 +72,9 @@ func (p *PostgresRepository) GetAccountByID(ctx context.Context, id string) (*mo
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrNotFound
 		}
+		return nil, err
+	}
+	if err := p.attachLoanDetails(ctx, a); err != nil {
 		return nil, err
 	}
 	return a, nil
@@ -65,7 +100,15 @@ func (p *PostgresRepository) ListAccountsByUserID(ctx context.Context, userID st
 		}
 		accounts = append(accounts, a)
 	}
-	return accounts, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	for _, a := range accounts {
+		if err := p.attachLoanDetails(ctx, a); err != nil {
+			return nil, err
+		}
+	}
+	return accounts, nil
 }
 
 func (p *PostgresRepository) UpdateAccount(ctx context.Context, accountID, name, description string, updatedAt time.Time) (*models.Account, error) {
@@ -78,6 +121,9 @@ func (p *PostgresRepository) UpdateAccount(ctx context.Context, accountID, name,
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrNotFound
 		}
+		return nil, err
+	}
+	if err := p.attachLoanDetails(ctx, a); err != nil {
 		return nil, err
 	}
 	return a, nil
@@ -93,6 +139,9 @@ func (p *PostgresRepository) UpdateAccountAlert(ctx context.Context, accountID s
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrNotFound
 		}
+		return nil, err
+	}
+	if err := p.attachLoanDetails(ctx, a); err != nil {
 		return nil, err
 	}
 	return a, nil
