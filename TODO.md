@@ -8,6 +8,7 @@ Remaining TODOs:
 - [x] reminder notice for credit card payments
 - [x] Budgeting - separate from perspective
 - Loan tracking
+- Help text / features on hover
 
 Premium TODOs:
 - [x] Add save settings for ordering (accounts and daily updates)
@@ -25,8 +26,7 @@ More than 10 snapshot assets
 Bill notifications (email / phone alerts)
 support / intake requests
 move / merge accounts
-Earmark / planning (5k for property taxes, earmark it for savings based on month)
-payment plans (like buying an iPhone split up by 12 months)
+- [x] Earmark / planning (5k for property taxes, earmark it for savings based on month)
 Loan principal management
 money transfers between accounts
 
@@ -120,12 +120,8 @@ Low priority:
 - [x] Means to halt/disable signups (new accounts)
 - [x] Allow to rename account
 - [x] Add sql injection test cases
-Help text / features on hover
-Cookie retention removing need for TOTP
-Phone app - input service
 daily/weekly/monthly spend averages
-Broke date calculation
-email confirmation
+- [x] Broke date calculation
 SRE dashboards
 Weekly reports of sign ups / total records
 Full account recovery (seed phrase?)
@@ -136,11 +132,11 @@ bitcoin / etherum
 Reconcile mode (let me reconcile a month)
 STRICT reconcile mode (force me to enter a full value and select the one that isn't available for reconcile yet)
 Reconcile month records (aggregate view of these were reconciled on X date from starting value X, ending Y)
-account deletion
-record deletion
-asset deletion
-support sale / revenue tracking on snapshot accounts and asset accounts (win/loss)
-Snapshot extraction of gold / silver / stocks / gas
+- [x] account deletion
+- [x] record deletion
+- [x] asset deletion
+- [x] support sale / revenue tracking on snapshot accounts and asset accounts (win/loss)
+- [x] Snapshot extraction of gold / silver / stocks / gas
 
 - [x] W3C Trace Context (traceparent, tracestate) across backend, frontend, gateway, and logs
 - [x] X-Client-ID header

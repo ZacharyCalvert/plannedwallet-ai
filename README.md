@@ -1,6 +1,6 @@
 # Planned Wallet (`plannedwallet-ai`)
 
-A full-stack personal wealth, ledger, asset portfolio, reconciliation, and financial forecasting platform built with **Go (Gin)**, **Next.js / React (TypeScript)**, **PostgreSQL 16**, and **Nginx**, with automated **Pytest + Playwright** integration testing and **GitHub Actions** CI/CD workflows.
+A full-stack personal wealth, budgeting, ledger, asset portfolio, reconciliation, and financial forecasting platform built with **Go (Gin)**, **Next.js / React (TypeScript)**, **PostgreSQL 16**, and **Nginx**, with automated **Pytest + Playwright** integration testing and **GitHub Actions** CI/CD workflows.
 
 ---
 
@@ -100,21 +100,33 @@ flowchart LR
 ## Core Features
 
 ### Security & Access Control
-- **User Authentication & MFA**: Self-registration (`POST /api/v1/users`) with BCrypt password hashing and mandatory **RFC 6238 TOTP** secret provisioning, plus credential exchange (`POST /api/v1/users/{username}/token`) issuing signed JWT bearer tokens.
+- **User Authentication, MFA & Session Controls**: Self-registration (`POST /api/v1/users`) with BCrypt password hashing and mandatory **RFC 6238 TOTP** secret provisioning, credential exchange (`POST /api/v1/users/{username}/token`) issuing signed JWT bearer tokens, in-app password change (`POST /api/v1/users/{username}/password`), and automatic refresh-token revocation (`token_version` / `401 TOKEN_REVOKED`) on password change, recovery, or account deletion.
+- **Session Tier Pill & One-Way Session Downgrade**: Displays a **Premium** (`subscriber: true`) or **Basic** (`subscriber: false`) tier pill in the header. Premium users can downgrade an active session via Account Settings (`POST /api/v1/users/{username}/token/refresh` with `{"downgrade": true}`) to hide premium features and enforce basic API restrictions (`403 PREMIUM_REQUIRED`) until they sign out and re-authenticate.
 - **12-Word Account Recovery & Key Rotation (`user_recovery_keys`)**: Registration issues a one-time 12-word recovery phrase hashed with salted **Argon2id** (`m=19456,t=2,p=1`) and verified during onboarding with a **2-word anti-skip spot check**. Lost credentials (`POST /api/v1/users/{username}/recover`) verify CAPTCHA and the active phrase to reset both password and TOTP secret while enforcing single-use rotation, and signed-in users can rotate their phrase (`POST /api/v1/users/{username}/recovery-key/rotate`).
-- **CAPTCHA & Edge Protections**: Visual PNG CAPTCHA verification during registration and recovery (`REQUIRE_CAPTCHA`), strict host/origin validation middleware (`cors`), required `X-Client-ID` headers, and CloudFront origin verification (`EXPECTED_ORIGIN_SECRET` / `X-Origin-Verify`) in production.
+- **CAPTCHA, Rate Limiting & Edge Protections**: Visual PNG CAPTCHA verification during registration, recovery, and password change (`REQUIRE_CAPTCHA`), per-IP and per-username auth rate limiting (`429 RATE_LIMIT_EXCEEDED`), strict host/origin validation middleware (`cors`), required `X-Client-ID` headers, and CloudFront origin verification (`EXPECTED_ORIGIN_SECRET` / `X-Origin-Verify`) in production.
 - **Multi-User Account & Perspective Sharing**: Role-based collaboration (`admin`, `edit`, `read`) enforced server-side. Unauthorized users receive `404 Not Found` (`ACCOUNT_NOT_FOUND`) to prevent private resource enumeration.
 
 ### Financial Account Types
-1. **`checking`** & **`savings`**: Transactional ledgers with pending (`date_cleared = null`) vs. cleared tracking, quick mark-cleared action, and bottom-up chronological balance computation.
-2. **`credit card`**: Transactional ledger with statement-oriented balance display and credit-card visual styling.
-3. **`asset` / `assets`**: Physical or digital asset portfolios tracking custom or global asset definitions (`assets`), daily unit valuations (`asset_values`), labeled storage locations (`asset_stores`), quantity history (`asset_store_records`), and aggregated valuation trends.
-4. **`snapshot`**: Time-series account worth tracking (`account_snapshots`) for external investment or brokerage accounts without per-transaction ledger noise.
+1. **`checking`** & **`savings`**: Transactional ledgers with pending (`date_cleared = null`) vs. cleared tracking, quick mark-cleared action, inline transaction splitting, and bottom-up chronological balance computation.
+2. **`credit card`**: Transactional ledger with statement-oriented balance display, credit-card visual styling, and optional **monthly payment alert reminders** (`alert_on`, `alert_day`, `POST /api/v1/accounts/{accountId}/alert/paid`) with due (yellow) and overdue (red) banners.
+3. **`asset` / `assets`**: Physical or digital asset portfolios tracking custom or global asset definitions (`assets`), daily unit valuations (`asset_values`), labeled storage locations (`asset_stores`), quantity history (`asset_store_records`), optional premium cash flows (`account_snapshot_flows`), and aggregated valuation trends.
+4. **`snapshot`**: Time-series account worth tracking (`account_snapshots`) for external investment or brokerage accounts, with optional premium **Cash Flows** (Money In / Money Out), **Worth vs. Invested**, and **Net Gain / Loss** performance views.
 
-### Ledger, Categories, Trending & Bulk Import
-- **Bulk CSV Import**: Client-side parser supporting up to 10,000 rows per upload, spreadsheet currency formats including accounting parentheses like `$(105.10)`, duplicate/collision detection, strict date validation (`>= 2000`, 4-digit years), and automatic case-insensitive category resolution/creation.
-- **Categories & Analytics**: System default categories plus user-scoped custom categories, recipient-based category auto-defaulting (case-insensitive), safe deletion modal showing all affected transactions with frontend category transition, and an interactive **Expense Categories** pie chart (`30d`, `60d`, `90d`, `1y`, `all`, plus uncategorized toggle).
-- **Balance Trend Visualizations**: Interactive trend graphs across `checking`, `savings`, `credit card`, `asset`, and `snapshot` accounts with timeframe windows (`30d`, `60d`, `90d`, `1y`, `all`) and **Daily / Weekly / Monthly / Yearly** rollup averages.
+### Budgets (`Budget by Spend` & `Budget by Ledger`)
+- **Decoupled Daily-Allowance Budgeting (`budgets`, `budget_ledger_entries`)**: Available to both basic and premium users with dedicated orange styling and zero back-coupling to accounts or categories (deleting an account or category unlinks only the association while preserving budget history). Includes recommended daily spend calculated from recurring income minus bills.
+- **Budget by Spend**: Evaluates live spending (`value < 0`) across linked `checking`, `savings`, and `credit card` accounts (including shared `read`-only accounts) over rolling `7d`, `30d`, `90d`, and `1year` windows while omitting income and excluded categories.
+- **Budget by Ledger**: Tracks an explicit `start_date` (defaulting to **`Since Start`**, with `7d` / `30d` / `90d` / `1year` zoom) and owns mutable ledger entries supporting both expenses (`-`) and standalone savings credits (`+`). New qualifying spend on linked accounts shows an inline **Skip ledger** checkbox instead of a blocking modal; adding category exclusions hides them from ledger entry forms and triggers a confirmation modal warning of the `N` affected entries and resulting adjusted spend before deleting them.
+- **Trend, Ledger, Expense Pie & Export Parity**: Every budget provides **Trend** (cumulative savings/overspend anchored at `$0`), **Ledger / Spend Ledger**, and **Expense Pie** tabs synced to the active window, plus per-budget CSV export (`Download Data`) and full ZIP archive inclusion (`Download All Data`).
+
+### Recurring Bills, Incomes & Bill Earmarking
+- **Recurring Schedules (`recurring_transactions`)**: Tracks weekly, bi-monthly, monthly, and yearly bills and incomes with customizable reminder lead times (`notify_days`, `1–90`), one-click **Apply** / **Mark Paid** reminder banners, and premium atomic **Transfer Bills** (`transfer_account_id`) across deposit, credit card, snapshot, and asset accounts.
+- **Bill Earmarking (`earmark`, `perspective_settings.show_earmarks`)**: Linearly accrues upcoming linked bill obligations across the current billing cycle (`0%–100%`), surfacing **Amount cleared**, **Amount sent**, and **Sent + Earmarks** balances plus a **Show with Earmarks** trend toggle on accounts and owner-only Perspectives.
+
+### Ledger, Categories, Trending, Today's Numbers & Data Export
+- **Transaction Productivity & Bulk CSV Import**: Merchant/recipient typeahead autocomplete with automatic category recall, multi-row transaction **Split** modal, keyboard-driven record search (`/` or `Cmd/Ctrl+F`), client-side bulk CSV upload (up to 10,000 rows, accounting parentheses like `$(105.10)`, duplicate detection, strict 4-digit year validation), and full CSV / ZIP data export (`Download Data` & `Download All Data`).
+- **Today's Numbers Daily Updates (Premium)**: Batch entry modal for snapshot accounts and asset unit prices missing a valuation for today, featuring drag-and-drop ordering (`user_settings`) and **live percentage change indicators** (`+X.XX%` / `-X.XX%`) comparing each entered value against its previous recorded valuation.
+- **Categories & Analytics**: System default categories plus user-scoped custom categories, safe category deletion with transaction reassignment, and interactive **Expense Pie** charts across accounts, perspectives, and budgets.
+- **Balance Trend Visualizations**: Interactive trend graphs across `checking`, `savings`, `credit card`, `asset`, and `snapshot` accounts with timeframe windows (`30d`, `60d`, `90d`, `1y`, `all`), **Daily / Weekly / Monthly / Yearly** rollup averages, and **Pinned Balances** bar (premium).
 
 ### Account Reconciliation (`reconcile_reports`)
 - **Statement Balancing**: Creates point-in-time reconcile reports on `checking`, `savings`, and `credit card` accounts, verifying `starting_balance + sum(selected_records) == ending_balance` and automatically populating missing `date_cleared` values with `report_date`.
@@ -150,16 +162,23 @@ erDiagram
     accounts ||--o{ reconcile_reports : "tracks reconciliations"
 
     accounts ||--o{ account_snapshots : "has many point-in-time valuations"
+    accounts ||--o{ account_snapshot_flows : "tracks cash flows (premium)"
 
     accounts ||--o{ asset_stores : "holds storage locations"
     assets ||--o{ asset_values : "has daily prices"
     assets ||--o{ asset_stores : "stored in"
     asset_stores ||--o{ asset_store_records : "has quantity history"
 
+    users ||--o{ recurring_transactions : "schedules bills & incomes"
     users ||--o{ perspectives : "creates"
     perspectives ||--|| perspective_settings : "configured by"
     perspectives ||--o{ perspective_accounts : "aggregates"
     accounts ||--o{ perspective_accounts : "linked to"
+
+    users ||--o{ budgets : "defines spend & ledger budgets"
+    budgets ||--o{ budget_accounts : "monitors"
+    budgets ||--o{ budget_excluded_categories : "excludes"
+    budgets ||--o{ budget_ledger_entries : "records ledger entries"
 ```
 
 ---

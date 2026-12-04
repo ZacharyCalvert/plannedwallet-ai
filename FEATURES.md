@@ -2,16 +2,16 @@
 
 **Project:** Planned Wallet Personal Wealth & Financial Operations Platform  
 **Target Audience:** Enterprise Clients, Stakeholders, Technical Leadership & Auditors  
-**Document Version:** 1.0.0  
+**Document Version:** 1.1.0  
 **Classification:** Technical Statement of Work (SOW) & Capabilities Matrix  
 
 ---
 
 ## 1. Executive Summary
 
-Planned Wallet is an enterprise-grade, high-performance financial intelligence and account orchestration platform designed to track, trend, analyze, and forecast personal and entity-level net worth across diverse asset classes and debt instruments. Built upon a 12-factor cloud-native architecture, the platform pairs an ultra-low latency Golang backend with a reactive Next.js / TypeScript presentation layer, mediated by an Nginx reverse-proxy gateway and orchestrated via Docker and automated CI/CD pipelines.
+Planned Wallet is an enterprise-grade, high-performance financial intelligence and account orchestration platform designed to track, budget, trend, analyze, and forecast personal and entity-level net worth across diverse asset classes and debt instruments. Built upon a 12-factor cloud-native architecture, the platform pairs an ultra-low latency Golang backend with a reactive Next.js / TypeScript presentation layer, mediated by an Nginx reverse-proxy gateway and orchestrated via Docker and automated CI/CD pipelines.
 
-The platform provides unified ledger management across transactional accounts (checking, savings, credit cards), multi-location physical and digital asset portfolios (precious metals, cryptocurrencies, collectibles), and point-in-time snapshot valuations (brokerage portfolios, retirement funds). Advanced analytical engines project runway trajectories under loss-of-income scenarios, downsample dense time-series metrics, and eliminate cross-account transfer artifacts to deliver financial observability.
+The platform provides unified ledger management across transactional accounts (checking, savings, credit cards), multi-location physical and digital asset portfolios (precious metals, cryptocurrencies, collectibles), point-in-time snapshot valuations (brokerage portfolios, retirement funds), decoupled daily-allowance budgets (`Budget by Spend` and `Budget by Ledger`), and recurring schedules with linear bill earmarking. Advanced analytical engines project runway trajectories under loss-of-income scenarios, evaluate investment cash-flow performance, downsample dense time-series metrics, and eliminate cross-account transfer artifacts to deliver clear financial observability.
 
 ---
 
@@ -82,7 +82,8 @@ The system natively categorizes and manages financial assets across five distinc
 3. **Credit Card Accounts (`credit card`)**:
    - Revolving credit and debt tracking ledgers.
    - Directionality semantics: Outgoing amounts (negative values) reflect expenses/spend; incoming amounts (positive values) reflect statement payments.
-   - Dedicated violet UI styling (`--credit-card: #8b5cf6`, light violet background, violet border) maintaining a non-stressful yet distinct visual hierarchy from deposit accounts.
+   - **Monthly Payment Alert Reminders (`alert_on`, `alert_day`)**: Optional day-of-month (`1..31`) payment due reminders surfacing due (yellow, days 0–7) and overdue (red, >7 days) banners with one-click **Paid** (`POST /api/v1/accounts/{accountId}/alert/paid`, advancing strictly by 1 calendar month with month-end clamping) and session **Hide** controls.
+   - Dedicated rose/pink badge styling (`--credit-card: #e11d48`, background `#ffe4e6`, border `#fecdd3`) maintaining a clear visual hierarchy from deposit accounts.
 4. **Physical & Digital Asset Portfolios (`asset`)**:
    - Aggregated holdings across physical commodities (precious metals), cryptocurrencies, and collectibles.
    - Separates asset class catalog definitions from specific storage locations and balance records.
@@ -98,8 +99,10 @@ The system natively categorizes and manages financial assets across five distinc
 
 ### 3.2 Transaction Ledger & Ingestion Engine
 - **Record Entry & Inline Management**:
-  - Full CRUD operations supporting transaction value, sent date (`date_sent`), cleared date (`date_cleared`), entity / merchant, and memo description.
-  - **Single-Click Clearance**: Rapid "Mark Cleared" workflow setting the cleared timestamp to today's date.
+  - Full CRUD operations supporting transaction value, sent date (`date_sent`), cleared date (`date_cleared`), category (`category_id`), entity / merchant, and memo description.
+  - **Merchant / Recipient Typeahead & Category Auto-Fill**: Typing 2+ characters surfaces the top 5 matching merchants case-insensitively and automatically pre-selects the merchant's most recent category.
+  - **Transaction Splitting (`SplitTransactionModal`)**: Splits any unreconciled transaction into multiple rows sharing sign, merchant, category, and memo while updating the original record to the exact remaining balance.
+  - **Single-Click Clearance & Keyboard Search**: Rapid "Mark Cleared" workflow setting the cleared timestamp to today's date, plus instant record search (`/` or `Cmd/Ctrl+F`) across amounts, merchants, categories, dates, and descriptions.
   - **Dynamic Sorting Invariants**:
     1. Uncleared / pending records prioritize at the top of the ledger.
     2. Uncleared records sort by sent date ascending (oldest first) to surface overdue transactions.
@@ -107,10 +110,9 @@ The system natively categorizes and manages financial assets across five distinc
 - **Spreadsheet-Grade Currency Formatting**:
   - Automatic normalization and parsing of currency strings containing `$`, commas, and whitespace.
   - **Parenthesis Accounting Notation**: Robust detection of accounting parenthesis formatting where `$(105.10)` or `(105.10)` seamlessly converts to `-105.10`, while `$105.10` parses as positive `105.10`.
-- **High-Capacity Bulk CSV Import**:
-  - Client-side streaming parser and modal workflow supporting batches up to 10,000 records per upload.
-  - Multi-column auto-mapping for transaction amounts, dates, entities, descriptions, and clearance statuses.
-  - Rigorous data validation: Rejection of financial records prior to the year 2000, rejection of 3-digit years, and mandatory 4-digit ISO-compatible date handling.
+- **High-Capacity Bulk CSV Import & Full Data Export**:
+  - Client-side streaming parser and modal workflow supporting batches up to 10,000 records per upload, with multi-column auto-mapping, duplicate/collision detection, and strict date validation (`>= 2000`, 4-digit years).
+  - Full CSV export (`Download Data`) per account or ledger budget and complete ZIP archive export (`Download All Data`) covering all accounts, premium cash flows, and Budget by Ledger entries.
 
 ---
 
@@ -134,9 +136,10 @@ The system natively categorizes and manages financial assets across five distinc
 
 ---
 
-### 3.4 Snapshot Accounts & Chronological Valuation Curves
+### 3.4 Snapshot Accounts, Cash Flows & Chronological Valuation Curves
 - Point-in-time valuation records (`value`, `snapshot_date`) with date-uniqueness constraints per account (`uq_account_snapshots_account_date`).
 - **Automated Differential Tracking**: Computes valuation variance ($\pm \Delta$) against the immediately preceding chronological entry.
+- **Cash Flows & Performance Analytics (Premium — `account_snapshot_flows`)**: Tracks multiple Money In (`+`) and Money Out (`-`) flows per day on both `snapshot` and `asset` accounts, powering **Worth vs. Invested** dual-line overlays, **Net Gain / Loss** return curves, running net-contributed headers, and single-account ZIP export bundles.
 - **Interactive SVG Trend Visualizer**: Embedded responsive vector charting displaying valuation curves, data points, and date-range tooltips.
 
 ---
@@ -154,11 +157,49 @@ Perspectives provide unified multi-account lenses aggregating disparate accounts
   - Projects capital depletion trajectories based on current liquid reserves against trailing average daily spend across 30-day, 90-day, and 365-day moving windows.
   - Supports custom daily spend override simulations (e.g., modeling austerity budgets during career transitions).
   - Graphically renders the trajectory toward financial exhaustion with collision-aware popup tooltips.
-- **Dynamic View Configuration**: Configurable toggles for financial trends, return-on-investment YoY analytics, daily spend metrics, and runway modeling.
+- **Dynamic View Configuration & Bill Earmarks**: Configurable toggles for financial trends, categories pie chart, return-on-investment YoY analytics, daily spend metrics, runway modeling, and owner-only **Show with Earmarks** deductions (`perspective_settings.show_earmarks`).
 
 ---
 
-### 3.6 Account Deletion Lifecycle & Re-Creation Guarantee
+### 3.6 Decoupled Budgets (`Budget by Spend` & `Budget by Ledger`)
+Available to both basic and premium users with a distinct warm orange visual theme (`--budget: #c2410c`), budgets remain strictly decoupled from accounts, categories, checking records, and recurring schedules so deleting an account or category unlinks only the association without losing budget history:
+- **Daily Spend Allowance & Recurring Guidance**: Configures a positive daily spend target and calculates a live recommended daily limit from recurring income minus recurring bills.
+- **Budget by Spend (`budget_type: "spend"`)**:
+  - Computes live daily spending (`value < 0`) across linked `checking`, `savings`, and `credit card` accounts (including shared `read`-only accounts) over rolling `7d`, `30d`, `90d`, and `1year` windows.
+  - Automatically omits income/credits and categories selected in `excluded_category_ids`.
+- **Budget by Ledger (`budget_type: "ledger"`)**:
+  - Anchors tracking to an explicit `start_date` and defaults to **`Since Start`** (`all`) while preserving `7d`, `30d`, `90d`, and `1year` zoom windows.
+  - Owns independent mutable ledger rows (`budget_ledger_entries`) with `ON DELETE SET NULL` references to `source_account_id` and `category_id`, supporting both negative spending entries (`-`) and positive standalone savings credits (`+`, e.g., crediting savings when a utility bill comes in under estimate).
+  - **Seamless Account-Record Sync**: When adding qualifying negative spend to a linked account in a monitored category, an inline **Skip ledger** checkbox appears directly beside **Add Record** (no blocking modal), automatically syncing to matching ledger budgets unless skipped.
+  - **Category Exclusion Guardrails**: Excluded categories are hidden from ledger entry forms and rejected server-side (`400 EXCLUDED_CATEGORY`). Adding category exclusions to an existing ledger budget displays a confirmation modal warning of the exact `N` ledger records to be removed and the resulting adjusted spend, runs client-side `DELETE` cleanup upon confirmation, and displays a dismissible notice (`"Removed X ledger records resulting in an adjusted spend of Y."`).
+- **Unified Analytics & Export Parity**: Both budget modes provide **Trend** (cumulative savings/overspend from `$0` with daily hover details), **Ledger / Spend Ledger**, and **Expense Pie** tabs synchronized to the active window, plus per-budget CSV export (`Download Data`) and full-archive ZIP inclusion (`Download All Data`).
+
+---
+
+### 3.7 Recurring Bills, Incomes, Bill Earmarking & Transfer Bills
+- **Recurring Schedules (`recurring_transactions`)**: Manages `weekly`, `bi-monthly`, `monthly`, and `yearly` bills (`amount < 0`) and incomes (`amount > 0`) with customizable reminder lead times (`notify_days`, `1..90`), due/overdue dashboard banners, and one-click **Apply** (`POST /api/v1/recurring-transactions/{recurringId}/apply`) or **Mark Paid** actions.
+- **Bill Earmarking (`earmark`)**:
+  - Bills (`amount < 0`) can enable earmarking to linearly accrue their expected obligation across the current billing cycle (`clamped [0%, 100%]`).
+  - Linked accounts surface **Amount cleared**, **Amount sent**, and **Sent + Earmarks** balances alongside a **Show with Earmarks** trend toggle (defaulted on).
+  - Owner-only Perspectives linked to earmarked bills apply accrued earmark deductions when `perspective_settings.show_earmarks` is enabled.
+- **Atomic Recurring Transfers (Premium — `transfer_account_id`)**: Premium subscribers can link a recurring bill to a destination account (`checking`, `savings`, `credit card`, `snapshot`, or `asset`) so **Apply** atomically posts the source deduction, destination credit or money-in cash flow, and `last_date_applied` update in a single transaction.
+
+---
+
+### 3.8 Premium Quality-of-Life Features, Today's Numbers & Session Downgrade
+- **Today's Numbers (`DailyUpdatesModal`)**:
+  - Premium batch entry modal surfacing every `snapshot` account and `asset` class missing a valuation for the current date.
+  - Displays each item's previous recorded value and date alongside a **live percentage-change badge** (`+X.XX%` green / `-X.XX%` red / `0.00%` neutral) computed as the user types (`computeDailyChangePercent`).
+  - Supports drag-and-drop row reordering persisted in `user_settings`.
+- **Pinned Balances & Workspace Ordering (`user_settings`)**: Premium users can pin accounts or perspectives to the top **Pinned Balances** bar and persist custom sidebar account ordering and Today's Numbers row ordering.
+- **Session Tier Pill & One-Way Session Downgrade**:
+  - Displays a **Premium** (`subscriber: true`) or **Basic** (`subscriber: false`) tier pill in the application banner.
+  - Premium users can choose **Hide Premium Features** in Account Settings to exchange their active JWT via `POST /api/v1/users/{username}/token/refresh` (`?downgrade=true` or `{"downgrade": true}`) for a `subscriber: false` token.
+  - Downgraded sessions immediately hide premium UI affordances and enforce `403 PREMIUM_REQUIRED` on premium endpoints with **no in-session upgrade path** until signing out and re-authenticating with password and TOTP.
+
+---
+
+### 3.9 Account Deletion Lifecycle & Re-Creation Guarantee
 - **Strict Creator-Only Authorization & Defensive Repository Contract**:
   - Account deletion is exclusively restricted to the account's original creator (`accounts.admin_id == user_id`).
   - Read-only, editor, or even granted admin accounts are prohibited from executing account deletion, yielding an immediate `403 Forbidden` (`FORBIDDEN`).
@@ -187,8 +228,10 @@ Planned Wallet implements defense-in-depth principles across transport, identity
 - **RFC 6238 TOTP Multi-Factor Authentication**:
   - Every registered account generates a high-entropy Base32 TOTP secret.
   - Token exchange (`POST /api/v1/users/{username}/token`) mandates both correct password and a valid, synchronized 6-digit TOTP code.
-- **Cryptographic JWT Token Issuance**:
-  - High-entropy HS256 JWT tokens containing user claims, subscription tiers, and strict time-to-live expiration (`JWT_EXPIRATION_SECONDS`).
+- **Cryptographic JWT Token Issuance, Refresh & Revocation**:
+  - High-entropy HS256 JWT tokens containing user claims (`terms_approved`, `subscriber`, `token_version`) and strict time-to-live expiration (`JWT_EXPIRATION_SECONDS`).
+  - Sliding session refresh (`POST /api/v1/users/{username}/token/refresh`) supports optional one-way downgrade to `subscriber: false` (`{"downgrade": true}`) and verifies `token_version` (`401 TOKEN_REVOKED`) so password changes (`POST /api/v1/users/{username}/password`), account recovery, and account deletion immediately invalidate prior sessions.
+- **Auth Rate Limiting**: Per-IP and per-username rate limits with `Retry-After` (`429 RATE_LIMIT_EXCEEDED`) across login, registration, recovery, CAPTCHA, password change, and recovery-key rotation endpoints.
 
 ---
 
@@ -234,12 +277,14 @@ Planned Wallet implements defense-in-depth principles across transport, identity
   - Applies to all UI labels, form placeholders, unit tests, integration test mocks, database seeds, OpenAPI contracts, and documentation.
   - Universal adoption of descriptive, generic terminology (e.g., "Primary Everyday Checking", "Emergency Reserve Savings", "Precious Metals Depository", "Brokerage Snapshot", "Corner Grocery", "Payroll Deposit").
 - **Cohesive Design System & Color Tokens**:
-  - Distinctive visual indicators for financial accounts preventing operational errors:
+  - Distinctive visual indicators for financial accounts and features preventing operational errors:
     - Checking: Sky blue accent (`#0284c7`, background `#e0f2fe`)
     - Savings: Emerald green accent (`#059669`, background `#d1fae5`)
-    - Credit Card: Calm violet accent (`#8b5cf6`, border `#ddd6fe`, background `#f5f3ff`)
+    - Credit Card: Rose/pink accent (`#e11d48`, border `#fecdd3`, background `#ffe4e6`)
     - Assets: Deep teal accent (`#0d9488`, background `#f0fdfa`)
-    - Snapshots: Royal purple accent (`#7c3aed`, background `#f5f3ff`)
+    - Snapshots & Perspectives: Royal purple accent (`#7c3aed`, background `#f5f3ff`)
+    - Budgets: Warm burnt orange accent (`#c2410c`, border `#fdba74`, background `#ffedd5`)
+    - Bills & Incomes: Amber (`#b45309`, background `#fef3c7`) and Emerald (`#15803d`, background `#dcfce7`)
   - Full responsive layout support (mobile, tablet, desktop) with modular CSS stylesheets.
 
 ---
@@ -257,6 +302,12 @@ The platform exposes an OpenAPI 3.2.0 compliant REST interface, fully detailed b
 | `GET` | `/api/v1/captcha/{captchaId}` | Streams raw PNG image bytes for a specific CAPTCHA challenge ID. | Public |
 | `POST` | `/api/v1/users` | Registers a new user with password complexity and CAPTCHA validation. | Public |
 | `POST` | `/api/v1/users/{username}/token` | Exchanges username, password, and TOTP code for a JWT access token. | Public |
+| `POST` | `/api/v1/users/{username}/token/refresh` | Refreshes an active JWT (optionally downgrading `subscriber` to `false` via `downgrade=true`). | Bearer |
+| `POST` | `/api/v1/users/{username}/password` | Changes the signed-in user's password (requires old password + TOTP; revokes prior tokens). | Bearer |
+| `POST` | `/api/v1/users/{username}/recover` | Resets password and TOTP using CAPTCHA + single-use 12-word recovery phrase. | Public |
+| `POST` | `/api/v1/users/{username}/recovery-key/rotate` | Rotates the user's 12-word recovery phrase. | Bearer |
+| `POST` / `GET` | `/api/v1/users/{username}/policy-agreements` | Records or inspects U.S. consumer & Terms/Privacy policy acceptance ledger rows. | Bearer |
+| `GET` / `PATCH` | `/api/v1/users/{username}/settings` | Reads or updates workspace preferences (`account_order`, `daily_update_order`, `pinned_balances`; premium). | Bearer |
 
 ### 6.2 Financial Accounts & Access Control
 | Method | Path | Summary & Description | Auth |
@@ -264,6 +315,8 @@ The platform exposes an OpenAPI 3.2.0 compliant REST interface, fully detailed b
 | `POST` | `/api/v1/accounts` | Creates a new account (`checking`, `savings`, `credit card`, `asset`, `snapshot`). | Bearer |
 | `GET` | `/api/v1/accounts` | Lists all financial accounts accessible to the authenticated user. | Bearer |
 | `GET` | `/api/v1/accounts/{accountId}` | Retrieves detailed metadata for a specific account. | Bearer |
+| `PATCH` | `/api/v1/accounts/{accountId}` | Updates account name, description, or credit card monthly payment alert settings (`alert_on`, `alert_day`). | Bearer |
+| `POST` | `/api/v1/accounts/{accountId}/alert/paid` | Marks a credit card payment reminder paid and advances `alert_on` by 1 calendar month. | Bearer |
 | `DELETE` | `/api/v1/accounts/{accountId}` | Permanently deletes account and cascades child records (creator-only). | Bearer |
 | `POST` | `/api/v1/accounts/{accountId}/access` | Grants or updates user access level (`read`, `edit`, `admin`). | Bearer |
 | `GET` | `/api/v1/accounts/{accountId}/access/{userId}` | Views a specific user's access level for an account. | Bearer |
@@ -318,6 +371,8 @@ The platform exposes an OpenAPI 3.2.0 compliant REST interface, fully detailed b
 | `GET` | `/api/v1/accounts/{accountId}/snapshots/{snapshotId}` | Retrieves a specific valuation snapshot record. | Bearer |
 | `PUT` | `/api/v1/accounts/{accountId}/snapshots/{snapshotId}` | Modifies valuation value or snapshot date. | Bearer |
 | `DELETE` | `/api/v1/accounts/{accountId}/snapshots/{snapshotId}` | Deletes a snapshot valuation entry. | Bearer |
+| `POST` / `GET` | `/api/v1/accounts/{accountId}/flows` | Creates or lists Money In / Money Out cash flows on snapshot or asset accounts (premium). | Bearer |
+| `GET` / `PUT` / `DELETE` | `/api/v1/accounts/{accountId}/flows/{flowId}` | Retrieves, updates, or deletes an individual cash-flow record (premium). | Bearer |
 
 ### 6.7 Perspectives & Analytical Aggregations
 | Method | Path | Summary & Description | Auth |
@@ -336,7 +391,19 @@ The platform exposes an OpenAPI 3.2.0 compliant REST interface, fully detailed b
 | `GET` | `/api/v1/perspectives/{perspectiveId}/access/{userId}` | Views a specific user's access level for the perspective. | Bearer |
 | `POST` | `/api/v1/perspectives/{perspectiveId}/access` | Grants access permissions to another user for the perspective. | Bearer |
 | `DELETE` | `/api/v1/perspectives/{perspectiveId}/access/{userId}` | Revokes a user's access to the perspective. | Bearer |
-| `GET` | `/api/v1/perspectives/{perspectiveId}/view` | Returns fully calculated time-series trend, runway metrics, and spend averages. | Bearer |
+| `GET` | `/api/v1/perspectives/{perspectiveId}/view` | Returns fully calculated time-series trend, runway metrics, earmark deductions, and spend averages. | Bearer |
+
+### 6.8 Recurring Transactions & Budgets
+| Method | Path | Summary & Description | Auth |
+| :--- | :--- | :--- | :--- |
+| `POST` / `GET` | `/api/v1/recurring-transactions` | Creates or lists scheduled bills/incomes with `notify_days`, `earmark`, and optional premium `transfer_account_id`. | Bearer |
+| `GET` | `/api/v1/recurring-transactions/reminders` | Lists due and overdue recurring bill/income reminders evaluated against `notify_days`. | Bearer |
+| `GET` / `PUT` / `DELETE` | `/api/v1/recurring-transactions/{recurringId}` | Retrieves, updates, or deletes a recurring bill/income schedule. | Bearer |
+| `POST` | `/api/v1/recurring-transactions/{recurringId}/apply` | Posts the scheduled transaction (and atomic premium transfer leg if configured) and updates `last_date_applied`. | Bearer |
+| `POST` / `GET` | `/api/v1/budgets` | Creates or lists decoupled `spend` and `ledger` budgets (`daily_spend_limit`, `start_date`, `account_ids`, `excluded_category_ids`). | Bearer |
+| `GET` / `PUT` / `DELETE` | `/api/v1/budgets/{budgetId}` | Retrieves, updates, or deletes a budget configuration without mutating linked accounts or categories. | Bearer |
+| `POST` / `GET` | `/api/v1/budgets/{budgetId}/entries` | Adds or lists mutable entries on a `Budget by Ledger` (negative spend or positive standalone credits; rejects excluded categories). | Bearer |
+| `PUT` / `DELETE` | `/api/v1/budgets/{budgetId}/entries/{entryId}` | Updates or permanently deletes an individual entry in a `Budget by Ledger`. | Bearer |
 
 ---
 
@@ -351,15 +418,17 @@ The codebase adheres to rigorous engineering constraints enforced via automated 
 - **Repository Dual-Store Parity**:
   - Every data access method in PostgreSQL (`postgres.go`) is identically implemented in the in-memory mock repository (`memory.go`) with matching error semantics (`ErrNotFound`, `ErrConflict`).
   - Unit tests execute instantaneously in-memory without external database dependencies.
-- **Automated Integration Test Harness**:
-  - 35 end-to-end integration test suites (`itests`) written in Python utilizing Pytest and Playwright's API client.
+- **Automated Integration & Frontend Unit Test Harnesses**:
+  - 84 end-to-end integration tests (`itests`) written in Python utilizing Pytest and Playwright's API/browser client, alongside 138 TypeScript unit tests (`frontend-ui/lib/*.test.ts`) and full Go package unit tests.
   - Automated tests execute against completely clean database volumes (`make refresh`), validating:
-    - User registration, password complexity rejection, and duplicate prevention.
-    - TOTP exchange, token validity, and `subscriber` claims (`subscriber: true` = premium user with quality-of-life features enabled; `subscriber: false` = basic user).
-    - CAPTCHA generation, rendering, and solution verification.
-    - Checking, savings, and credit card ledger integrity and running balances.
-    - Asset classes, multi-day valuations, store partitioning, and holding records.
-    - Snapshot accounts, duplicate date rejection, and time-series trending.
+    - User registration, password complexity rejection, password change, recovery phrase rotation, and duplicate prevention.
+    - TOTP exchange, token refresh, one-way session downgrade (`subscriber: true` → `false`), and `token_version` revocation (`401 TOKEN_REVOKED`).
+    - CAPTCHA generation, rendering, solution verification, and auth rate limiting.
+    - Checking, savings, and credit card ledger integrity, reconciliation immutability, running balances, and credit card payment alerts.
+    - Recurring schedules, custom `notify_days`, bill earmarking (`Sent + Earmarks` and owner-only Perspectives), and atomic premium transfers.
+    - Decoupled `Budget by Spend` and `Budget by Ledger` CRUD, excluded-category enforcement, ledger entries, and account/category deletion decoupling.
+    - Asset classes, multi-day valuations, store partitioning, holding records, and premium snapshot/asset cash flows.
+    - Snapshot accounts, duplicate date rejection, time-series trending, and Today's Numbers daily updates with percentage change.
     - Perspective creation, multi-account linking, transfer deduplication, and runway analytics.
     - Security invariants: SQL injection resistance, perimeter header requirements, CORS preflight controls, and user isolation.
     - Account deletion access enforcement (non-creator rejection) and immediate collision-free re-creation.
