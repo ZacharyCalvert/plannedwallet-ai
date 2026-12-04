@@ -6,6 +6,7 @@
 @import './styles/variables.css';
 @import './styles/forms-controls.css';
 @import './styles/auth.css';
+@import './styles/intro.css';
 @import './styles/accounts.css';
 @import './styles/records.css';
 @import './styles/snapshots.css';

@@ -9,6 +9,7 @@ interface BannerProps {
   isSubscriber?: boolean;
   onUserClick?: () => void;
   onSignOut?: () => void;
+  onLogoClick?: () => void;
   readOnly?: boolean;
 }
 
@@ -17,6 +18,7 @@ export function Banner({
   isSubscriber,
   onUserClick,
   onSignOut,
+  onLogoClick,
   readOnly = false,
 }: BannerProps) {
   const [isStaging, setIsStaging] = useState(false);
@@ -38,19 +40,40 @@ export function Banner({
         </div>
       )}
       <header className="banner">
-        <div className="banner-logo">
-          <img
-            src="/planned-wallet-icon.svg"
-            alt="Planned Wallet"
-            className="banner-icon"
-            width={36}
-            height={36}
-          />
-          <div className="banner-brand">
-            <span className="banner-title">Planned Wallet</span>
-            <span className="banner-tagline">Every Account. Zero Bank Logins.</span>
+        {onLogoClick ? (
+          <button
+            type="button"
+            className="banner-logo banner-logo-btn"
+            onClick={onLogoClick}
+            title="View Planned Wallet overview"
+          >
+            <img
+              src="/planned-wallet-icon.svg"
+              alt="Planned Wallet"
+              className="banner-icon"
+              width={36}
+              height={36}
+            />
+            <div className="banner-brand">
+              <span className="banner-title">Planned Wallet</span>
+              <span className="banner-tagline">Every Account. Zero Bank Logins.</span>
+            </div>
+          </button>
+        ) : (
+          <div className="banner-logo">
+            <img
+              src="/planned-wallet-icon.svg"
+              alt="Planned Wallet"
+              className="banner-icon"
+              width={36}
+              height={36}
+            />
+            <div className="banner-brand">
+              <span className="banner-title">Planned Wallet</span>
+              <span className="banner-tagline">Every Account. Zero Bank Logins.</span>
+            </div>
           </div>
-        </div>
+        )}
         {username && onSignOut && (
           <div className="banner-user">
             <div className="banner-user-identity">

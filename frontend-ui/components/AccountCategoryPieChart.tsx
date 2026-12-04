@@ -15,6 +15,7 @@ interface AccountCategoryPieChartProps {
   records: AccountRecord[];
   categories: Category[];
   hideRangeFilter?: boolean;
+  initialRange?: BalanceRange;
   subtitle?: string;
 }
 
@@ -70,10 +71,11 @@ export function AccountCategoryPieChart({
   records,
   categories,
   hideRangeFilter = false,
+  initialRange = 'all',
   subtitle,
 }: AccountCategoryPieChartProps) {
-  const [rangeFilter, setRangeFilter] = useState<BalanceRange>('all');
-  const effectiveRange: BalanceRange = hideRangeFilter ? 'all' : rangeFilter;
+  const [rangeFilter, setRangeFilter] = useState<BalanceRange>(initialRange);
+  const effectiveRange: BalanceRange = hideRangeFilter ? initialRange : rangeFilter;
   const [includeUncategorized, setIncludeUncategorized] = useState(true);
   const [hoveredKey, setHoveredKey] = useState<string | null>(null);
   const [disabledKeys, setDisabledKeys] = useState<Set<string>>(() => new Set());

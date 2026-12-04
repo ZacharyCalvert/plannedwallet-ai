@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { SignInForm } from './SignInForm';
 import { CreateUserForm } from './CreateUserForm';
 import { RecoverAccountForm } from './RecoverAccountForm';
@@ -9,12 +9,34 @@ interface AuthCenterProps {
   onSuccess: (username: string, token: string) => void;
   readOnly?: boolean;
   sessionNotice?: string;
+  initialTab?: 'signin' | 'create';
+  onTabChange?: (nextTab: 'signin' | 'create') => void;
+  onShowIntro?: () => void;
 }
 
-export function AuthCenter({ onSuccess, readOnly = false, sessionNotice }: AuthCenterProps) {
-  const [tab, setTab] = useState<'signin' | 'create'>('signin');
+export function AuthCenter({
+  onSuccess,
+  readOnly = false,
+  sessionNotice,
+  initialTab = 'signin',
+  onTabChange,
+  onShowIntro,
+}: AuthCenterProps) {
+  const [tab, setTab] = useState<'signin' | 'create'>(initialTab);
   const [recovering, setRecovering] = useState(false);
+
+  useEffect(() => {
+    setTab(initialTab);
+    setRecovering(false);
+  }, [initialTab]);
+
   const activeTab = readOnly ? 'signin' : tab;
+
+  const selectTab = (next: 'signin' | 'create') => {
+    setTab(next);
+    setRecovering(false);
+    onTabChange?.(next);
+  };
 
   return (
     <div className="auth-center-container">
@@ -23,10 +45,7 @@ export function AuthCenter({ onSuccess, readOnly = false, sessionNotice }: AuthC
           <button
             type="button"
             className={`auth-tab ${activeTab === 'signin' ? 'active' : ''}`}
-            onClick={() => {
-              setTab('signin');
-              setRecovering(false);
-            }}
+            onClick={() => selectTab('signin')}
           >
             Sign In
           </button>
@@ -34,10 +53,7 @@ export function AuthCenter({ onSuccess, readOnly = false, sessionNotice }: AuthC
             <button
               type="button"
               className={`auth-tab ${activeTab === 'create' ? 'active' : ''}`}
-              onClick={() => {
-                setTab('create');
-                setRecovering(false);
-              }}
+              onClick={() => selectTab('create')}
             >
               Create Account
             </button>
@@ -63,6 +79,19 @@ export function AuthCenter({ onSuccess, readOnly = false, sessionNotice }: AuthC
             )
           ) : (
             <CreateUserForm onSuccess={onSuccess} />
+          )}
+          {onShowIntro && (
+            <div className="auth-intro-footer">
+              <div>
+                New to Planned Wallet?{' '}
+                <button type="button" className="auth-intro-link" onClick={onShowIntro}>
+                  Explore Product Overview
+                </button>
+              </div>
+              <div className="auth-bookmark-hint">
+                Bookmark <code>/?view=login</code> to open Sign In directly on any device.
+              </div>
+            </div>
           )}
         </div>
       </div>

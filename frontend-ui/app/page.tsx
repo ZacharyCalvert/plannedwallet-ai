@@ -15,8 +15,16 @@ import {
 } from '../lib/maintenance';
 import { subscribePolicyRequired } from '../lib/policyAgreement';
 import { clearSessionCache, invalidateCashFlows } from '../lib/dataCache';
+import {
+  markSkipIntroFlag,
+  readSkipIntroFlag,
+  resolveInitialUnauthView,
+  syncUnauthViewUrl,
+  type UnauthView,
+} from '../lib/introBypass';
 import { Banner } from '../components/Banner';
 import { AuthCenter } from '../components/AuthCenter';
+import { IntroPage } from '../components/intro/IntroPage';
 import { Dashboard } from '../components/Dashboard';
 import { PolicyAgreementPrompt } from '../components/PolicyAgreementPrompt';
 import { Footer } from '../components/Footer';
@@ -28,6 +36,12 @@ function AppShell() {
   const [maintenanceWarning, setMaintenanceWarning] = useState<string | null>(null);
   const [policyRequired, setPolicyRequired] = useState(false);
   const [sessionNotice, setSessionNotice] = useState('');
+  const [unauthView, setUnauthView] = useState<UnauthView>(() =>
+    resolveInitialUnauthView({
+      search: typeof window !== 'undefined' ? window.location.search : '',
+      hasSkipIntroFlag: readSkipIntroFlag(),
+    })
+  );
   const [openUserTrigger, setOpenUserTrigger] = useState(0);
   const sessionRef = useRef<UserSession | null>(session);
   const refreshInFlightRef = useRef(false);
@@ -114,6 +128,8 @@ function AppShell() {
     const expireSession = () => {
       clearSessionCache();
       setSession(null);
+      setUnauthView('signin');
+      syncUnauthViewUrl('signin');
       setSessionNotice('Your session expired after 15 minutes of inactivity. Please sign in again.');
     };
 
@@ -128,7 +144,17 @@ function AppShell() {
     };
   }, [session]);
 
+  const navigateUnauthView = (nextView: UnauthView) => {
+    const resolved: UnauthView = isReadOnly && nextView === 'create' ? 'signin' : nextView;
+    setUnauthView(resolved);
+    syncUnauthViewUrl(resolved);
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0 });
+    }
+  };
+
   const handleAuthSuccess = (username: string, token: string) => {
+    markSkipIntroFlag();
     clearSessionCache();
     setSessionNotice('');
     setPolicyRequired(!isJwtTermsApproved(token));
@@ -152,6 +178,8 @@ function AppShell() {
     setSessionNotice('');
     setPolicyRequired(false);
     setSession(null);
+    setUnauthView('signin');
+    syncUnauthViewUrl('signin');
   };
 
   const handleUserDeleted = () => {
@@ -159,6 +187,8 @@ function AppShell() {
     setSessionNotice('Your user account and all associated records have been permanently deleted.');
     setPolicyRequired(false);
     setSession(null);
+    setUnauthView('signin');
+    syncUnauthViewUrl('signin');
   };
 
   const needsPolicyApproval = Boolean(
@@ -172,11 +202,27 @@ function AppShell() {
         isSubscriber={session ? isJwtSubscriber(session.token) : undefined}
         onUserClick={needsPolicyApproval ? undefined : () => setOpenUserTrigger((n) => n + 1)}
         onSignOut={handleSignOut}
+        onLogoClick={!session ? () => navigateUnauthView('intro') : undefined}
         readOnly={isReadOnly}
       />
       <div className="app-content">
         {!session ? (
-          <AuthCenter onSuccess={handleAuthSuccess} readOnly={isReadOnly} sessionNotice={sessionNotice} />
+          unauthView === 'intro' ? (
+            <IntroPage
+              onGetStarted={() => navigateUnauthView('create')}
+              onLogin={() => navigateUnauthView('signin')}
+              readOnly={isReadOnly}
+            />
+          ) : (
+            <AuthCenter
+              onSuccess={handleAuthSuccess}
+              readOnly={isReadOnly}
+              sessionNotice={sessionNotice}
+              initialTab={unauthView === 'create' ? 'create' : 'signin'}
+              onTabChange={(nextTab) => navigateUnauthView(nextTab)}
+              onShowIntro={() => navigateUnauthView('intro')}
+            />
+          )
         ) : needsPolicyApproval ? (
           <PolicyAgreementPrompt
             session={session}
